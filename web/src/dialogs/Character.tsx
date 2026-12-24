@@ -30,7 +30,7 @@ function Maker() {
   const save = async () => {
     setBusy(true);
     try {
-      await saveProfile({ ...me, photo: null, look: same(look, first) ? null : look });
+      await saveProfile({ photo: null, look: same(look, first) ? null : look });
       close();
       toast('Your character is ready.');
       await resync();

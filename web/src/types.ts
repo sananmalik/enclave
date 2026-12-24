@@ -1,4 +1,5 @@
 import type { Look } from './lib/look';
+import type { Birthday, Mood } from './lib/mood';
 import type { StickerId } from './lib/stickers';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker';
@@ -96,6 +97,8 @@ export interface Person {
   photo: string | null;
   about: string;
   look: Look | null; // apna chuna hua character; null: username wala
+  mood: Mood | null;
+  birthday: Birthday | null;
   realName?: string; // jab apna rakha hua naam (nickname) ho
 }
 export interface Me {
@@ -108,6 +111,8 @@ export interface Me {
   photo: string | null;
   about: string;
   look: Look | null;
+  mood: Mood | null;
+  birthday: Birthday | null;
   hidePresence: boolean;
   noReceipts: boolean;
   hideTyping: boolean;

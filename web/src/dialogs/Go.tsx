@@ -19,6 +19,7 @@ const ACTIONS: { name: string; icon: IconName; run(): void; when?(): boolean }[]
   { name: 'Contacts', icon: 'book', run: () => set({ info: { view: 'contacts' } }) },
   { name: 'Contact requests', icon: 'inbox', run: () => set({ info: { view: 'requests' } }) },
   { name: 'Switch between light and dark', icon: 'sun', run: () => setSkin({ theme: document.documentElement.hasAttribute('data-dark') ? 'light' : 'dark' }) },
+  { name: 'Set your mood', icon: 'smile', run: () => set({ settings: 'home' }) },
   { name: 'Settings', icon: 'settings', run: () => set({ settings: 'home' }) },
 ];
 const WINDOWS = 6;

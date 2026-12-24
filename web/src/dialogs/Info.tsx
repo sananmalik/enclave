@@ -17,6 +17,7 @@ import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { MoodSign } from '../ui/Mood';
 import { autoOn } from '../lib/auto';
 import { whenText } from '../screens/Message';
 import { Notifications } from './Notifications';
@@ -81,6 +82,7 @@ function ChatInfo({ id }: { id: string }) {
       <div className={`info-head k${tint}`}>
         <Avatar photo={photo} seed={id} face={person?.username} group={chat.kind === 'group'} asleep={!!person && !online} className={`big${online ? ' online' : ''}`} />
         <strong className="info-name" dir="auto">{title}</strong>
+        {person && <p className="info-mood"><MoodSign username={person.username} words /></p>}
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
       {person?.about && <section className="lines"><h3>About</h3><p className="about" dir="auto">{person.about}</p></section>}

@@ -1,6 +1,7 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { dayName, midnight } from '../lib/format';
 import { calm, centre, move, onPhone, toast } from '../lib/motion';
+import { usePlayer } from '../lib/media';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
@@ -10,7 +11,8 @@ import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
-import { Avatar, Button, Icon, IconButton } from '../ui/basics';
+import { Avatar, Button, Face, Icon, IconButton } from '../ui/basics';
+import { MoodSign } from '../ui/Mood';
 import { AlbumRow } from './Album';
 import { Composer } from './Composer';
 import { CalledYou } from './Mention';
@@ -150,12 +152,13 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   const face = useApp((s) => peer(s, chat)?.username);
   const online = useApp((s) => !!peer(s, chat)?.online);
   const proved = useApp((s) => !!peer(s, chat)?.verified);
+  const talking = usePlayer((p) => p.playing && p.who === face); // us ka voice note baj raha hai
   return (
     <header className="bar chat-bar">
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
       <Button id="chat-info" className="chat-head" onClick={() => set((s) => ({ info: s.info ? null : { view: 'chat', chat: chat.id } }))}>
-        <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}`} />
-        <span className="row-main"><strong className="cut">{title}{proved && <span className="verified-mark" title="You verified this contact's security code"><Icon name="lock" /></span>}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
+        <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}${talking ? ' talking' : ''}`} />
+        <span className="row-main"><strong className="cut">{title}<MoodSign username={face} />{proved && <span className="verified-mark" title="You verified this contact's security code"><Icon name="lock" /></span>}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
       <IconButton id="chat-more" icon="dots" label="Chat options" title="More" aria-haspopup="menu"
@@ -194,7 +197,7 @@ function Messages({ chat }: { chat: Chat }) {
   const { username } = useMe();
   const today = useApp((s) => s.today);
   const toEnd = useApp((s) => s.toEnd);
-  const typing = useApp((s) => !!typingText(s, chat));
+  const [typing] = chat.typing.keys();
   const blocked = useApp((s) => !!blockedBy(s, chat));
   const photo = useApp((s) => photoOf(s, chat));
   const face = useApp((s) => peer(s, chat)?.username);
@@ -218,7 +221,7 @@ function Messages({ chat }: { chat: Chat }) {
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
         )}
-        {typing && chat.loaded && <li className="dots" aria-hidden="true"><i /><i /><i /></li>}
+        {typing && chat.loaded && <li className="dots busy" aria-hidden="true"><Face username={typing} /><i /><i /><i /></li>}
       </ol>
     </Scroller>
   );

@@ -1,6 +1,7 @@
 // Haalat se nikalne wali cheezein. Yahan kuch badalta nahi.
 import type { Folder } from '../lib/local';
 import { hue, lastSeen, previewOf } from '../lib/format';
+import { isBirthday, MOODS, moodNow } from '../lib/mood';
 import { calls, EVERYONE, handleOf, toNames, type Named } from '../lib/mention';
 import type { Chat, Content, Item, Me, Person, Relation, Story } from '../types';
 import type { State } from './store';
@@ -84,7 +85,8 @@ export function stateText(s: Known, chat: Chat) {
   if (chat.kind === 'group') return [...chat.members.keys()].filter((u) => u !== s.me!.username).map((u) => personName(s, u)).concat('You').join(', ');
   const p = peer(s, chat);
   if (!p) return '';
-  return p.online ? 'Online' : p.lastSeen ? lastSeen(p.lastSeen) : `@${p.username}`;
+  const mood = moodNow(p.mood);
+  return [p.online ? 'Online' : p.lastSeen ? lastSeen(p.lastSeen) : `@${p.username}`, isBirthday(p.birthday, new Date().setHours(0, 0, 0, 0)) && 'birthday today', mood && MOODS[mood].toLowerCase()].filter(Boolean).join(', ');
 }
 
 export function relationOf(s: Pick<State, 'people' | 'server'>, username: string): Relation {

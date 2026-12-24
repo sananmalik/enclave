@@ -26,6 +26,18 @@ function look() {
   });
   to.forEach((t, i) => { if (t) eyes[i]!.style.transform = t; });
 }
+const laughing = new WeakMap<Element, number>();
+/** Is shakhs ka kirdaar jahan jahan nazar aa raha hai, thori der hansta hai. */
+export function laugh(username: string) {
+  if (calm()) return;
+  requestAnimationFrame(() => { // naya message pehle screen par aa jaye
+    for (const el of document.querySelectorAll<HTMLElement>(`.avatar[data-who="${CSS.escape(username)}"]`)) {
+      clearTimeout(laughing.get(el));
+      el.dataset.laugh = '';
+      laughing.set(el, window.setTimeout(() => delete el.dataset.laugh, 2600));
+    }
+  });
+}
 export function comeAlive() {
   setInterval(blink, 1700);
   if (!hasMouse()) return;

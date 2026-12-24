@@ -5,6 +5,7 @@ const ERRORS: Record<string, string> = {
   bad_invite: 'This invite is not valid or has expired.',
   bad_username: 'Usernames are 3 to 20 characters: a-z, 0-9 and _',
   bad_name: 'Enter a name.',
+  bad_birthday: 'Choose both the day and the month of your birthday.',
   username_taken: 'That username is already taken.',
   bad_login: 'Incorrect username or password.',
   too_many: 'Too many attempts. Please try again in a few minutes.',

@@ -903,3 +903,22 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .lens-zoom { display: grid; place-items: center; min-width: 54px; height: 44px; padding: 0 10px; border-radius: 22px; background: rgb(255 255 255 / .14); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; } .lens-foot .icon { width: 54px; height: 54px; background: rgb(255 255 255 / .14); }
 .shutter { width: 82px; height: 78px; padding: 0; border-radius: 0; background: var(--lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .12s, opacity .16s; } .shutter:active { transform: scale(.9); } .shutter[aria-disabled=true] { opacity: .4; } .shutter:focus-visible { background: #fff; }
 @media (max-width: 379px) { .composer:has(#camera-open:not([hidden])) #mention { display: none; } } /* bahut tang phone: @ likhne par wapas */
+/* zinda kirdaar: hansi, mood, saalgirah, Eid. Sirf transform aur opacity chalte hain. Reduce motion mein sab ruk jata hai (upar). */
+.laugh-face { opacity: 0; } .avatar .tears { fill: #58b7f0; }
+.avatar[data-laugh] :is(.open-eyes, .shut-eyes, .mouth, .nap-mouth, .zzz) { opacity: 0; } .avatar[data-laugh] .laugh-face { opacity: 1; }
+.avatar[data-laugh] > :is(svg, img) { transform-origin: 50% 100%; animation: giggle .26s ease-in-out 10 alternate; } @keyframes giggle { from { transform: rotate(-3deg) translateY(0); } to { transform: rotate(3deg) translateY(-5%); } }
+.talking .mouth, .talking.asleep .mouth { opacity: 1; animation: chatter .9s ease-in-out infinite; } .talking.asleep .nap-mouth { opacity: 0; }
+@keyframes chatter { 0%, 100% { transform: scaleY(.5); } 14% { transform: scaleY(1.3); } 27% { transform: scaleY(.7); } 43% { transform: scaleY(1.45); } 58% { transform: scaleY(.45); } 72% { transform: scaleY(1.15); } 86% { transform: scaleY(.8); } }
+.chat-head .busy .look, .dots .look { transform: translate(5px, 9px); } .chat-head .avatar > svg { transition: transform .35s var(--hop); } .chat-head .avatar.busy > svg { transform: rotate(7deg) translateY(2px); }
+.dots { align-items: flex-end; } .dots .avatar { width: 52px; height: 49px; margin-right: 4px; } .dots .avatar > svg { transform-origin: 50% 100%; animation: peek .5s var(--hop) backwards; } @keyframes peek { from { opacity: 0; transform: translateY(40%) scale(.7); } }
+.avatar .steam { fill: none; stroke: var(--soft); stroke-width: 6; stroke-linecap: round; } .avatar .drops { fill: none; stroke: #58a9ee; stroke-width: 7; stroke-linecap: round; } .avatar .bags { stroke-opacity: .4; }
+.avatar .moon { fill: #ffc83d; stroke: var(--panel); stroke-width: 3; paint-order: stroke; }
+.mood-sign { flex: none; display: inline-flex; align-items: center; gap: 7px; } .mood-sign svg, .row-line .mood-sign svg { width: 20px; height: 20px; margin: 0; stroke: none; color: var(--soft); } .chat-head .mood-sign { margin-left: 7px; vertical-align: -3px; }
+.info-mood { display: flex; flex-wrap: wrap; gap: 4px 16px; } .info-mood:empty { display: none; } .info-mood svg { width: 24px; height: 24px; }
+.mood { padding: 2px 26px 12px; } .mood h3 { padding: 0 0 8px; }
+.mood-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mood-tiles button { display: grid; justify-items: center; align-content: end; gap: 7px; min-width: 0; padding: 20px 4px 8px; border-radius: 20px; background: var(--field); font-size: calc(15px * var(--text)); font-weight: 600; line-height: 1.15; text-align: center; transition: transform .2s var(--hop); } .mood-tiles button:active { transform: scale(.95); }
+.mood-tiles .avatar { width: 60px; height: 57px; } .mood-tiles [aria-pressed=true] { background: var(--sheet); box-shadow: inset 0 0 0 3px var(--accent); }
+.mood .segments { padding: 6px 0 0; }
+.birthday { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; } .birthday legend { padding: 0 0 4px; } .birthday .hint { grid-column: 1 / -1; margin: 0; }
+select { min-width: 0; width: 100%; padding: 12px 12px 9px; border: 0; border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; font-size: calc(18px * var(--text)); font-weight: 500; } select:focus { outline: 0; box-shadow: inset 0 0 0 2.5px var(--accent); } option { color: #1e2547; background: #fff; }

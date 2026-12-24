@@ -11,6 +11,7 @@ import { chatList, contacts, folderList, isRemoved, named, peer, personName, pho
 import { get, set, useApp, useMe } from '../state/store';
 import { Stories } from './Stories';
 import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
+import { MoodSign } from '../ui/Mood';
 
 const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile' };
 type View = Filter | 'archived' | `folder:${string}`;
@@ -309,7 +310,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">
-        <span className="row-line"><span className="row-name cut">{title}</span>{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
+        <span className="row-line"><span className="row-name cut">{title}</span><MoodSign username={face} />{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
         {called && <span className="row-called">Mentioned you</span>}
         <span className="row-line">
           {!typing && !draft && mine && <Tick status={statusOf(me.username, chat, last)} />}

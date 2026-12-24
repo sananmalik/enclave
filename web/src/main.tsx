@@ -54,7 +54,7 @@ addEventListener('popstate', () => { if (get().me && !(history.state as { chat?:
 // Deewar par din ka waqt: subah, din, shaam, raat.
 const sky = () => { const h = new Date().getHours(); document.documentElement.dataset.sky = h < 5 || h >= 20 ? 'night' : h < 8 ? 'dawn' : h < 17 ? 'day' : 'dusk'; };
 sky();
-setInterval(() => { sky(); const today = new Date().setHours(0, 0, 0, 0); if (today !== get().today) set({ today }); }, 30_000);
+setInterval(() => { sky(); const today = new Date().setHours(0, 0, 0, 0); set(today !== get().today ? { today } : {}); /* khali bhi: jis mood ka waqt poora hua woh utar jaye */ }, 30_000);
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Boundary><App /></Boundary></StrictMode>);
 

@@ -1,5 +1,6 @@
 // Server se aaya hua band data kholna. Dost ka app badla hua bhi ho sakta hai: har cheez ki shakal jaanchte hain.
 import { readLook } from '../lib/look';
+import { readBirthday, readMood } from '../lib/mood';
 import * as crypt from '../lib/crypto';
 import { isSticker } from '../lib/stickers';
 import type { GroupInfo, Star } from '../lib/local';
@@ -108,7 +109,7 @@ export function readStar(me: Me, cid: string, star: Star): Content | null {
 
 export function readProfile(sealed: Sealed | null | undefined, from: string, shared: Uint8Array | null) {
   const p = sealed && shared && crypt.unseal(sealed, { from, chat: 'profile' }, shared);
-  return p ? { photo: typeof p.photo === 'string' ? p.photo : null, about: text(p.about), look: readLook(p.look) } : null;
+  return p ? { photo: typeof p.photo === 'string' ? p.photo : null, about: text(p.about), look: readLook(p.look), mood: readMood(p.mood), birthday: readBirthday(p.birthday) } : null;
 }
 
 type Profile = ReturnType<typeof readProfile>;

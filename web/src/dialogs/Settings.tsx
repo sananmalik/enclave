@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { hue, sizeText } from '../lib/format';
 import { appLock, lessData, photoQuality } from '../lib/local';
+import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin } from '../state/actions';
@@ -9,7 +10,7 @@ import { dropPages, keptSize } from '../state/keep';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
 import { ask, get, set, useApp, useMe, type SettingsPage } from '../state/store';
-import { resync, saveProfile, signOut } from '../state/sync';
+import { resync, saveProfile, setMood, signOut } from '../state/sync';
 import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
 import { Avatar, Button, Icon, Line } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -80,6 +81,7 @@ function Home() {
         <Avatar photo={me.photo} seed={me.username} />
         <span className="row-main"><strong className="cut" dir="auto">{me.name}</strong><small className="cut" dir="auto">{me.about || `@${me.username}`}</small><span className="me-edit">Edit profile and character</span></span>
       </Button>
+      <MoodPick />
       <div className="lines">
         <Line id="settings-look" icon="sun" note={COLOUR_NAMES[skin.paint]} onClick={() => go('look')}>Appearance</Line>
         <Line id="notify-open" icon="bell" note={needsHelp(now) ? 'Needs attention' : now.allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
@@ -105,9 +107,10 @@ function Profile() {
   const photo = picked === undefined ? me.photo : picked;
   useEffect(() => setPicked(undefined), [me.photo, JSON.stringify(me.look)]); // character abhi mehfooz hua: purani chuni hui photo us ke upar na lage
   const use = (p: string | null) => { setPicked(p); setChanged(true); };
-  const { busy, error, onSubmit } = useForm(async ({ name = '', about = '' }) => {
+  const { busy, error, onSubmit } = useForm(async ({ name = '', about = '', day = '', month = '' }) => {
     if (!name.trim()) throw failure('bad_name');
-    await saveProfile({ name: name.trim(), photo, about: about.trim(), look: me.look });
+    if (!day !== !month) throw failure('bad_birthday');
+    await saveProfile({ name: name.trim(), photo, about: about.trim(), birthday: readBirthday({ day: Number(day), month: Number(month) }) });
     go('home');
     await resync();
   });
@@ -121,11 +124,53 @@ function Profile() {
         <p id="my-username" className="hint">@{me.username}</p>
         <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
         <AboutMe onChange={() => setChanged(true)} />
+        <BirthdayPick />
         {error}
         <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       </form>
       {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
     </>
+  );
+}
+
+const HOUR = 3_600_000;
+const LASTS: [string, number | null][] = [['1 hour', HOUR], ['8 hours', 8 * HOUR], ['No end', null]];
+/** Aaj kaisa hai: aik dabane se apna kirdaar badal jata hai, aur doston ki list mein bhi. */
+function MoodPick() {
+  const me = useMe();
+  const now = useApp((s) => moodNow(s.me?.mood));
+  const [lasts, setLasts] = useState(() => { const until = now && me.mood!.until; return until === null && now ? 2 : until && until - Date.now() <= HOUR ? 0 : 1; });
+  const pick = (id: MoodId | null, i = lasts) => {
+    const time = LASTS[i]![1];
+    setMood(id && { id, until: time && Date.now() + time }).catch((e: unknown) => toast(errorText(e)));
+  };
+  return (
+    <section className="mood" aria-label="Your mood">
+      <h3>How are you today?</h3>
+      <div className="mood-tiles" role="group" aria-label="Mood">
+        {([null, ...Object.keys(MOODS)] as (MoodId | null)[]).map((id) => (
+          <Button key={id ?? 'none'} data-mood={id ?? 'none'} aria-pressed={now === id} onClick={() => { if (now !== id) pick(id); }}><Avatar seed={me.username} look={me.look} mood={id} /><span>{id ? MOODS[id] : 'No mood'}</span></Button>
+        ))}
+      </div>
+      {now && <fieldset id="mood-lasts" className="segments"><legend>Show it for</legend>
+        {LASTS.map(([label], i) => <label key={label}><input type="radio" name="mood-lasts" value={label} checked={lasts === i} onChange={() => { setLasts(i); pick(now, i); }} /><span>{label}</span></label>)}
+      </fieldset>}
+    </section>
+  );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function BirthdayPick() {
+  const me = useMe();
+  const [day, setDay] = useState(me.birthday?.day ?? 0);
+  const [month, setMonth] = useState(me.birthday?.month ?? 0);
+  const days = month ? daysIn(month) : 31;
+  return (
+    <fieldset className="birthday"><legend>Birthday</legend>
+      <select name="day" aria-label="Day" value={day || ''} onChange={(e) => setDay(Number(e.target.value))}><option value="">Day</option>{Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>
+      <select name="month" aria-label="Month" value={month || ''} onChange={(e) => { const m = Number(e.target.value); setMonth(m); if (m && day > daysIn(m)) setDay(0); }}><option value="">Month</option>{MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}</select>
+      <p className="hint">Your character wears a party hat that day. Your contacts and people in your groups can see it. No year is saved.</p>
+    </fieldset>
   );
 }
 

@@ -45,6 +45,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
   const picking = useApp((s) => s.picked?.chat === item.chat);
   const picked = useApp((s) => !!s.picked?.cids.has(item.cid));
   const was = usePrevious(status);
+  const talking = usePlayer((p) => p.playing && p.cid === item.cid);
   const reactionsWere = usePrevious(item.reactions);
   const c = item.content;
   const big = !!c && isBigEmoji(c.text);
@@ -76,7 +77,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
-      {named && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className="face" />}
+      {(named || (group && !mine && talking)) && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className={`face${talking ? ' talking' : ''}`} />}
       <div className="bubble" ref={bubble}>
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
@@ -368,7 +369,7 @@ function Voice(p: FileProps) {
   return (
     <div className="voice">
       <Button className="icon" disabled={isSending(item) || now.busy} aria-label={player.playing ? 'Pause' : 'Play voice note'}
-        onClick={() => { togglePlay(item.cid, file)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); }); }}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
+        onClick={() => { togglePlay(item.cid, file, item.from)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); }); }}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
       <span className="wave" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekVoice(item.cid, ((e.clientX - r.left) / r.width) * seconds); }}>
         {peaks.map((p, i) => <i key={i} className={i / peaks.length < at ? 'on' : ''} style={{ height: `${Math.max(10, p * 100)}%` }} />)}
       </span>

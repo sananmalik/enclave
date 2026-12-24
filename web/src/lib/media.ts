@@ -274,7 +274,7 @@ export function squeeze(levels: number[], count: number) {
 }
 
 // ---------- player: ek waqt mein ek hi awaz ----------
-export const usePlayer = create(() => ({ cid: null as string | null, playing: false, at: 0, speed: voiceSpeed.get() }));
+export const usePlayer = create(() => ({ cid: null as string | null, who: '', playing: false, at: 0, speed: voiceSpeed.get() }));
 let audio: HTMLAudioElement | null = null;
 function speaker() {
   if (audio) return audio;
@@ -285,13 +285,13 @@ function speaker() {
   return a;
 }
 
-export async function togglePlay(cid: string, file: FileInfo) {
+export async function togglePlay(cid: string, file: FileInfo, who: string) {
   const a = speaker();
   if (usePlayer.getState().cid === cid) return a.paused ? a.play() : a.pause();
   const { url } = await fileBlob(file);
   a.src = url;
   a.playbackRate = usePlayer.getState().speed;
-  usePlayer.setState({ cid, at: 0 });
+  usePlayer.setState({ cid, who, at: 0 });
   await a.play();
 }
 export function seekVoice(cid: string, seconds: number) {
@@ -306,5 +306,5 @@ export function nextSpeed() {
 export function stopPlayer() {
   audio?.pause();
   audio?.removeAttribute('src');
-  usePlayer.setState({ cid: null, playing: false, at: 0 });
+  usePlayer.setState({ cid: null, who: '', playing: false, at: 0 });
 }

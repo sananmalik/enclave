@@ -89,6 +89,7 @@ export function previewOf(c: Content | null | undefined) {
 // Aik emoji: jhanda, number wala dabba, ya tasveer (jild ke rang aur jure hue emoji samet, jaise khandan)
 const ONE = String.raw`(?:\p{RI}\p{RI}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?[\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)`;
 const BIG = new RegExp(`^${ONE}{1,3}$`, 'u');
+export const hasLaugh = (c: { text: string; deleted?: boolean; sticker?: string } | null | undefined) => !!c && !c.deleted && (c.sticker === 'laugh' || /😂|🤣|😹|😆/u.test(c.text));
 export const isBigEmoji = (text: string) => BIG.test(text);
 export const emojiIn = (text: string) => text.match(new RegExp(ONE, 'gu')) ?? [];
 /** Message ka link: sirf chat aur message ki pehchan, likhai nahi. # ke baad hota hai, is liye server ke log mein nahi jata. */
