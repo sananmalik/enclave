@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/server.test.js"
+    "test": "node --test test/server.test.js test/injection.test.js"
   },
   "dependencies": {
     "libsodium-wrappers-sumo": "^0.9.0",
