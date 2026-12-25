@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
-import { clock, hue, shortVersion, sizeText } from '../lib/format';
+import { clock, hue, sizeText } from '../lib/format';
 import { appLock, lessData, LOCK_AFTERS, lockAfter, lockFails, photoQuality, waitAfter } from '../lib/local';
 import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { toast } from '../lib/motion';
@@ -97,7 +97,7 @@ function Home() {
         {me.isAdmin && <Line id="admin" icon="shield" tone={350} note={server.reports ? <b className="alert">{server.reports} new {server.reports === 1 ? 'report' : 'reports'}</b> : ''}
           onClick={() => set({ settings: null, info: { view: 'admin' } })}>Admin</Line>}
         <Install className="line-install" />
-        <Line id="settings-about" icon="info" tone={220} note={shortVersion(__VERSION__)} onClick={() => go('about')}>About</Line>
+        <Line id="settings-about" icon="info" tone={220} note={__VERSION__} onClick={() => go('about')}>About</Line>
         <Line id="logout" icon="exit" tone={25} danger onClick={() => void logout()}>Log out</Line>
       </div>
     </>

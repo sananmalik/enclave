@@ -23,7 +23,7 @@ export function AboutPage() {
     <>
       <div className="about-head">
         <Logo /><Wordmark />
-        <p id="app-version">Version {shortVersion(__VERSION__)}</p>
+        <p id="app-version">Version {__VERSION__}</p>
         <div className="about-state" role="status">{error ? <>{error} <Button className="link" onClick={load}>Try again</Button></> : about && <State about={about} />}</div>
         <p className="about-words">Private chat for your group. Only the people in a chat can read it.</p>
       </div>
@@ -42,7 +42,7 @@ function State({ about }: { about: About }) {
   const { isAdmin } = useMe();
   const newest = about.releases[0];
   // Android app apni files khud rakhti hai: server naya ho jaye to app purani reh sakti hai
-  if (native && about.version !== __VERSION__) return <div className="about-new"><strong>The server is on version {shortVersion(about.version)}</strong><span>Ask the person who runs it for the matching app.</span></div>;
+  if (native && about.version !== __VERSION__) return <div className="about-new"><strong>The server is on version {about.version}</strong><span>Ask the person who runs it for the matching app.</span></div>;
   if (about.update && newest) return (
     <div className="about-new">
       <strong>Version {shortVersion(newest.version)} is available</strong>
