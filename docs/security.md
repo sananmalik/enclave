@@ -46,7 +46,13 @@
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server** |
 | IP addresses | Not saved by the app; network and hosting providers may have them |
 
-Known limits:
+## SQL injection
+
+Nothing a person types becomes part of a database command. Every value is sent separately from the command, so a name like `Robert'); DROP TABLE users;--` is stored as plain text.
+
+`test/injection.test.js` keeps it that way on every pull request. It sends hostile input to every field of every request, and it fails if `server.js` builds a command from anything but a short list of fixed words.
+
+## Known limits
 
 - One server process and one database file. This suits hundreds of people on a home connection, not many thousands. Photos and videos use the home connection's upload speed.
 - If strangers can join, you are the operator of a public service. You handle reports and any legal requests about it.
