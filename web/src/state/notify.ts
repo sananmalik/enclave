@@ -6,29 +6,44 @@ import { unsent } from './outbox';
 import { titleOf } from './select';
 import { get, useApp } from './store';
 
-export function notifyBrowser(tag: string, title: string, body: string) {
-  // Computer par khirki saamne ho magar kaam kisi aur khirki mein: tab bhi. Jahan push chalti hai wahan yeh kaam push ka hai.
-  if (native || on || !(document.hidden || (hasMouse() && !document.hasFocus())) || window.Notification?.permission !== 'granted') return;
+/** true: notification dikh gayi. */
+export async function notifyBrowser(tag: string, title: string, body: string): Promise<boolean> {
+  // Computer par khirki saamne ho magar kaam kisi aur khirki mein: tab bhi. Phone par app peeche ho to yeh kaam push ka hai.
+  if (native || on || !(document.hidden || (hasMouse() && !document.hasFocus())) || window.Notification?.permission !== 'granted') return false;
   try {
-    const n = new Notification(title, { body, tag, icon: '/icon-192.png' });
-    n.onclick = () => { window.focus(); window.baithak.open(tag); n.close(); };
-  } catch { /* phone browsers yeh tareeqa nahi mante */ }
+    const reg = await navigator.serviceWorker?.getRegistration();
+    // Service worker ke zariye: phone browsers sirf yehi mante hain, aur chat parhne par hatayi bhi ja sakti hai (clearNotice).
+    // renotify ke baghair usi chat ka doosra message chup chaap pehle ki jagah le leta hai.
+    if (reg?.active) await reg.showNotification(title, { body, tag, renotify: true, icon: '/icon-192.png', data: tag } as NotificationOptions);
+    else {
+      const n = new Notification(title, { body, tag, icon: '/icon-192.png' });
+      n.onclick = () => { window.focus(); window.baithak.open(tag); n.close(); };
+    }
+    rememberSeen();
+    return true;
+  } catch { return false; }
+}
+/** Yahan tak ki chats yeh device dekh chuka: agli push sirf is ke baad ki batati hai. */
+function rememberSeen() {
+  const last = Math.max(0, ...[...get().chats.values()].map((c) => c.last?.ts ?? 0));
+  if (last) window.caches?.open('enclave').then((c) => c.put('/local/shown', new Response(String(last)))).catch(() => {});
 }
 
-let on = false;
+let on = false;   // phone: app peeche ho to push khabar deti hai
+let kept = false; // server ke paas is device ka pata hai
 let told = '';
 export const pushOn = () => on;
 
 // Notification banane wale hisse (Android service ya service worker) ko naam aur mute batana.
 function tell() {
   const s = get();
-  if (!s.me || (!native && !on)) return;
+  if (!s.me || (!native && !kept)) return;
   const list = JSON.stringify([...s.chats.values()].map((c) => ({ id: c.id, name: titleOf(s, c), group: c.kind === 'group', muted: !!s.muted[c.id] })));
   if (list === told) return;
   told = list;
   if (native) return native.chats(list);
   caches.open('enclave').then((c) => c.put('/local/chats', new Response(list))).catch(() => {});
-  sendPush().catch(() => {});
+  sendPush().catch(() => { told = ''; }); // agli tabdeeli par dobara
 }
 /** Title mein unread ginti, aur upar wali khabar jab bhi chats badlein. */
 export function watchChats() {
@@ -38,26 +53,48 @@ export function watchChats() {
     document.title = unread ? `(${unread}) Enclave` : 'Enclave';
     if (s.phase === 'app') tell();
   });
+  document.addEventListener('visibilitychange', () => {
+    if (!get().me || native) return;
+    if (document.hidden) rememberSeen(); else if (!kept) void keepPush();
+  });
 }
 
+/** false: push service yeh pata band kar chuki hai. */
 async function sendPush() {
   const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
   const s = get();
-  if (sub && s.me) await api('push', { endpoint: sub.endpoint, muted: Object.keys(s.muted) });
-  return !!sub;
+  return !!sub && !!s.me && !(await api<{ gone?: boolean }>('push', { endpoint: sub.endpoint, muted: Object.keys(s.muted) })).gone;
 }
+const TRIES = [5000, 30_000, 120_000, 600_000];
+let tries = 0;
+let trying = 0;
 export async function keepPush() {
   const s = get();
+  clearTimeout(trying);
   if (native || !s.me || !('PushManager' in window) || window.Notification?.permission !== 'granted') return;
   try {
-    const reg = await navigator.serviceWorker.ready;
-    const key = Uint8Array.from(atob(s.server.vapid.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const { pushManager } = await navigator.serviceWorker.ready;
+    const applicationServerKey = Uint8Array.from(atob(s.server.vapid.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const old = await pushManager.getSubscription();
+    // Server ki chaabi badal chuki ho to purani subscription par kabhi kuch nahi aata.
+    const key = old?.options?.applicationServerKey;
+    if (key && String(new Uint8Array(key)) !== String(applicationServerKey)) await old.unsubscribe();
+    const subscribe = () => pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    const sub = await subscribe();
+    if (!await sendPush()) {
+      await sub.unsubscribe();
+      await subscribe();
+      if (!await sendPush()) throw new Error('push');
+    }
+    kept = true;
+    tries = 0;
     // Phone par app peeche jate hi connection chhor dete hain, taake server foran push bheje.
-    on = await sendPush() && matchMedia('(pointer: coarse)').matches;
+    on = matchMedia('(pointer: coarse)').matches;
     told = '';
     tell();
-  } catch { /* is browser mein push nahi chalta; app khuli ho to notification phir bhi aati hai */ }
+  } catch { // net ruka hua tha, ya is browser mein push nahi chalta (app khuli ho to notification phir bhi aati hai)
+    if (tries < TRIES.length) trying = window.setTimeout(() => void keepPush(), TRIES[tries++]);
+  }
 }
 export interface Health {
   allowed: boolean;    // ijazat
@@ -86,7 +123,9 @@ export function clearNotice(chat: string) {
   navigator.serviceWorker?.getRegistration().then(async (reg) => { for (const n of await reg?.getNotifications?.({ tag: chat }) ?? []) n.close(); }).catch(() => {});
 }
 export function forgetPush() {
-  on = false;
+  on = kept = false;
+  tries = 0;
+  clearTimeout(trying);
   told = '';
   navigator.serviceWorker?.getRegistration().then(async (reg) => { await (await reg?.pushManager?.getSubscription())?.unsubscribe(); }).catch(() => {});
   window.caches?.delete('enclave').catch(() => {});

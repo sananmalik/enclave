@@ -21,7 +21,7 @@ export function createPusher(jwkText, send = fetch) {
   const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   return {
     publicKey,
-    /** false ka matlab: yeh subscription khatam ho chuki, hata dein. */
+    /** 'gone': yeh subscription khatam ho chuki, hata dein. Number: push service ne inkaar kiya. Masroof ho ya pohanche hi na to ghalti: dobara. */
     async wake(endpoint, site) {
       const text = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: site })}`;
       const jwt = `${text}.${sign('sha256', Buffer.from(text), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
@@ -30,7 +30,7 @@ export function createPusher(jwkText, send = fetch) {
         headers: { Authorization: `vapid t=${jwt}, k=${publicKey}`, TTL: '86400', Urgency: 'high' },
       });
       if (res.status === 429 || res.status >= 500) throw new Error(`push service: ${res.status}`); // thori der baad dobara
-      return res.status !== 404 && res.status !== 410;
+      return res.status === 404 || res.status === 410 ? 'gone' : res.status < 400 ? 'ok' : res.status;
     },
   };
 }

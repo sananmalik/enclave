@@ -52,7 +52,7 @@ const checkSealed = (v) => {
 };
 
 const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, updates = {}, backupPath, backupDays = 3 }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, backupPath, backupDays = 3 }) {
   const db = openDb(dbPath);
   const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
@@ -238,26 +238,61 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   // iPhone aur browsers: app band ho to push service ke zariye khabar.
-  const RETRY = [15_000, 3000];
-  const signal = (s, left = RETRY.length) => pusher.wake(s.endpoint, s.site).then(
-    (alive) => { if (!alive && !closing) q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint); },
-    () => { if (left) setTimeout(() => { if (!closing) signal(s, left - 1); }, RETRY[left - 1]).unref(); },
-  );
-  const wake = (username, chat) => {
+  const RETRY = [3000, 15_000, 60_000, 300_000, 1_200_000]; // ghar ka internet chand minute bhi ja sakta hai
+  const retrying = new Set(); // aik device ke liye aik hi silsila, chahe is dauran das message aayein
+  const dead = new Set(); // push service ne yeh pate band kar diye: browser inhein dobara laye to naya mangein
+  let refusedAt = 0;
+  /** Jis baat ki khabar deni hai woh ab bhi baqi hai? why: chat, 'requests', ya 'join:<chat>'. */
+  const waiting = (username, why) => why === 'requests' || !!(why.startsWith('join:')
+    ? q('SELECT 1 FROM group_requests WHERE chat = ? LIMIT 1').get(why.slice(5))
+    : q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent AND NOT gone LIMIT 1').get(why, username, username));
+  /** why na ho to yeh Settings ka test hai. Jawab: 'ok', 'gone', inkaar ka number, ya 'later' (dobara koshish hogi). */
+  const signal = (s, why = null, turn = 0) => pusher.wake(s.endpoint, s.site).then((answer) => {
+    if (closing) return answer;
+    if (answer === 'gone') {
+      if (dead.size > 1000) dead.clear();
+      dead.add(s.endpoint);
+      q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint);
+    } else if (answer !== 'ok' && Date.now() - refusedAt > 3_600_000) {
+      refusedAt = Date.now();
+      log(`Notifications: ${new URL(s.endpoint).hostname} said ${answer}. Is the clock of this server right?`);
+    }
+    return answer;
+  }, () => {
+    if (turn < (why ? RETRY.length : 2) && !retrying.has(s.endpoint)) {
+      retrying.add(s.endpoint);
+      setTimeout(() => {
+        retrying.delete(s.endpoint);
+        if (!closing && q('SELECT 1 FROM push_subs WHERE endpoint = ?').get(s.endpoint) && (!why || waiting(s.username, why))) signal(s, why, turn + 1);
+      }, RETRY[turn]).unref();
+    }
+    return 'later';
+  });
+  const wake = (username, chat, why = chat) => {
     const awake = [...(sockets.get(username) ?? [])].filter((ws) => !ws.background);
     for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) {
       if (JSON.parse(s.muted).includes(chat)) continue;
       // Jis device par app khuli hai usay ishara nahi chahiye. Magar connection chup chaap mara hua bhi ho sakta hai:
       // jab tak device kuch na bole, chat yaad rakhte hain, aur connection toota nikle to ishara tab jata hai.
       const here = awake.filter((ws) => ws.sessionHash.equals(s.session));
-      if (here.length) for (const ws of here) ws.unsure.add(chat); else signal(s);
+      if (!here.length) { signal(s, why); continue; }
+      for (const ws of here) ws.unsure.add(why);
+      // "pong" browser khud deta hai, chahe safha soya hua ho. Is liye app har khabar ki raseed deti hai (got); na aaye to push.
+      const at = Date.now();
+      if (here.every((ws) => ws.acks)) setTimeout(() => {
+        const seen = [...(sockets.get(username) ?? [])].some((ws) => ws.saw >= at && ws.sessionHash.equals(s.session));
+        if (closing || seen || !here.every((ws) => ws.unsure.has(why)) || !waiting(username, why)) return;
+        for (const ws of here) ws.unsure.delete(why);
+        signal(s, why);
+      }, ackMs).unref();
     }
   };
   /** Connection jawab diye baghair mar gaya: is dauran jo aaya us ki khabar is device ko nahi mili. */
   const wakeMissed = (username, ws) => {
-    const waiting = (chat) => chat === 'requests' || q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent AND NOT gone LIMIT 1').get(chat, username, username);
-    if (![...ws.unsure].some(waiting) || [...(sockets.get(username) ?? [])].some((o) => !o.background && o.sessionHash.equals(ws.sessionHash))) return;
-    for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) if (ws.sessionHash.equals(s.session)) signal(s);
+    const why = [...ws.unsure].find((w) => waiting(username, w));
+    if (!why || [...(sockets.get(username) ?? [])].some((o) => !o.background && o.sessionHash.equals(ws.sessionHash))) return;
+    ws.unsure.clear();
+    for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) if (ws.sessionHash.equals(s.session)) signal(s, why);
   };
 
   // ---------- helpers ----------
@@ -1023,7 +1058,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const blockedBy = [chat.owner, ...adminsOf(chat)].some((a) => linkOf(a, me.username)?.state === 'blocked');
       if (!blockedBy) {
         q('INSERT OR IGNORE INTO group_requests (chat, username, ts) VALUES (?, ?, ?)').run(link.chat, me.username, Date.now());
-        for (const a of [chat.owner, ...adminsOf(chat)]) { push(a, { type: 'members' }); wake(a, link.chat); }
+        for (const a of [chat.owner, ...adminsOf(chat)]) { push(a, { type: 'members' }); wake(a, link.chat, `join:${link.chat}`); }
       }
       return { asked: true };
     },
@@ -1148,6 +1183,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/push'({ me, req, body }) {
       const muted = Array.isArray(body.muted) ? body.muted.filter((id) => typeof id === 'string' && id.length < 60).slice(0, 1000) : [];
       if (typeof body.endpoint !== 'string' || !isPushEndpoint(body.endpoint)) fail(400, 'bad_request');
+      if (dead.has(body.endpoint)) return { gone: true };
       q('INSERT OR REPLACE INTO push_subs VALUES (?, ?, ?, ?, ?)')
         .run(body.endpoint, sessionHash(req), me.username, `https://${new URL(req.headers.origin).hostname}`, JSON.stringify(muted));
       q('DELETE FROM push_subs WHERE username = ?1 AND rowid NOT IN (SELECT rowid FROM push_subs WHERE username = ?1 ORDER BY rowid DESC LIMIT 10)').run(me.username);
@@ -1155,14 +1191,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
 
     /** Usi raste se jis se asli khabar aati hai: Android service ka connection, ya browser ki push service. */
-    'POST /api/test-notification'({ me, req }) {
+    async 'POST /api/test-notification'({ me, req }) {
       limit(`test|${me.username}`, 20);
       const h = sessionHash(req);
       const service = [...(sockets.get(me.username) ?? [])].filter((ws) => ws.service && ws.sessionHash.equals(h));
       for (const ws of service) ws.send('{"type":"test"}');
       const subs = q('SELECT * FROM push_subs WHERE username = ?').all(me.username).filter((s) => h.equals(s.session));
-      for (const s of subs) signal(s);
-      return { sent: service.length + subs.length };
+      const answers = await Promise.all(subs.map((s) => signal(s)));
+      return { sent: service.length + answers.filter((a) => a === 'ok' || a === 'later').length, refused: answers.find((a) => typeof a === 'number') };
     },
 
     'POST /api/delete-account'({ me, body }) {
@@ -1389,7 +1425,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       ws.sessionHash = sessionHash(req);
       ws.alive = true;
       ws.unsure = new Set(); // in chats ki khabar bheji, magar abhi pakka nahi ke pohanchi
-      ws.on('pong', () => { ws.alive = true; ws.unsure.clear(); });
+      ws.on('pong', () => { ws.alive = true; if (!ws.acks) ws.unsure.clear(); });
       ws.on('error', () => {});
       ws.background = ws.service = background;
       // "Online" tabhi badalta hai jab pehli khirki khule ya aakhri band ho.
@@ -1413,11 +1449,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         let m;
         try { m = JSON.parse(data); } catch { return; }
         if (!isObject(m)) return;
-        ws.unsure.clear();
+        if (m.acks === true) { ws.acks = true; return; } // yeh app raseed deti hai
+        if (m.got) { // true: safha saamne khula hai. Warna is aik baat ki notification dikha di.
+          if (m.got === true) ws.saw = Date.now();
+          for (const o of sockets.get(name) ?? []) if (o.sessionHash.equals(ws.sessionHash)) if (m.got === true) o.unsure.clear(); else o.unsure.delete(m.got);
+          return;
+        }
+        if (!ws.acks) ws.unsure.clear();
         if (m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
         if (Number.isSafeInteger(m.id) && typeof m.path === 'string' && (m.body === undefined || isObject(m.body))) return void answer(ws, req, m);
         // App peeche gayi: connection thori der rehta hai taake wapsi foran ho, magar "online" nahi, aur notification push se jati hai.
-        if (typeof m.away === 'boolean') return background ? undefined : change(() => { ws.background = m.away; });
+        if (typeof m.away === 'boolean') return background ? undefined : change(() => { ws.background = m.away; if (m.away && ws.acks) wakeMissed(name, ws); });
         if (!['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
         lastTyping = Date.now();
         if (settingsOf(name).no_typing) return; // "likh raha hai" chhupaya hua
@@ -1429,7 +1471,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           set.delete(ws);
           if (!set.size) sockets.delete(name);
         });
-        if (code === 1006 && !closing) wakeMissed(name, ws);
+        if (code === 1006 && !closing && !ws.acks) wakeMissed(name, ws); // raseed dene wali app ka hisaab wake khud rakhta hai: shayad foran wapas jur jaye
       });
     });
   });

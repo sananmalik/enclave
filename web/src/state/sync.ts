@@ -74,7 +74,7 @@ function apply(data: MeResponse) {
   if (!saved || saved.username !== data.me.username || crypt.publicKeyOf(saved.secretKey) !== data.me.publicKey) throw failure('signed_out');
   const s = get();
   const newRequest = data.requests.find((r) => !s.server.requests.some((k) => k.username === r.username));
-  if (newRequest && !first) notifyBrowser('requests', 'Enclave', `${newRequest.name} wants to add you as a contact`);
+  if (newRequest && !first) void notifyBrowser('requests', 'Enclave', `${newRequest.name} wants to add you as a contact`).then((shown) => { if (shown) say({ got: 'requests' }); });
   first = false;
 
   // Keys nikalna mehnga hai: jis ki key wohi hai us ki pehle se bani hui istemal hoti hai.
@@ -340,7 +340,7 @@ function remind() {
       set({ reminders: reminders.set(s.me.username, cid, undefined) });
       const chat = s.chats.get(r.chat);
       const title = chat ? titleOf(s, chat) : 'Enclave';
-      notifyBrowser(r.chat, 'Reminder', title); // notification mein message ka text kabhi nahi hota
+      void notifyBrowser(r.chat, 'Reminder', title); // notification mein message ka text kabhi nahi hota
       toast(`Reminder from ${title}: ${r.text}`);
     }
   };
@@ -398,7 +398,7 @@ function connect() {
     begun = true;
     say({ ping: 1 });
     pinged = Date.now();
-    resync().then(warmTop, onSyncError);
+    resync().then(() => { warmTop(); seen(); }, onSyncError);
   };
   socket.onopen = () => {
     open = true;
@@ -409,7 +409,7 @@ function connect() {
     setTimeout(begin, 300);
   };
   const take = (event: Signal) => {
-    if (event.type === 'hello') { calls = new Set(event.calls); if (document.hidden && (native || pushOn())) say({ away: true }); flush('text'); begin(); }
+    if (event.type === 'hello') { calls = new Set(event.calls); say({ acks: true }); if (document.hidden && (native || pushOn())) say({ away: true }); flush('text'); begin(); }
     else if (event.type === 'pong') { answers = true; if (pinged) trip = Date.now() - pinged; pinged = 0; }
     else if (event.type === 'answer') waiting.get(event.id)?.done(event);
     else onEvent(event);
@@ -457,6 +457,12 @@ function onSyncError(e: unknown) {
   if (!codeOf(e)) console.error(e);
   if (ws) lost(ws);
 }
+/** Raseed: safha saamne hai, jo aaya woh nazar aa gaya. Na mile to server push bhejta hai (tab soya hua ho, ya app isi lamhe peeche gayi ho). */
+let seeing = 0;
+function seen() {
+  if (document.hidden || seeing) return;
+  seeing = window.setTimeout(() => { seeing = 0; if (!document.hidden) say({ got: true }); }, 1500);
+}
 export function say(data: object) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
@@ -503,6 +509,7 @@ export function watchConnection() {
     } else {
       hurry();
     }
+    seen();
     markRead();
   });
 }
@@ -514,6 +521,7 @@ function onEvent(e: ServerEvent) {
   if (e.type === 'stories') return void loadStories();
   if (e.type === 'note') return noteCame(e.note);
   if (e.type === 'note-gone') return noteGone(e.chat, e.id);
+  if (e.type === 'message' || e.type === 'members' || e.type === 'chats') seen();
   if (loading) { held.push(e); return; }
   if (e.type === 'members' || e.type === 'chats') return resyncSoon();
   if (e.type === 'presence') {
@@ -619,8 +627,8 @@ export function addMessage(id: string, raw: RawMessage) {
   const here = s.current === id && !document.hidden;
   if (here) markRead();
   // Naam le kar bulaya ho to khamosh (mute) group bhi bata deta hai.
-  if (item.content?.silent || (!called && s.muted[id])) return; // khamosh bheja gaya
-  notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : 'New message');
+  if (item.content?.silent || (!called && s.muted[id])) return say({ got: id }); // khamosh bheja gaya
+  void notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : 'New message').then((shown) => { if (shown) say({ got: id }); });
   // Phone par aik chat khuli ho to list nazar nahi aati: doosri chat ki baat yahin.
   if (!here && s.current && !document.hidden && !s.locked && onPhone()) toast(`${titleOf(get(), chat)}: ${previewIn(get(), chat, item.content).slice(0, 80)}`, () => void openChat(id));
 }
