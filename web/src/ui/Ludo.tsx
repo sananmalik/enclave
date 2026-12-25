@@ -7,6 +7,7 @@ import { set, useApp, useMe } from '../state/store';
 import type { Item } from '../types';
 import { Button, IconButton } from './basics';
 import { brokenText, LudoGround, LudoTokens, Piece, timeOf, useNames } from './Game';
+import { buzz } from '../lib/haptic';
 
 export const closeLudo = () => set({ game: null });
 
@@ -91,7 +92,7 @@ export function LudoTable({ item, inline = false }: { item: Item; inline?: boole
     <div className={inline ? 'game ludo ludo-card' : 'ludo'} ref={stage}>
       {!inline && <header className="dialog-head"><h2 id="ludo-title">Ludo</h2><IconButton icon="close" label="Close" data-close onClick={closeLudo} /></header>}
       <div className="ludo-row">{chip(0)}{chip(1)}</div>
-      <div className="ludo-board"><LudoGround /><LudoTokens game={game} board={board} act={act} seq={shown} can={can} names={names} still={still} onPick={(t) => { navigator.vibrate?.(10); moveToken(item, t); }} /></div>
+      <div className="ludo-board"><LudoGround /><LudoTokens game={game} board={board} act={act} seq={shown} can={can} names={names} still={still} onPick={(t) => { buzz('tick'); moveToken(item, t); }} /></div>
       <div className="ludo-row">{chip(3)}{chip(2)}</div>
       <div className="ludo-foot">
         <p className="game-state" aria-live="polite"><strong>{status}</strong></p>
@@ -101,7 +102,7 @@ export function LudoTable({ item, inline = false }: { item: Item; inline?: boole
           {mine === 0 && s.missing.length < game.players.length - 1 && <Button className="primary" onClick={() => startWithout(item)}>Start without {s.missing.length === 1 ? names[s.missing[0]!] : 'them'}</Button>}</span>
           : over ? mine >= 0 && <Button className="primary" onClick={() => { startGame(item.chat, 'ludo', game.players.filter((u) => u !== me.username), game.tokens); closeLudo(); }}>New game</Button>
           : <button type="button" id={inline ? undefined : 'ludo-dice'} className={`dice-button seat${cornerOf(game, turn)}${rolling ? ' ready' : ''}`} disabled={!rolling} aria-label={rolling ? 'Roll the dice' : `Dice, ${lastRoll && landed === shown ? `last roll ${lastRoll.die}` : 'not rolled yet'}`} data-landed={landed === shown || undefined}
-              onClick={() => { navigator.vibrate?.(18); roll(item); }}><Dice die={lastRoll?.type === 'roll' ? lastRoll.die : 1} turn={s.events.slice(0, shown).filter((e) => e.type === 'roll').length} /></button>}
+              onClick={() => { buzz('firm'); roll(item); }}><Dice die={lastRoll?.type === 'roll' ? lastRoll.die : 1} turn={s.events.slice(0, shown).filter((e) => e.type === 'roll').length} /></button>}
       </div>
       {!inline && <div className="ludo-more">
         <details><summary>Rules</summary><p>Roll a 6 to bring a token out. A 6, sending someone back or bringing a token home gives another roll, but three sixes in a row end the turn. Tokens on stars and coloured start squares are safe. An exact roll is needed to get home. The first with all tokens home wins.</p><p>Every roll is made from secret numbers of all players together, so no one can choose it, and every device checks it.</p></details>

@@ -1,4 +1,5 @@
 // Chat kholna aur band karna. Phone ka back button bhi isi se chalta hai, is liye history sath rakhte hain.
+import { flushSync } from 'react-dom';
 import { marked } from '../lib/local';
 import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 
@@ -98,11 +99,24 @@ export function closeChat() {
   going = null;
   const { current } = get();
   if (!current) { settlePassage(); set({ next: null }); return; }
+  if (slid) { // safha ungli ke sath ja chuka hai: upar se aik aur harkat nahi
+    settlePassage();
+    flushSync(() => set((s) => ({ current: null, emoji: false, ...(s.info?.view === 'chat' ? { info: null } : {}) })));
+    slid();
+    return;
+  }
   void passage('back', `k${tintOf(get(), current)}`, room(), door(current), () => {
     if (going) return;
     set((s) => ({ current: null, emoji: false, ...(s.info?.view === 'chat' ? { info: null } : {}) }));
     if (hasMouse()) (door(current)()?.parentElement as HTMLElement | null)?.focus({ preventScroll: true }); // teer ke button wahin se chalein
   });
 }
+let slid: (() => void) | null = null;
+/** Khiska kar wapas: history ka jawab lamha baad aata hai, tab tak safha screen se bahar rehta hai. */
+export const slideBack = () => new Promise<void>((resolve) => {
+  const late = setTimeout(() => slid?.(), 700);
+  slid = () => { clearTimeout(late); slid = null; resolve(); };
+  goBack();
+});
 export const goBack = () => ((history.state as { chat?: string } | null)?.chat ? history.back() : closeChat());
 export const forgetPlace = () => { going = null; set({ next: null }); };

@@ -114,6 +114,13 @@ export const snowfall = {
   set: (on: boolean) => write(SNOW, on),
 };
 
+const BUZZ = 'baithak.buzz';
+/** Ungli par halki vibration. */
+export const buzzing = {
+  get: () => typeof window === 'undefined' || read<boolean>(BUZZ, true),
+  set: (on: boolean) => write(BUZZ, on),
+};
+
 const STARS = 'baithak.stars';
 /** Dark mode mein home par tare. */
 export const starry = {

@@ -8,7 +8,7 @@ import type { Mood } from '../lib/mood';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
-import { clearNotice, forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
+import { clearNotice, forgetPush, keepPush, lookForNew, notifyBrowser, pushOn } from './notify';
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { movingFiles } from '../lib/transfers';
@@ -406,6 +406,7 @@ function connect() {
     heard = Date.now();
     calls = new Set();
     set({ offline: false });
+    lookForNew();
     setTimeout(begin, 300);
   };
   const take = (event: Signal) => {

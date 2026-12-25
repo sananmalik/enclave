@@ -4,6 +4,7 @@ import { toast } from '../lib/motion';
 import { canWrite, sendVoice } from './outbox';
 import { sendTyping } from './actions';
 import { get, set } from './store';
+import { buzz } from '../lib/haptic';
 
 /** Ungli mic par dabi hui: kitna baayein khiski. */
 export interface Hold { left: number }
@@ -117,11 +118,11 @@ export function holdToRecord(id: number, x: number, y: number, touch: boolean) {
     if (e.pointerId !== id || !get().recording) return;
     const left = Math.max(0, x - e.clientX);
     if (left > CANCEL_AT) {
-      navigator.vibrate?.(25);
+      buzz('firm');
       lock();
       return void finishRecording(false);
     }
-    if (y - e.clientY > LOCK_AT && left < CANCEL_AT / 2) { navigator.vibrate?.(12); return lock(); }
+    if (y - e.clientY > LOCK_AT && left < CANCEL_AT / 2) { buzz('tick'); return lock(); }
     useMeter.setState({ hold: { left } });
   }, { signal: off.signal });
   addEventListener('pointerup', (e) => {

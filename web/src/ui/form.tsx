@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { buzz } from '../lib/haptic';
 import { errorText } from '../lib/net';
 
 /** Form bhejna: kaam ke dauran button band, ghalti ho to form ke andar. */
@@ -18,6 +19,7 @@ export function useForm(action: (values: Record<string, string>) => Promise<unkn
       await action(values);
     } catch (err) {
       setError(errorText(err));
+      buzz('no');
     } finally {
       setBusy(false);
     }

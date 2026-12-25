@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
+import type { Helpers, Rule } from 'postcss';
 import { defineConfig } from 'vitest/config';
 
 const out = fileURLToPath(new URL('../public', import.meta.url));
@@ -25,7 +26,24 @@ function smallSodium() {
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
 
+/**
+ * Touch par :hover chipak jata hai: dabane ke baad button uthaya hua ya rangeen reh jata hai. Har :hover sirf mouse walon ke liye,
+ * aur touch par wohi asar sirf tab tak jab tak ungli lagi ho (:active). style.css mein kuch alag likhne ki zaroorat nahi.
+ */
+const honestHover = {
+  postcssPlugin: 'honest-hover',
+  Rule(rule: Rule, { AtRule }: Helpers) {
+    if (!rule.selector.includes(':hover') || rule.parent?.type === 'atrule' && /hover:/.test(rule.parent.params ?? '')) return;
+    const [hot, rest] = [true, false].map((want) => rule.selectors.filter((s) => s.includes(':hover') === want)) as [string[], string[]];
+    const wrap = (when: string, selectors: string[]) => { const at = new AtRule({ name: 'media', params: `(hover: ${when})` }); at.append(rule.clone({ selectors })); return at; };
+    const parts = [wrap('hover', hot), wrap('none', hot.map((s) => s.replaceAll(':hover', ':active')))];
+    if (rest.length) parts.unshift(rule.clone({ selectors: rest }) as never);
+    rule.replaceWith(...parts);
+  },
+};
+
 export default defineConfig({
+  css: { postcss: { plugins: [honestHover] } },
   define: { __VERSION__: JSON.stringify(version) },
   plugins: [react(), {
     name: 'sodium',

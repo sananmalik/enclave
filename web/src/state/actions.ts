@@ -1,7 +1,8 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
-import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
+import { buzz } from '../lib/haptic';
+import { buzzing, compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
@@ -58,6 +59,10 @@ export function setCompact(on: boolean) {
 export function setSnow(on: boolean) {
   snowfall.set(on);
   set({ snow: on, snowAt: performance.now() });
+}
+export function setBuzz(on: boolean) {
+  buzzing.set(on);
+  if (on) buzz('ok');
 }
 export function setStars(on: boolean) {
   starry.set(on);

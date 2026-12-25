@@ -7,6 +7,7 @@ import { personName } from '../state/select';
 import { useApp, useMe } from '../state/store';
 import type { Item } from '../types';
 import { Avatar, Button } from './basics';
+import { buzz } from '../lib/haptic';
 
 /** Khiladi ka kirdaar, us ki game wali jagah ke rang mein. */
 export function Piece({ who, corner, sad, glad, className = '' }: { who: string; corner: number; sad?: boolean; glad?: boolean; className?: string }) {
@@ -51,7 +52,7 @@ export function TttCard({ item }: { item: Item }) {
         {shown.cells.map((c, i) => (
           <button key={i} type="button" disabled={!myTurn || c !== null} className={shown.line?.includes(i) ? 'won' : ''}
             aria-label={`Row ${Math.floor(i / 3) + 1}, column ${(i % 3) + 1}, ${c === null ? 'empty' : names[c]}`}
-            onClick={() => { navigator.vibrate?.(10); placeMark(item, i); }}>
+            onClick={() => { buzz('tick'); placeMark(item, i); }}>
             {c !== null && <Mark key={`${s.score.join()}${s.draws}`} still={!ready.current}><Piece who={game.players[c]!} corner={COLOURS[c]!} glad={!!ended && ended.winner === c} sad={!!ended && ended.winner === 1 - c} /></Mark>}
           </button>
         ))}

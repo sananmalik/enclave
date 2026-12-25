@@ -10,7 +10,8 @@ import { toast } from './lib/motion';
 import { api, codeOf, errorText } from './lib/net';
 import { acceptInvite } from './state/actions';
 import { watchChats, watchWorker } from './state/notify';
-import { watchKeys } from './state/keys';
+import { watchTouch } from './lib/haptic';
+import { watchBack, watchKeys } from './state/keys';
 import { closeChat, goBack } from './state/open';
 import { listPath } from './state/keep';
 import { finishRecording } from './state/recorder';
@@ -48,6 +49,8 @@ watchChats();
 watchConnection();
 watchWorker();
 watchKeys();
+watchBack();
+watchTouch();
 // Drop ki jagah se bahar chhori hui file app ko band karke khud na khul jaye.
 for (const kind of ['dragover', 'drop'] as const) addEventListener(kind, (e) => e.preventDefault());
 // Jis jagah likhai select nahi hoti, wahan click par browser purana selection khud nahi hatata. Likhne ke khaane ka selection apna hai, use na chherein.
