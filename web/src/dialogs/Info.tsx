@@ -84,7 +84,7 @@ function ChatInfo({ id }: { id: string }) {
         <Avatar photo={photo} seed={id} face={person?.username} group={chat.kind === 'group'} asleep={!!person && !online} className={`big${online ? ' online' : ''}`} />
         <strong className="info-name" dir="auto">{title}</strong>
         {person && <p className="info-mood"><MoodSign username={person.username} words /></p>}
-        <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
+        <p className="info-id" dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
       {person?.about && <section className="lines"><h3>About</h3><p className="about" dir="auto">{person.about}</p></section>}
       {!person && chat.about && <section className="lines"><h3>Description</h3><p className="about" dir="auto">{chat.about}</p></section>}
