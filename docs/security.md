@@ -1,5 +1,42 @@
 # Security and privacy
 
+[Documentation](README.md) / Security and privacy
+
+What Enclave protects, what it does not, and how. To report a problem, see the [security policy](../SECURITY.md).
+
+- [In short](#in-short)
+- [How it is protected](#how-it-is-protected)
+- [Who sees whom](#who-sees-whom)
+- [In detail](#in-detail): [messages](#messages), [stories](#stories), [walls](#walls), [groups, polls and games](#groups-polls-and-games), [profile and account](#profile-and-account), [kept on your device](#kept-on-your-device), [visible to the server](#visible-to-the-server)
+- [SQL injection](#sql-injection)
+- [Known limits](#known-limits)
+
+> [!IMPORTANT]
+> This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.
+
+## In short
+
+| The server cannot open | The server can see | Stays on your device |
+|---|---|---|
+| Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
+| Photos, videos, voice notes and files | Who is in which group, and its admins | Nicknames, folders, wallpapers and reminders |
+| Stories, and everything on a wall | Contacts, requests, blocks and reports | Who you hide stories from |
+| Group names, profile photos, mood and birthday | Names, usernames, last seen and file sizes | Which contacts you verified |
+
+## How it is protected
+
+| Part | How |
+|---|---|
+| Messages | A new random key for each message (XSalsa20-Poly1305), locked separately for each person in the chat (X25519). A changed or forged message does not open |
+| Files | Each has its own key, which travels inside the message |
+| Password | Argon2id, on your device, turns it into two separate keys. One proves who you are, the other unlocks your private key. The server stores a hash of the first, and your private key only in locked form, so that you can log in on another device. Choose a long password: whoever copies the database could try to guess it |
+| Login | A random cookie that lasts 30 days. The page's own code cannot read it, other websites cannot use it, and the server stores only its hash. Over HTTPS it is never sent without encryption |
+| Guessing | Logins, sign-ups, invites and searches for a person are limited in number |
+| The page | A strict content security policy: code, styles and connections only from your own server, and no other website can put Enclave in a frame |
+| Requests | Requests that change something are refused if they come from another website |
+
+[Architecture](architecture.md#encryption) shows the steps of sending a message.
+
 ## Who sees whom
 
 - Anyone can create an account. To allow invited people only, open **Settings > Admin** and turn off "Anyone can create an account".
@@ -8,43 +45,75 @@
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
 - Reports reach the admin with the text the reporter wrote. The admin cannot read messages, but can delete an account.
 
-## What is and is not protected
+## In detail
+
+### Messages
 
 | Data | Protection |
 |---|---|
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
-| Group names and photos, profile photos, the About text, your mood and birthday | The server cannot open them. Your contacts and people in your groups can see your mood and birthday (day and month, no year) |
-| Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
-| Games (Tic-tac-toe, Ludo) | The server cannot open them. It sees who made a move and when, not which game or what the move was. The dice are made from secret numbers of all players, and every device checks each move |
-| Stories | The server cannot open them. It sees who posted one, **which contacts it is for**, who watched it and when, and it deletes the story and its file after 24 hours. Someone you remove or block loses access at once |
-| Notes, photos, lists and countdowns on a wall | The server cannot open them. It sees who put one up, when, and who changed something on it (a tick, a reaction, a new place), not what. Only the writer can change the words. **They have no time limit**: they stay on the server until someone takes them down. Someone who joins a group later does not see what was already up |
-| Sealed letters on a wall | The server cannot read them, but it sees when each one opens. **The server is what keeps a letter back until then**: nobody else's app has it before that time, so a changed app cannot open it early. Someone who runs the server and is also in the chat could. Only the writer can read or change it while it is sealed, and nobody can change it once it has opened |
-| Who you hide stories from | Kept only on your device, so set it again on each device. The server is not told who you left out, but sees which contacts a story is for |
 | View-once photos | The server cannot open them. It sees that a photo is view-once and who opened it, refuses to give it out again, and deletes it once everyone has opened it. Older versions of the app, which would show it like any other photo, do not get it at all |
-| Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
-| Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |
-| Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
+| Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted". A reply that quoted it keeps its short quote |
+| Earlier versions of edited messages | Kept on the server, locked the same way as the message. The server cannot open them |
 | Scheduled messages | Locked on your device when you schedule them. The server cannot open them, but sees **when** they will be sent |
 | Disappearing message timers, group admins | **Visible to the server**, which enforces them |
-| Earlier versions of edited messages | Kept on the server, locked the same way as the message. The server cannot open them |
-| Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
 | Messages sent without sound | **Visible to the server**: that a message is silent, so that it does not notify anyone |
-| Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
-| Which contacts you verified | Kept only on your device, with the key you checked. The server is not told |
-| App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
-| Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted". A reply that quoted it keeps its short quote |
-| Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
 | Recent messages and unsent messages on your device | Kept so the app opens without internet: the last 50 messages of up to 40 chats, still locked, and anything not sent yet, locked with your own key. Logging out deletes them. A message deleted for everyone is removed the next time the device connects |
-| Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
-| Link cards | Made on your device from the link's own text. No website is contacted |
-| Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Privacy |
-| Message links | Made on your device. A link holds only the chat's id and the message's id, no text. For a direct chat the id is the two usernames, so whoever you send the link to can see them. It opens only for members of that chat. The part after `#` is never sent to the server |
-| Version check | When someone opens Settings > About, your server asks GitHub for the list of versions, at most about once an hour. GitHub sees your server's internet address, and nothing about the people who use it. `UPDATE_CHECK=0` turns it off |
+
+### Stories
+
+| Data | Protection |
+|---|---|
+| Stories | The server cannot open them. It sees who posted one, **which contacts it is for**, who watched it and when, and it deletes the story and its file after 24 hours. Someone you remove or block loses access at once |
+| Who you hide stories from | Kept only on your device, so set it again on each device. The server is not told who you left out, but sees which contacts a story is for |
+
+### Walls
+
+| Data | Protection |
+|---|---|
+| Notes, photos, lists and countdowns on a wall | The server cannot open them. It sees who put one up, when, and who changed something on it (a tick, a reaction, a new place), not what. Only the writer can change the words. **They have no time limit**: they stay on the server until someone takes them down. Someone who joins a group later does not see what was already up |
+| Sealed letters on a wall | The server cannot read them, but it sees when each one opens. **The server is what keeps a letter back until then**: nobody else's app has it before that time, so a changed app cannot open it early. Someone who runs the server and is also in the chat could. Only the writer can read or change it while it is sealed, and nobody can change it once it has opened |
+
+### Groups, polls and games
+
+| Data | Protection |
+|---|---|
+| Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
+| Games (Tic-tac-toe, Ludo) | The server cannot open them. It sees who made a move and when, not which game or what the move was. The dice are made from secret numbers of all players, and every device checks each move |
+| Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
+
+### Profile and account
+
+| Data | Protection |
+|---|---|
+| Group names and photos, profile photos, the About text, your mood and birthday | The server cannot open them. Your contacts and people in your groups can see your mood and birthday (day and month, no year) |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
+| Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Privacy |
+| App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
+
+### Kept on your device
+
+| Data | Where it is |
+|---|---|
+| Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
+| Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
+| Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
+| Which contacts you verified | Kept only on your device, with the key you checked. The server is not told |
+| Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |
+| Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
+| Link cards | Made on your device from the link's own text. No website is contacted |
+| Message links | Made on your device. A link holds only the chat's id and the message's id, no text. For a direct chat the id is the two usernames, so whoever you send the link to can see them. It opens only for members of that chat. The part after `#` is never sent to the server |
+
+### Visible to the server
+
+| Data | Detail |
+|---|---|
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server** |
+| Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
 | IP addresses | Not saved by the app; network and hosting providers may have them |
+| Version check | When someone opens Settings > About, your server asks GitHub for the list of versions, at most about once an hour. GitHub sees your server's internet address, and nothing about the people who use it. `UPDATE_CHECK=0` turns it off |
 
 ## SQL injection
 
@@ -54,15 +123,26 @@ Nothing a person types becomes part of a database command. Every value is sent s
 
 ## Known limits
 
-- One server process and one database file. This suits hundreds of people on a home connection, not many thousands. Photos and videos use the home connection's upload speed.
-- If strangers can join, you are the operator of a public service. You handle reports and any legal requests about it.
-- Someone removed from a group cannot read new messages, but may keep what they already saw.
-- Anyone holding an unlocked phone or a logged-in browser can read the chats there.
+### Encryption and trust
+
+- This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.
 - **In a browser**, the app's code comes from the server. Someone who takes over the server could change that code to capture **future** messages.
 - There is no forward secrecy: if a key is stolen, old messages still on the server can be opened with it. Signal is stronger here.
+- Anyone holding an unlocked phone or a logged-in browser can read the chats there.
+
+### What other people can keep
+
+- Someone removed from a group cannot read new messages, but may keep what they already saw.
 - A view-once photo can still be copied with a screenshot, another camera or a changed app. A photo that someone never opens stays on the server until messages are deleted, and backups may keep the encrypted file for some days.
-- Disappearing messages are cleared from the server every 10 minutes, so one can stay up to 10 minutes longer than its timer. Someone may also have copied, exported or starred it before then.
-- Stories are cleared from the server every 10 minutes, but stop being shown as soon as 24 hours are over. If you or the viewer turned off read receipts, you do not see that they watched. A story can still be copied with a screenshot, and backups may keep the encrypted copy for some days.
 - Hiding your online status does not hide everything: contacts still see when you are typing, and a message they send you still turns to "delivered" when it reaches your device.
+
+### How long things stay
+
+- Disappearing messages are deleted from the server when their time is up. If the server is off at that moment, they go when it starts again. Someone may have copied, exported or starred one before then.
+- Stories are cleared from the server every 10 minutes, but stop being shown as soon as 24 hours are over. If you or the viewer turned off read receipts, you do not see that they watched. A story can still be copied with a screenshot, and backups may keep the encrypted copy for some days.
 - Backups keep (encrypted) messages for some days after they were deleted. See [Backups](server.md#backups).
-- This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.
+
+### Running a server
+
+- One server process and one database file. This suits hundreds of people on a home connection, not many thousands. Photos and videos use the home connection's upload speed.
+- If strangers can join, you are the operator of a public service. You handle reports and any legal requests about it.

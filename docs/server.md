@@ -1,8 +1,32 @@
 # Running a server
 
+[Documentation](README.md) / Running a server
+
+- [Choose where to run it](#choose-where-to-run-it)
+- [Install or update on a home server](#install-or-update-on-a-home-server)
+- [Automatic updates from GitHub](#automatic-updates-from-github)
+- [Install on a VPS with a domain](#install-on-a-vps-with-a-domain)
+- [Backups](#backups)
+- [Settings](#settings)
+- [When something is wrong](#when-something-is-wrong)
+- [Good to know](#good-to-know)
+
+## Choose where to run it
+
+| | At home | On a VPS |
+|---|---|---|
+| **You need** | A Linux computer that stays on, Docker, Tailscale | A server with Docker, and a domain |
+| **Address** | From Tailscale | Your own domain |
+| **HTTPS** | Tailscale Funnel | Caddy, set up for you |
+| **Install** | `update.sh` | `docker compose` |
+| **Updates** | `update.sh`, or by itself from GitHub | `git pull` and build again |
+| **Backups** | A folder next to the project, with `restore.sh` | A Docker volume |
+
+One server suits hundreds of people. See the [limits](architecture.md#limits).
+
 ## Install or update on a home server
 
-Requires Docker, and Tailscale Funnel for access from outside. In the main folder of the project:
+In the main folder of the project:
 
 ```bash
 sudo bash update.sh
@@ -13,12 +37,6 @@ sudo tailscale funnel --bg 3000
 ```
 
 The script copies existing data to `enclave-backups` next to the project folder, then starts the new version. Accounts and messages are kept. Once data from version 1 has been converted, version 1 can no longer read it, so keep the backup.
-
-Enclave does not open for someone? This looks for the reason (the app, this computer, the home internet, the public link) and says what to do. It changes nothing:
-
-```bash
-sudo bash check.sh
-```
 
 On a first install, get the invite code for the admin account with:
 
@@ -44,7 +62,10 @@ The server then looks at the `main` branch every 5 minutes. For each new version
 
 Enclave is unreachable for a few seconds during the switch. A version that failed twice is skipped until the next push. `sudo bash auto-update.sh status` shows what happened last, `now` looks right away, and `off` stops it.
 
-- **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer. After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again.
+> [!CAUTION]
+> **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer.
+
+- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again.
 - The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
 - The Android app (APK) is no longer made or linked. If `public/enclave.apk` is still in your server's folder, delete it and run `update.sh`.
 - A fork must change `REPO` at the top of `auto-update.sh`.
@@ -62,7 +83,21 @@ MESSAGE_DAYS=7
 docker compose up -d --build
 ```
 
-HTTPS is set up automatically. **Always use HTTPS with other people.** Over plain HTTP the app's code can be altered on the way, which defeats the encryption.
+HTTPS is set up automatically. The invite code for the admin account is in the log:
+
+```bash
+docker compose logs app
+```
+
+To update later:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+> [!WARNING]
+> **Always use HTTPS with other people.** Over plain HTTP the app's code can be altered on the way, which defeats the encryption.
 
 ## Backups
 
@@ -80,7 +115,9 @@ Bring one back (how things were just before is saved first):
 sudo bash restore.sh 2026-01-31_0310
 ```
 
-- **The backups are on the same disk as the app.** If that disk fails, both are gone. Copy the folder to another computer now and then.
+> [!WARNING]
+> **The backups are on the same disk as the app.** If that disk fails, both are gone. Copy the folder to another computer now and then.
+
 - A message that was deleted stays in the backups, still encrypted, for up to three more days, and longer in the copies made by `update.sh`. To keep fewer days: `sudo BACKUP_DAYS=1 bash update.sh`. `0` turns daily backups off.
 - A backup is skipped if it would leave less than 300 MB free. The reason is in `sudo docker logs baithak`.
 - Keep the folder private. It holds everything the server can see.
@@ -90,6 +127,14 @@ After a restore, every device notices by itself that the server went back in tim
 With Docker Compose the daily backups are in the `backups` volume, and `restore.sh` does not apply.
 
 ## Settings
+
+Settings are environment variables. On a home server, give them once in front of the command, and later updates keep them:
+
+```bash
+sudo MESSAGE_DAYS=30 bash update.sh
+```
+
+With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS` and `UPDATE_CHECK` go in `.env`. The others go under `environment` in `docker-compose.yml`.
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -104,6 +149,22 @@ With Docker Compose the daily backups are in the `backups` volume, and `restore.
 | `MAX_USERS` | Most accounts allowed | 2000 |
 | `UPDATE_CHECK` | Ask GitHub which version is the newest, for Settings > About. `0` = never | 1 |
 | `TRUST_PROXY` | Set to `1` only behind Tailscale Funnel, Caddy or nginx | off |
+
+## When something is wrong
+
+`check.sh` looks at the app, this computer, the home internet and the public link, and says what to do. It changes nothing:
+
+```bash
+sudo bash check.sh
+```
+
+| What you see | What to do |
+|---|---|
+| Enclave does not open for someone | Run `check.sh` on the server |
+| A new version does not appear | `sudo bash auto-update.sh status` shows what happened last |
+| Someone gets no notifications | Send them [these steps](devices.md#notifications-do-not-arrive) |
+| No new backup | The reason is in `sudo docker logs baithak` |
+| Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
 
 ## Good to know
 

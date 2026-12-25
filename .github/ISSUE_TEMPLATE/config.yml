@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Notifications do not arrive
+    url: https://github.com/sananmalik/enclave/blob/main/docs/devices.md#notifications-do-not-arrive
+    about: The usual reasons, and how to fix them
+  - name: Security policy
+    url: https://github.com/sananmalik/enclave/blob/main/SECURITY.md
+    about: How to report a security problem in private

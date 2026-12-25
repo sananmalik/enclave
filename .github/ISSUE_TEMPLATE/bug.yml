@@ -1,0 +1,45 @@
+name: Something is broken
+description: Report a bug in the app or the server
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Do not write the details here. Follow the [security policy](https://github.com/sananmalik/enclave/blob/main/SECURITY.md).
+        Please leave out private messages, passwords, invite links and your server's address, also in pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. Open a chat
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It is in Settings > About
+      placeholder: 6.1.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: Android 15, Chrome, installed app
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures or server log
+      description: "On a home server: sudo docker logs --tail 50 baithak"

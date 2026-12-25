@@ -1,0 +1,130 @@
+# Features
+
+[Documentation](README.md) / Features
+
+Everything Enclave can do, by area. For what the server can and cannot see of each, read [Security and privacy](security.md).
+
+- [Messages](#messages)
+- [Photos, videos and files](#photos-videos-and-files)
+- [Groups](#groups)
+- [Stories](#stories)
+- [Wall](#wall)
+- [Games](#games)
+- [Finding things and keeping order](#finding-things-and-keeping-order)
+- [Privacy controls](#privacy-controls)
+- [Characters and looks](#characters-and-looks)
+- [On every device](#on-every-device)
+- [For whoever runs the server](#for-whoever-runs-the-server)
+- [What it does not do](#what-it-does-not-do)
+
+<img src="images/chat.webp" alt="A group chat with a photo and a live poll">
+
+## Messages
+
+- Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
+- React with any of 1,849 emoji, and find them by name. Tap a reaction to see who gave it
+- Voice notes: one click or tap to record, then pause, listen or send. On a phone you can also hold the button and let go to send. Drag along the wave to move, and play at 1x, 1.5x or 2x
+- Sixteen stickers, text hidden as a spoiler, silent messages and scheduled messages
+- Typing, online and last seen, with sent, delivered and seen ticks
+
+## Photos, videos and files
+
+- Up to 25 MB each, with progress, time left and cancel
+- Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Choose the quality: data saver, standard, high or original. The size is shown before sending, and the location is removed
+- Take a photo from the message bar: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
+- Edit a photo before sending: crop, rotate, draw, and add text or emoji, with undo
+- Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
+- View-once photos, which the server deletes once everyone has opened them
+- Drop files straight into a chat on a computer
+
+## Groups
+
+- Up to 64 people
+- `@name` and `@everyone`, with a button that jumps to the message that mentions you
+- Live polls with up to ten answers, more than one choice if you allow it, and a closing time
+- Admins, a description, and up to three pinned messages (in direct chats too)
+- Invite links with a QR code, where admins approve each request
+- Announcement groups where only admins send, and slow mode
+
+## Stories
+
+<img src="images/stories.webp" alt="Stories as pentagon windows, with a lit segment for each new story">
+
+- Text on a colour, a photo or a video, in a tab of their own, for 24 hours
+- One lit segment on a person's window for each story you have not seen
+- A new question every day to help you start, and one button that plays every new story
+- Contacts without a story sit in their own windows, asleep when they are offline. Tap one to open the chat
+- Choose who can see them, see who watched and what they reacted with, and reply or react in the chat
+
+## Wall
+
+<img src="images/wall.webp" alt="A shared wall with notes, photos, a sealed letter, a shopping list and two countdowns">
+
+- A shared wall for every chat and group, for the things that should not scroll away: notes, photos, lists and countdowns
+- Seal a letter in an envelope and choose when it opens. Until then the server gives it to no one but its writer
+- Anyone can tick a list or add to it, and each tick shows the face of whoever did it
+- Hold a note and move it. Everyone sees the new order at once
+- React to a note, change your own, or take it down
+
+## Games
+
+- Tic-tac-toe, and Ludo for 2 to 4 players, inside any chat
+- Each player's character is their piece
+- Every device checks each move and dice roll
+
+## Finding things and keeping order
+
+- Search in one chat or in all of them, and `Ctrl K` to go anywhere
+- Copy a link to one message. Whoever is in that chat taps it and lands on the message
+- A large or a compact chat list
+- Folders such as Family, Uni or Work, starred messages, an archive, and chats kept at the front
+- Nicknames, a wallpaper per chat, unread marks and reminders on messages
+- A button that jumps to the first unread message
+- Export a chat as a text file
+
+## Privacy controls
+
+- Disappearing messages: 1 hour, 1 day or 7 days, set per chat
+- Hide your online status, last seen, read receipts or "typing…". If you hide your online status, last seen or read receipts, you cannot see them for others either
+- App lock with a PIN
+- Verify a contact by comparing a security code or a QR code, and a mark shows who you have verified
+- See every device that is logged in to your account, and log out one or all of the others
+- Delete for yourself or for everyone, one message or many. Deleting for everyone erases the content from the server and leaves "This message was deleted"
+- Contacts by username, invite link or QR code, with requests, block and report. There is no public member list
+- Link cards are made from the link itself, so no website is contacted
+
+## Characters and looks
+
+<img src="images/home.webp" alt="The home screen: every person and group is a character, and new messages appear as speech bubbles">
+
+- Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
+- Set a mood: happy, tired, busy, chai break or rainy day. Your character shows it to your contacts for as long as you choose
+- Characters react: they look up while typing, talk with a voice note and laugh at a joke. They wear a party hat on a birthday, and a moon and star appear on Eid
+- A few words about yourself on your profile
+- Light and dark mode, six colour themes, a pure black mode for AMOLED screens and four text sizes
+- Snow and a snowman on the home screen in winter, and stars in dark mode. Both can be turned off
+
+## On every device
+
+- Installs from the browser on Android, iPhone, iPad, Windows, Mac and Linux. See [Phones and computers](devices.md)
+- Pages follow your finger, and phones that allow it vibrate lightly on a touch
+- Recent chats open without internet, and unsent messages go out when you are back
+- Notifications, with a page that shows what is switched off on this device, a button to fix it, and a test sent by your server
+- Choose what downloads by itself: photos, videos, voice notes, and documents and other files. Photos and voice notes are on at first
+- A setting to use less data: nothing loads until you tap it
+- See how much space saved chats take on the device, and clear them
+- An About page with the installed version and whether a newer one is out
+
+## For whoever runs the server
+
+- An admin page, open or invite-only sign-up, and reports
+- Daily backups with restore, and automatic message deletion
+- One command to install and update, or automatic updates from GitHub
+
+[Running a server](server.md) explains each of these.
+
+## What it does not do
+
+- **No voice or video calls.**
+- **No password reset.** The password is what unlocks your messages, so nobody can recover it for you.
+- **No forward secrecy.** See the [known limits](security.md#known-limits).
