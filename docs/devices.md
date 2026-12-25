@@ -1,20 +1,51 @@
 # Phones and computers
 
+[Documentation](README.md) / Phones and computers
+
+- [Installing Enclave](#installing-enclave)
+- [Getting around on a phone](#getting-around-on-a-phone)
+- [New versions](#new-versions)
+- [Notifications do not arrive](#notifications-do-not-arrive)
+- [Moving from the old Android app](#moving-from-the-old-android-app)
+
 ## Installing Enclave
 
-- **Android:** open the link in Chrome and tap Install Enclave on the login page, or choose Install app in the browser's menu.
-- **iPhone and iPad (iOS 16.4 or later):** open the link in Safari, tap Share, then Add to Home Screen. Open Enclave from there.
-- **Windows, Mac, Linux:** open the link in Chrome or Edge and choose Install, or simply use it in the browser.
+Enclave installs from the browser. There is no app store and no file to download.
 
-Then log in, and turn notifications on in Settings > Notifications. The installed app is always the version your server runs. There is nothing to update by hand.
+| Device | Browser | What to do |
+|---|---|---|
+| **Android** | Chrome | Tap Install Enclave on the login page, or choose Install app in the browser's menu |
+| **iPhone and iPad** (iOS 16.4 or later) | Safari | Tap Share, then Add to Home Screen. Open Enclave from there |
+| **Windows, Mac, Linux** | Chrome or Edge | Choose Install, or simply use it in the browser |
 
-Notifications pass through Apple, Google, Mozilla or Microsoft, because browsers allow no other way. The server sends them an empty signal: no name, no text. They can still see that your server woke that device, and when.
+Then log in, and turn notifications on in **Settings > Notifications**.
+
+## Getting around on a phone
+
+| To | Do this |
+|---|---|
+| Go back from a chat | Slide right from the left edge or from the bar at the top |
+| Switch between Chats, Stories and Wall | Slide left or right |
+| Go back one step in Settings | Slide right |
+| Close a sheet at the bottom | Flick it down |
+| Refresh the chat list | Pull it down |
+
+A quick flick is enough. On phones that allow it, touches come with a light vibration. Turn it off in **Settings > Appearance > Vibrate on touch**. Web apps cannot vibrate on an iPhone, so the setting is not shown there.
+
+## New versions
+
+The installed app always follows the version your server runs. It looks for a new one when you come back to it or when it reconnects, and never changes over while you are writing or recording.
+
+If **New version ready** appears on the home screen, tap **Update**.
 
 ## Notifications do not arrive
 
-Open Settings > Notifications on that device. The page shows what is switched off, and can send a test. The test comes from your server, the same way a real message does.
+1. Open **Settings > Notifications** on that device. The page shows what is switched off.
+2. Fix what it lists, then send a test. The test comes from your server, the same way a real message does.
+3. On Android, look at battery saving, the most common reason. Allow the browser you installed Enclave from, usually Chrome, to run in the background.
+4. On Xiaomi, Oppo, Vivo, Infinix, Tecno and some other phones, also turn on Autostart for that browser. These phones close apps on their own.
 
-On Android, battery saving is the most common reason. Allow the browser you installed Enclave from, usually Chrome, to run in the background. Some phone brands, such as Xiaomi, Oppo, Vivo, Infinix and Tecno, also close apps on their own: turn on Autostart for that browser.
+**What others can see:** notifications pass through Apple, Google, Mozilla or Microsoft, because browsers allow no other way. The server sends them an empty signal: no name, no text. They can still see that your server woke that device, and when.
 
 ## Moving from the old Android app
 

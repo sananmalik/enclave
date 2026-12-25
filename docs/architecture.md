@@ -1,6 +1,19 @@
 # Architecture
 
-How Enclave is built, and why. For what is and is not protected, see [Security and privacy](security.md). For running a server, see [Running a server](server.md).
+[Documentation](README.md) / Architecture
+
+How Enclave is built, and why. For what is and is not protected, see [Security and privacy](security.md). To change the code, start with [Contributing](../CONTRIBUTING.md).
+
+- [The parts](#the-parts)
+- [What the server does](#what-the-server-does)
+- [Encryption](#encryption)
+- [Data model](#data-model)
+- [API](#api)
+- [Sync and offline](#sync-and-offline)
+- [The web app](#the-web-app)
+- [Deployment](#deployment)
+- [Decisions and trade-offs](#decisions-and-trade-offs)
+- [Limits](#limits)
 
 ## The parts
 
@@ -50,7 +63,7 @@ sequenceDiagram
 ```
 
 - **Message.** XSalsa20-Poly1305 with a random key per message. The key is sealed for each member with X25519. A hash of the box is sealed with it, so one group member cannot forge a message in another member's name.
-- **Password.** Argon2id turns it into two keys. One proves who you are to the server. The other unlocks your private key, which stays on the device.
+- **Password.** Argon2id turns it into two keys. One proves who you are to the server. The other unlocks your private key, which the server keeps only in locked form.
 - **Files.** Each has its own key, which travels inside the message.
 - **Contacts.** Each device remembers the first key it saw for a contact. A different key later blocks the chat until you accept it. Contacts can compare a security code or scan a QR code to check the key, and mark each other as verified.
 
@@ -90,13 +103,18 @@ erDiagram
 
 JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, `login` and `logout` needs a signed-in session.
 
-- **Account:** `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `privacy`, `devices`, `device-end`, `delete-account`
-- **Messages:** `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote`
-- **Groups:** `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave`
-- **Contacts:** `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report`
-- **Stories:** `stories`, `story`, `story-seen`, `story-delete`
-- **Walls:** `walls`, `wall`, `note`, `note-mark`, `note-delete`
-- **Admin, push and version:** `admin`, `join-mode`, `dismiss`, `remove`, `push`, `test-notification`, `about`
+| Area | Requests |
+|---|---|
+| Account | `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `privacy`, `devices`, `device-end`, `delete-account` |
+| Messages | `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote` |
+| Files | `file` |
+| Groups | `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave` |
+| Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
+| Stories | `stories`, `story`, `story-seen`, `story-delete` |
+| Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
+| Admin, push and version | `admin`, `join-mode`, `dismiss`, `remove`, `push`, `test-notification`, `about` |
+
+A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 
 The WebSocket carries these events to the client: `hello`, `chats`, `members`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`.
 
@@ -105,16 +123,19 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 - The server keeps a change log (`events`), a number for the latest change to each chat and account. A device that comes back asks for changes after the number it has, and gets only those.
 - The device keeps the last 50 messages of up to 40 chats, still encrypted, and the messages not yet sent. Logging out deletes both.
 - A message has a client-made `cid`. Sending it twice stores it once.
+- The service worker (`sw.js`) keeps the app's own files on the device, so Enclave opens at once. The app looks for a new version when it reconnects or comes back to the front, at most once a minute. It changes over by itself only when nothing unsent would be lost, and shows a strip otherwise.
 
-## The web app (`web/src`)
+## The web app
+
+The source is in `web/src`:
 
 | Folder | Holds |
 |---|---|
-| `lib/` | Encryption, camera, making photos and videos smaller, network, emoji, stickers, animations |
-| `state/` | The Zustand store, sync, outbox, offline cache, stories, walls, notifications |
+| `lib/` | Encryption, camera, making photos and videos smaller, network, gestures, vibration, emoji, stickers, games, animations |
+| `state/` | The Zustand store, sync, outbox, offline cache, stories, walls, games, notifications |
 | `screens/` | Login, chat list, chat, composer, stories, wall |
 | `dialogs/` | Settings, About, camera, contacts, groups, polls, photos, story viewer, wall notes |
-| `ui/` | Characters, buttons, dialogs, QR codes |
+| `ui/` | Characters, buttons, dialogs, games, QR codes |
 
 `public/` is what `npm run build` makes from `web/`. The server and the Docker image use only `public/`, so it is committed together with the source.
 
@@ -122,7 +143,7 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 
 - **Home server.** Docker, with Tailscale Funnel on port 3000. `update.sh` updates by hand. `auto-update.sh` checks `main` every 5 minutes, builds the new version beside the running one, runs the server tests in a container without a network, backs up, switches over, and goes back if Enclave does not answer.
 - **VPS.** `docker compose up -d --build`, with Caddy for HTTPS.
-- **Settings** are environment variables: `PORT`, `DB_PATH`, `FILES_PATH`, `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB`, `MAX_USERS`, `BACKUP_PATH`, `BACKUP_DAYS`, `TRUST_PROXY`, `UPDATE_CHECK`.
+- **Settings** are environment variables, listed in [Running a server](server.md#settings).
 
 ## Decisions and trade-offs
 
@@ -133,13 +154,23 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 | Built `public/` committed to git | The server needs no build step | Merge conflicts in built files. A stale build can ship |
 | The server sees metadata | It can enforce timers, admins, slow mode and story audiences | Less private than Signal |
 | Own HTTP router | Almost no dependencies | A long `server.js`. Every new route is hand-checked |
-| The web app's code comes from the server | Nothing to install | A taken-over server could change the code. |
+| The web app's code comes from the server | Nothing to install | A taken-over server could change the code |
 
 ## Limits
 
-These are measured by reading the code, not by a load test.
+These come from the code, not from a load test.
 
-- Defaults: 2,000 users, 5,000 MB of files in total, 500 MB per person, 25 MB per file.
-- Messages are removed after `MESSAGE_DAYS` (default 7), stories after 24 hours. Notes on a wall stay until someone takes them down, up to 50 on each wall. A photo on a wall keeps its file for as long as it is up; the file is deleted when the photo is replaced or taken down.
+| What | Limit |
+|---|---|
+| Accounts | 2,000, set by `MAX_USERS` |
+| Files | 25 MB each. 500 MB per person (`MAX_USER_MB`) and 5,000 MB in total (`MAX_STORAGE_MB`) |
+| Contacts per person | 500 |
+| People in a group | 64 |
+| Pinned messages in a chat | 3 |
+| Stories per person at one time | 30 |
+| Notes on a wall | 50 |
+| A sealed letter | Up to about ten years |
+
+- Messages are removed after `MESSAGE_DAYS` (default 7), stories after 24 hours. Notes on a wall stay until someone takes them down. A photo on a wall keeps its file for as long as it is up; the file is deleted when the photo is replaced or taken down.
 - A sealed letter is stored apart from its envelope (`notes.letter`, `notes.opens`). Until `opens`, `GET /api/wall` and the `note` event leave the letter out for everyone but its writer. `GET /api/walls` tells the client when the next one opens.
 - The code has not been audited by an outside expert.
