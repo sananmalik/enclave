@@ -41,7 +41,7 @@ async function local() {
 }
 
 async function describe() {
-  const res = await fetch('/api/me?brief=1');
+  const res = await fetch('/api/me?brief=1', { signal: AbortSignal.timeout(6000) }); // jawab na aaye to bhi kuch dikhana hai
   if (!res.ok) return null;
   const data = await res.json();
   const known = await local();
@@ -59,7 +59,13 @@ async function describe() {
     list.push({ at: c.askedAt, tag: `join:${c.id}`, title: known.get(c.id)?.name ?? 'Group', body: c.asking.length > 1 ? `${c.asking.length} people want to join` : `${names.get(c.asking[0]) ?? 'Someone'} wants to join` });
   }
   for (const r of data.requests) list.push({ at: r.ts, tag: 'requests', title: 'Enclave', body: `${r.name} wants to add you as a contact` });
-  return list.sort((a, b) => b.at - a.at)[0];
+  list.sort((a, b) => b.at - a.at);
+  // Pichhli dafa ke baad jo jo aaya, sab: do log aik sath likhein to dono dikhein. Kuch naya na ho to sab se taaza, dobara bajaye baghair.
+  const store = await caches.open('enclave');
+  const last = Number(await (await store.match('/local/shown'))?.text()) || 0;
+  if (list[0]?.at > last) await store.put('/local/shown', new Response(String(list[0].at)));
+  const fresh = list.filter((n) => n.at > (last || list[0].at - 60_000)).slice(0, 5); // pehli dafa: purani baatein nahi
+  return fresh.length ? fresh.map((n) => ({ ...n, ring: true })) : list.slice(0, 1).map((n) => ({ ...n, ring: false }));
 }
 
 /** Settings ka "Send a test notification" abhi dabaya gaya ho. */
@@ -68,12 +74,25 @@ async function test() {
   const at = await (await store.match('/local/test'))?.text();
   if (!at) return null;
   await store.delete('/local/test');
-  return Date.now() - Number(at) < 120_000 ? { tag: 'test', title: 'Enclave', body: 'Notifications are working on this device.' } : null;
+  return Date.now() - Number(at) < 120_000 ? { tag: 'test', title: 'Enclave', body: 'Notifications are working on this device.', ring: true } : null;
 }
 
-self.addEventListener('push', (e) => e.waitUntil((async () => {
-  const n = (await test().catch(() => null)) ?? (await describe().catch(() => null)) ?? { tag: 'enclave', title: 'Enclave', body: 'New message' };
-  await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: true, icon: '/icon-192.png', data: n.tag });
+async function announce() {
+  const tested = await test().catch(() => null);
+  const list = tested ? [tested] : await describe().catch(() => []) ?? [];
+  if (!list.length) list.push({ tag: 'enclave', title: 'Enclave', body: 'New message', ring: true });
+  for (const n of list.reverse()) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: n.ring, icon: '/icon-192.png', data: n.tag });
+}
+let line = Promise.resolve(); // aik waqt mein aik: warna do ishare aik hi baat do dafa bajate
+self.addEventListener('push', (e) => e.waitUntil(line = line.then(announce, announce)));
+
+// Browser ne khud pata badal diya: server ko naya batao, warna app dobara khulne tak khamoshi rehti.
+self.addEventListener('pushsubscriptionchange', (e) => e.waitUntil((async () => {
+  const applicationServerKey = e.oldSubscription?.options.applicationServerKey;
+  const sub = e.newSubscription ?? (applicationServerKey && await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }));
+  if (!sub) return;
+  const muted = [...(await local()).values()].filter((c) => c.muted).map((c) => c.id);
+  await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint, muted }) });
 })()));
 
 self.addEventListener('notificationclick', (e) => {

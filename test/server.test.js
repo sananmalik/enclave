@@ -22,8 +22,8 @@ const pushes = [];
 let busy = 0; // push service itni dafa masroof
 
 before(async () => {
-  app = createApp({ dbPath: ':memory:', filesPath: join(dir, 'files'), ttlDays: 7, log: () => {}, trustProxy: true,
-    pushFetch: async (url, opt) => { pushes.push({ url, ...opt }); if (url.endsWith('busy') && busy-- > 0) return { status: 503 }; return { status: url.endsWith('gone') ? 410 : 201 }; } });
+  app = createApp({ dbPath: ':memory:', filesPath: join(dir, 'files'), ttlDays: 7, log: () => {}, trustProxy: true, ackMs: 150,
+    pushFetch: async (url, opt) => { pushes.push({ url, ...opt }); if (url.endsWith('busy') && busy-- > 0) return { status: 503 }; return { status: url.endsWith('gone') ? 410 : url.endsWith('refused') ? 403 : 201 }; } });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${app.server.address().port}`;
 });
@@ -1170,6 +1170,76 @@ test('app peeche: online nahi, notification push se; mara hua connection khabar 
   l2.ws.terminate();
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(count(), 2);
+});
+
+test('raseed: soya hua tab khabar nahi khota, aur jo dekh liya us par dobara nahi bajta', async () => {
+  const c = new Client();
+  c.ip = '203.0.113.21';
+  assert.equal((await c.signup('noor', (await ali.call('invite', {})).code)).status, 200);
+  const chat = 'ali:noor';
+  const send = () => ali.call('send', { chat, ...sealed('ali', 'noor') });
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/noor';
+  await c.call('push', { endpoint, muted: [] });
+  const count = () => pushes.filter((p) => p.url === endpoint).length;
+  const later = () => new Promise((r) => setTimeout(r, 260));
+  const tab = await c.listen();
+  tab.ws.send('{"acks":true}');
+  await until(() => [...app.sockets.get('noor')][0].acks);
+  // Tab soya hua: browser "pong" deta rehta hai, app kuch nahi kehti.
+  await send();
+  tab.ws.pong();
+  await until(() => count() === 1);
+  await later();
+  assert.equal(count(), 1); // aik hi dafa
+  // Notification dikha di, ya safha saamne hai: push nahi.
+  await send();
+  tab.ws.send(JSON.stringify({ got: chat }));
+  await later();
+  assert.equal(count(), 1);
+  await send();
+  tab.ws.send('{"got":true}');
+  await later();
+  assert.equal(count(), 1);
+  // Do tab: aik soya hua, doosre ne dikha di.
+  const two = await c.listen();
+  two.ws.send('{"acks":true}');
+  await until(() => [...app.sockets.get('noor')].every((w) => w.acks));
+  await send();
+  two.ws.send(JSON.stringify({ got: chat }));
+  await later();
+  assert.equal(count(), 1);
+  two.ws.close();
+  await until(() => app.sockets.get('noor').size === 1);
+  // Message aaya aur usi lamhe app peeche gayi: foran push.
+  await send();
+  tab.ws.send('{"away":true}');
+  await until(() => count() === 2);
+  await later();
+  assert.equal(count(), 2);
+  // Connection toota: safha foran wapas aa kar dekh le to khamoshi, warna push.
+  tab.ws.send('{"away":false}');
+  await until(() => ![...app.sockets.get('noor')][0].background);
+  await send();
+  tab.ws.terminate();
+  const back = await c.listen();
+  back.ws.send('{"acks":true}');
+  back.ws.send('{"got":true}');
+  await later();
+  assert.equal(count(), 2);
+  await send();
+  back.ws.terminate();
+  await until(() => count() === 3);
+  await until(() => !app.sockets.has('noor'));
+
+  // Band ho chuka pata dobara nahi rakha jata: app naya mangti hai. Inkaar Settings ke test mein nazar aata hai.
+  await c.call('push', { endpoint: `${endpoint}-gone`, muted: [] });
+  await send();
+  await until(() => !app.db.prepare('SELECT 1 FROM push_subs WHERE endpoint = ?').get(`${endpoint}-gone`));
+  assert.equal((await c.call('push', { endpoint: `${endpoint}-gone`, muted: [] })).gone, true);
+  app.db.prepare('DELETE FROM push_subs WHERE username = ?').run('noor');
+  await c.call('push', { endpoint: `${endpoint}-refused`, muted: [] });
+  const res = await c.call('test-notification', {});
+  assert.deepEqual([res.sent, res.refused], [0, 403]);
 });
 
 test('test notification usi raste se, aur push service masroof ho to dobara', async () => {

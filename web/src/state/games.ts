@@ -130,7 +130,7 @@ export function gameNews(item: Item) {
   called.set(item.cid, mine);
   if (!mine || before || !chat || s.muted[chat.id]) return;
   const words = `Your turn in ${GAME_NAMES[content.game.type]}`;
-  notifyBrowser(chat.id, titleOf(s, chat), words);
+  void notifyBrowser(chat.id, titleOf(s, chat), words);
   if (s.game?.cid === item.cid || document.hidden || s.locked) return;
   const box = s.current === chat.id ? rows.get(item.cid)?.getBoundingClientRect() : null;
   if (box && box.bottom > 120 && box.top < innerHeight - 160) return;

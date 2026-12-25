@@ -50,9 +50,12 @@ export function Notifications() {
   const test = async () => {
     setBusy(true);
     try {
-      await markTest();
-      const { sent } = await api<{ sent: number }>('test-notification', {});
-      toast(sent ? 'Test sent. It should appear within a few seconds.' : 'This device is not connected for notifications yet. Wait a moment and try again.');
+      const ask = async () => { await markTest(); return api<{ sent: number; refused?: number }>('test-notification', {}); };
+      let res = await ask();
+      if (!res.sent && !native) { await keepPush(); setReady(await pushReady()); res = await ask(); } // pata purana tha: naya le kar dobara
+      toast(res.sent ? 'Test sent. It should appear within a few seconds.'
+        : res.refused ? `Your browser's notification service refused the test (${res.refused}). Please tell the admin.`
+          : 'This device is not connected for notifications yet. Wait a moment and try again.');
     } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
   };
   return (
