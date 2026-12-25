@@ -62,6 +62,10 @@ body {
   color: var(--ink); background: var(--panel); overflow: hidden; -webkit-tap-highlight-color: transparent;
 }
 ::selection { background: var(--lamp); color: var(--on-lamp); }
+/* Naam, buttons aur menu drag karne se peele nahi hote. Sirf woh likhai khuli hai jo log copy karte hain. */
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, .about, .safety, .info-id, #own-username, #my-username, .bd-letter, .bd-view .paper p { -webkit-user-select: text; user-select: text; }
+@media (hover: hover) { .bubble .body, .poll-q { -webkit-user-select: text; user-select: text; } } /* phone par message dabane se menu khulta hai */
 h1, h2, h3, p, ol, fieldset { margin: 0; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; padding: 0; background: none; border-radius: 12px; text-align: inherit; transition: background-color .12s, color .12s, opacity .12s; }

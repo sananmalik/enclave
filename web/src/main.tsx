@@ -50,6 +50,12 @@ watchWorker();
 watchKeys();
 // Drop ki jagah se bahar chhori hui file app ko band karke khud na khul jaye.
 for (const kind of ['dragover', 'drop'] as const) addEventListener(kind, (e) => e.preventDefault());
+// Jis jagah likhai select nahi hoti, wahan click par browser purana selection khud nahi hatata. Likhne ke khaane ka selection apna hai, use na chherein.
+addEventListener('mousedown', (e) => {
+  const chosen = getSelection();
+  if (e.button || !chosen || chosen.isCollapsed || document.activeElement?.matches('input, textarea')) return;
+  if (getComputedStyle(e.target as Element).userSelect === 'none') chosen.removeAllRanges();
+});
 addEventListener('popstate', () => { if (get().me && !(history.state as { chat?: string } | null)?.chat) closeChat(); });
 // Deewar par din ka waqt: subah, din, shaam, raat.
 const sky = () => { const h = new Date().getHours(); document.documentElement.dataset.sky = h < 5 || h >= 20 ? 'night' : h < 8 ? 'dawn' : h < 17 ? 'day' : 'dusk'; };
