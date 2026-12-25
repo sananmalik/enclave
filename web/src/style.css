@@ -203,13 +203,12 @@ label input { color: var(--ink); font-weight: 500; }
 .side.pulling .chats, .side.pulling .stories { transform: translateY(var(--pull)); }
 .row-sign { position: absolute; top: 50%; display: grid; place-items: center; width: 32px; height: 32px; margin-top: -16px; color: var(--soft); opacity: 0; pointer-events: none; }
 .row-sign.right { left: -38px; } .row-sign.left { right: -38px; } .row-sign.ready { color: var(--accent); } .row-sign svg { width: 22px; height: 22px; }
-.row-chat .avatar, .niche { width: 100%; height: var(--high); }
+.row-chat .avatar { width: 100%; height: var(--high); }
 .row-chat .avatar > svg, .row-chat .avatar img { transition: transform .32s var(--hop); }
 .row-chat:hover .avatar > svg { transform: translateY(-7px); } .row-chat:active .avatar > svg { transform: scale(.95, .9); transform-origin: 50% 100%; } .row-chat:hover img { transform: scale(.94); }
 .chats.still { overflow: hidden; }
 /* likh raha hai: munh chalta hai */
 .busy .mouth { animation: talk .42s ease-in-out infinite alternate; } @keyframes talk { from { transform: scaleY(.55); } to { transform: scaleY(1.25); } }
-.niche { width: 100%; height: var(--high); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* list mein: tasveer ya kirdaar jhoomta hai, nazar neeche likhai par, aur sar par bulbula. Sirf transform aur opacity. */
 .row-chat.busy > .avatar:not([data-laugh]) > :is(svg, img) { transform-origin: 50% 100%; animation: sway 1.5s ease-in-out infinite alternate; } @keyframes sway { from { transform: scale(var(--fit, 1)) rotate(-2.5deg); } to { transform: scale(var(--fit, 1)) rotate(2.5deg); } }
@@ -222,7 +221,6 @@ label input { color: var(--ink); font-weight: 500; }
 @keyframes dot { 0%, 55%, 100% { transform: none; } 25% { transform: translateY(-6px); } }
 .says.waves i { width: 5px; height: 19px; border-radius: 3px; -webkit-mask: none; mask: none; animation: level .5s ease-in-out infinite alternate; } .says.waves i:nth-last-child(2) { animation-delay: -.3s; } .says.waves i:last-child { animation-delay: -.7s; } @keyframes level { from { transform: scaleY(.3); } }
 .row-chat .says .avatar { width: 27px; height: 26px; margin-left: -4px; } .says span + span .avatar { margin-left: -11px !important; } .says span .avatar.who { --body: inherit; }
-.niche { position: relative; z-index: -1; background: var(--niche); -webkit-mask: var(--pent); mask: var(--pent); }
 .row-chat .row-main { gap: 0; padding: 0 2px; }
 .row-chat[aria-current]:not(.new)::before { content: ""; position: absolute; z-index: -1; inset: -9px -8px -7px; border-radius: 24px; background: var(--sheet); }
 .row-main { flex: 1; min-width: 0; display: grid; }
