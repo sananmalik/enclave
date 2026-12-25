@@ -1,5 +1,6 @@
 // Computer par keyboard ke raaste.
-import { emptyDraft, endEdit, get, patchDraft, set } from './store';
+import { hasMouse } from '../lib/motion';
+import { emptyDraft, endEdit, get, patchDraft, set, useApp } from './store';
 import { goBack, openChat } from './open';
 import { chatList } from './select';
 import { focusText } from './actions';
@@ -35,6 +36,28 @@ function stepBack() {
   else if (s.current) goBack();
   else return false;
   return true;
+}
+
+/** Phone ka back button: pehle khula emoji dabba ya chunao band, Stories/Wall se Chats, aur us ke baad hi app se bahar. Dialogs ka yeh kaam browser khud karta hai. */
+interface Watcher { onclose: (() => void) | null; destroy(): void }
+export function watchBack() {
+  const Closer = (window as { CloseWatcher?: new () => Watcher }).CloseWatcher;
+  if (!Closer || hasMouse()) return;
+  let on: Watcher | null = null;
+  const step = () => {
+    const s = get();
+    if (!s.me || s.phase !== 'app' || s.locked) return null;
+    if (s.current) return s.emoji ? { emoji: false } : s.picked ? { picked: null } : null;
+    return s.tab !== 'chats' ? { tab: 'chats' as const } : null;
+  };
+  const look = () => {
+    const need = !!step();
+    if (need && !on) {
+      on = new Closer();
+      on.onclose = () => { on = null; const next = step(); if (next) set(next); look(); };
+    } else if (!need && on) { on.destroy(); on = null; }
+  };
+  useApp.subscribe(look);
 }
 
 export function watchKeys() {

@@ -8,6 +8,7 @@ import { offerFiles } from '../state/outbox';
 import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { buzz } from '../lib/haptic';
 
 const close = () => set({ camera: null });
 
@@ -118,7 +119,7 @@ function Finder({ target }: { target: 'chat' | 'face' }) {
     taking.current = true;
     const job = snap(el, zoom);
     el.pause(); // wohi lamha screen par ruk jata hai
-    navigator.vibrate?.(12);
+    buzz('tick');
     move(flash.current, [{ opacity: 0.85 }, { opacity: 0 }], { duration: 260 });
     try {
       const photo = await job;

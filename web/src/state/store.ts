@@ -90,6 +90,7 @@ export interface State extends Ui {
   snow: boolean; // sardiyon mein home par barf
   snowAt: number; // button kab dabaya
   starry: boolean; // dark mode mein home par tare
+  newer: boolean; // naya version is device par utar chuka, reload baqi
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
@@ -101,7 +102,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

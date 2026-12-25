@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { onPullDown } from '../lib/motion';
+import { onPullDown, onSlideBack, ownsSwipe } from '../lib/motion';
 
 interface Props {
   id: string;
@@ -50,6 +50,22 @@ export function Dialog({ id, open, onClose, onBack, className, label, labelledby
     onPullDown(ref.current!, () => shut.current(''), off.signal);
     return () => off.abort();
   }, [sheet]);
+  // Poore safhe wala dabba (Settings, Info): kahin se bhi daayein khiskao to wapas. Andar ka safha khula ho to pehle woh.
+  const turn = useRef(onBack);
+  turn.current = onBack;
+  const page = !!className?.split(' ').includes('page') && modal;
+  useEffect(() => {
+    if (!page) return;
+    const off = new AbortController();
+    const el = ref.current!;
+    const inner = () => (turn.current ? el.querySelector<HTMLElement>('.settings-page.inner') : null);
+    onSlideBack(el, {
+      what: (from) => (ownsSwipe(from, el) ? null : inner() ?? el),
+      soft: (page) => page !== el,
+      back: () => { if (inner()) turn.current!(); else shut.current(''); },
+    }, off.signal);
+    return () => off.abort();
+  }, [page]);
 
   return (
     <dialog id={id} ref={ref} className={className} aria-label={label} aria-labelledby={labelledby}

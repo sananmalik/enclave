@@ -7,6 +7,7 @@ import { mark } from '../state/board';
 import { useMe } from '../state/store';
 import { Button, Face } from '../ui/basics';
 import { useNow } from '../ui/Paper';
+import { buzz } from '../lib/haptic';
 
 const UNITS = ['days', 'hours', 'min', 'sec'];
 function Countdown({ opens, now }: { opens: number; now: number }) {
@@ -30,12 +31,12 @@ export function Letter({ note }: { note: Note }) {
   const tap = async () => {
     if (busy) return;
     if (!ready) { // abhi nahi: lifafa sir hilata hai
-      navigator.vibrate?.(10);
+      buzz('tick');
       for (const p of ['back', 'pocket', 'flap', 'wax']) move(part(p), [0, -7, 6, -4, 2, 0].map((x) => ({ translate: `${x}px 0` })), { duration: 380 });
       return;
     }
     setBusy(true);
-    navigator.vibrate?.([12, 60, 22]);
+    buzz('ok');
     const [left, right] = part('wax')!.children as unknown as [HTMLElement, HTMLElement];
     move(part('over'), [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 260, fill: 'forwards' });
     move(part('wax'), [{ scale: 1 }, { scale: 0.86, offset: 0.55 }, { scale: 1.1 }], { duration: 190 });

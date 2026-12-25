@@ -27,6 +27,24 @@ export const rowAction = (way: 'left' | 'right') => (way === 'right' ? 'unread' 
 /** Wapas jane ka ishara sirf kinare se, aur itna khiskane par: screen ka teesra hissa, zyada se zyada 120 px. */
 export const backAt = (width: number) => Math.min(120, width * 0.3);
 
+/** Ungli kis raftar se uthi: aakhri 90 ms ka hisaab, px har ms. Ruk kar uthai ho to 0. */
+export function pace() {
+  let seen: [at: number, x: number][] = [];
+  return {
+    begin(at: number) { seen = [[at, 0]]; },
+    add(at: number, x: number) { seen = [...seen.filter(([t]) => at - t < 90), [at, x]]; },
+    speed(at: number) {
+      const last = seen.at(-1);
+      const first = seen.find(([t]) => at - t < 90);
+      return !first || !last || last[0] - first[0] < 8 || at - last[0] > 60 ? 0 : (last[1] - first[1]) / (last[0] - first[0]);
+    },
+  };
+}
+/** Poora khiskana zaroori nahi: usi taraf tez jhatka bhi kaafi. */
+export const flung = (speed: number, by: number) => speed > 0.35 && by > 18;
+/** Baqi rasta usi raftar se tay ho, magar na jhatke se na susti se. */
+export const glideFor = (left: number, speed: number) => Math.round(Math.min(260, Math.max(120, left / Math.max(speed, 1.4))));
+
 /** Ek dabana: jaldi utha (250 ms se kam) aur ungli tiki rahi (12 px se kam hili). */
 export const isTap = (ms: number, moved: number) => ms < 250 && moved < 12;
 /** Do dabane ek ishara: 320 ms ke andar aur takreeban usi jagah (30 px). */

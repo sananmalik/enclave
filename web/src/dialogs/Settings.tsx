@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { clock, hue, sizeText } from '../lib/format';
-import { appLock, lessData, LOCK_AFTERS, lockAfter, lockFails, photoQuality, waitAfter } from '../lib/local';
+import { appLock, buzzing, lessData, LOCK_AFTERS, lockAfter, lockFails, photoQuality, waitAfter } from '../lib/local';
 import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { isWinter } from '../lib/snow';
-import { checkPin, choosePhoto, lockNow, takePhoto, removePin, setCompact, setPin, setSnow, setStars } from '../state/actions';
+import { checkPin, choosePhoto, lockNow, takePhoto, removePin, setBuzz, setCompact, setPin, setSnow, setStars } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
@@ -20,6 +20,7 @@ import { QualityPicker } from '../ui/Quality';
 import { AboutPage } from './About';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
+import { canBuzz } from '../lib/haptic';
 import { AutoDownload } from './AutoDownload';
 
 const close = () => set({ settings: null });
@@ -199,6 +200,7 @@ function Appearance() {
   const compact = useApp((s) => s.compact);
   const snow = useApp((s) => s.snow);
   const stars = useApp((s) => s.starry);
+  const [felt, setFelt] = useState(buzzing.get);
   const winter = useApp((s) => isWinter(s.today));
   const me = useMe();
   return (
@@ -225,6 +227,7 @@ function Appearance() {
       </fieldset>
       <Button id="stars" className="line" role="switch" aria-checked={stars} disabled={theme === 'light'} onClick={() => setStars(!stars)}><Icon name="star" /><span>Stars on the home screen when dark</span><i className="switch" /></Button>
       {winter && <Button id="snow" className="line" role="switch" aria-checked={snow} onClick={() => setSnow(!snow)}><Icon name="snow" /><span>Winter snow on the home screen</span><i className="switch" /></Button>}
+      {canBuzz() && <Button id="buzz" className="line" role="switch" aria-checked={felt} onClick={() => { setBuzz(!felt); setFelt(!felt); }}><Icon name="bell" /><span>Vibrate on touch</span><i className="switch" /></Button>}
       <p className="hint privacy-note">Appearance is saved on this device only.</p>
     </>
   );

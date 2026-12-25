@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { backAt, closesAt, drag, isDoubleTap, isTap, nextTab, rowAction, wayOf } from '../src/lib/gesture';
+import { backAt, closesAt, drag, flung, glideFor, isDoubleTap, isTap, nextTab, pace, rowAction, wayOf } from '../src/lib/gesture';
 test('ishare ki taraf: 10 px se pehle faisla nahi, seedha jidhar zyada gaya wohi', () => {
   expect(wayOf(4, 5)).toBeUndefined();
   expect(wayOf(30, 5)).toBe('right');
@@ -44,4 +44,32 @@ test('do dafa dabana: 320 ms ke andar aur usi jagah, warna do alag tap', () => {
 test('neeche wala dabba: unchai ka 30% kheencho to band, zyada se zyada 140 px', () => {
   expect(closesAt(300)).toBe(90);
   expect(closesAt(800)).toBe(140);
+});
+test('jhatka: tez aur thora sa bhi kaafi, dheema ya ruk kar utha to nahi', () => {
+  const p = pace();
+  p.begin(0);
+  for (const [at, x] of [[16, 12], [32, 26], [48, 42]] as const) p.add(at, x);
+  expect(flung(p.speed(52), 42)).toBe(true);
+  expect(p.speed(160)).toBe(0); // ungli ruk gayi thi
+  p.begin(1000);
+  for (let i = 1; i <= 30; i++) p.add(1000 + i * 16, i * 2);
+  expect(flung(p.speed(1484), 60)).toBe(false);
+  expect(flung(3, 8)).toBe(false); // kaanpti ungli
+});
+test('jhatka: pichla ishara agle mein nahi ginta, aur ulti taraf ki raftar manfi hai', () => {
+  const p = pace();
+  p.begin(0);
+  p.add(16, 90);
+  p.begin(30);
+  p.add(46, 90);
+  p.add(62, 60);
+  expect(p.speed(64)).toBeCloseTo(60 / 32);
+  p.begin(100);
+  p.add(120, -30);
+  expect(p.speed(122)).toBeLessThan(0);
+});
+test('baqi rasta: tez ungli par jaldi, magar 120 se 260 ms ke darmiyan', () => {
+  expect(glideFor(300, 0)).toBe(214);
+  expect(glideFor(390, 9)).toBe(120);
+  expect(glideFor(900, 0.2)).toBe(260);
 });

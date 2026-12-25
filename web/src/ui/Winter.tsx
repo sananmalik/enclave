@@ -4,6 +4,7 @@ import { calm, move, SPRING } from '../lib/motion';
 import { isWinter, snow, type Snow } from '../lib/snow';
 import { get, useApp } from '../state/store';
 import { BODY } from './shape';
+import { buzz } from '../lib/haptic';
 
 const LEAVE = 1100;
 /** Mausam ho aur koi chat khuli na ho: parhte waqt kuch nahi hilta. Button se band karne par manzar aahista rukhsat hota hai, foran ghayab nahi. */
@@ -81,7 +82,7 @@ export function Winter({ people, on }: { people: boolean; on: boolean }) {
 
   const tap = () => {
     const el = man.current!;
-    navigator.vibrate?.(12);
+    buzz('tick');
     setTaps(taps + 1);
     sky.current?.gust(taps % 2 ? -1 : 1);
     sky.current?.puff(el.offsetLeft + el.offsetWidth / 2, el.offsetTop + el.offsetHeight - 14);

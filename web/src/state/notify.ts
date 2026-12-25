@@ -4,7 +4,7 @@ import { hasMouse } from '../lib/motion';
 import { api } from '../lib/net';
 import { unsent } from './outbox';
 import { titleOf } from './select';
-import { get, useApp } from './store';
+import { ask, get, set, useApp } from './store';
 
 /** true: notification dikh gayi. */
 export async function notifyBrowser(tag: string, title: string, body: string): Promise<boolean> {
@@ -130,27 +130,38 @@ export function forgetPush() {
   navigator.serviceWorker?.getRegistration().then(async (reg) => { await (await reg?.pushManager?.getSubscription())?.unsubscribe(); }).catch(() => {});
   window.caches?.delete('enclave').catch(() => {});
 }
-/** Koi likhi hui baat, awaz, file ya khula hua dialog to nahi jo reload se chala jaye? */
-const idle = () => !get().recording && !unsent() && !get().preview && ![...get().drafts.values()].some((d) => d.text.trim() || d.edit || d.reply)
-  && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('input, textarea')].some((i) => (i as HTMLInputElement).value);
+/** Koi likhi hui baat, awaz ya file to nahi jo reload se chali jaye? */
+const unsaved = () => !!get().recording || !!unsent() || !!get().preview || [...get().drafts.values()].some((d) => d.text.trim() || d.edit || d.reply);
+const idle = () => !unsaved() && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('input, textarea')].some((i) => (i as HTMLInputElement).value);
+const GAP = 60_000;
+let looked = 0;
+let looking = 0;
+let look: (() => void) | null = null;
+/** Server par naya version hai? App saamne aane par aur connection dobara banne par (server naya version lagate waqt band hota hai). Minute mein aik dafa. */
+export function lookForNew() {
+  if (!look || looking) return;
+  looking = window.setTimeout(() => { looking = 0; looked = Date.now(); look!(); }, Math.max(0, looked + GAP - Date.now()));
+}
+/** Home ki patti ka "Update". */
+export async function useNew() {
+  if (!unsaved() || await ask('What you have not sent yet will be lost. Update now?', 'Update')) location.reload();
+}
 export function watchWorker() {
   if (native || !navigator.serviceWorker) return;
   const { serviceWorker } = navigator;
   // Files is device par rakhna safha khulne ke baad ka kaam hai: pehli dafa khulne mein hissa na bataye.
   const keep = () => void serviceWorker.register('/sw.js').then((reg) => {
-    let looked = Date.now();
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden || Date.now() - looked < 1_800_000) return;
-      looked = Date.now();
-      reg.update().catch(() => {});
-    });
+    looked = Date.now(); // register khud bhi dekhta hai
+    look = () => { reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) lookForNew(); });
   }, () => {});
   if (document.readyState === 'complete') keep(); else addEventListener('load', keep, { once: true });
-  // Server par naya version aaya aur us ki files utar chuki hain. Kaam ke beech safha kabhi nahi badalta.
+  // Server par naya version aaya aur us ki files utar chuki hain. Kaam ke beech safha khud kabhi nahi badalta: home par patti batati hai.
   if (serviceWorker.controller) serviceWorker.addEventListener('controllerchange', () => {
-    const opened = performance.now();
     const change = () => { if (idle()) location.reload(); };
-    if (opened < 15_000) change();
+    if (performance.now() < 15_000 || document.hidden) change();
+    if (get().newer) return;
+    set({ newer: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) change(); });
   });
   navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ open?: unknown }>) => {

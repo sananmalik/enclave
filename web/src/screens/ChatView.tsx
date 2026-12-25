@@ -1,12 +1,13 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { dayName, midnight } from '../lib/format';
-import { calm, centre, move, onEdgeBack, onPhone, toast } from '../lib/motion';
+import { EDGE } from '../lib/gesture';
+import { calm, centre, move, onPhone, onSlideBack, toast } from '../lib/motion';
 import { usePlayer } from '../lib/media';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
-import { goBack } from '../state/open';
+import { goBack, slideBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, groupTints, readTints, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
@@ -36,10 +37,14 @@ export function ChatView({ chat }: { chat: Chat }) {
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [skin, tint, shown]);
   // Chat band ho to chunna bhi khatam.
   useEffect(() => () => { if (get().picked?.chat === chat.id) stopPicking(); }, [chat.id]);
-  // Phone par baayein kinare se daayein khiskao: wapas list par, jaise back ka button.
+  // Phone par baayein kinare se, ya upar wali patti se kahin se bhi, daayein khiskao: wapas list par. Beech mein message khiskana jawab hai.
   useEffect(() => {
     const off = new AbortController();
-    onEdgeBack(room.current!, goBack, off.signal);
+    onSlideBack(room.current!, {
+      what: (from, x) => ((x < EDGE || from.closest('.chat-bar')) && !document.querySelector('dialog:modal') && !get().recording ? room.current : null),
+      under: () => document.querySelector<HTMLElement>('.app > .side'),
+      back: slideBack,
+    }, off.signal);
     return () => off.abort();
   }, []);
   return (

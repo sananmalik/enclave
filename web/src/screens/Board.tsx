@@ -10,12 +10,13 @@ import type { Chat } from '../types';
 import { Avatar, Button, Face } from '../ui/basics';
 import { Inside, Kinds, Pin } from '../ui/Paper';
 import { Given, grouped } from '../ui/Who';
+import { buzz } from '../lib/haptic';
 
 /** List ki aakhri cheez bhi ho gayi: chhota sa jashn. */
 export function ticked(note: Note, line: Line, at: HTMLElement | null) {
   const lines = linesOf(note);
   tick(note, line.id, !line.done);
-  navigator.vibrate?.(10);
+  buzz('tick');
   if (at && !line.done && lines.length > 1 && lines.every((l) => l.done || l.id === line.id)) burst(at, '🎉✨👏');
 }
 
@@ -117,7 +118,7 @@ function Surface({ chat }: { chat: Chat }) {
     moved.current = true;
     p.el.classList.add('held');
     p.el.setPointerCapture(p.pointer);
-    if (p.touch) navigator.vibrate?.(14);
+    if (p.touch) buzz('firm');
     setOrder(drag.current.order);
     roll();
   };

@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
+import { buzz } from '../lib/haptic';
 import { isWinter } from '../lib/snow';
 import { calm, centre, hasMouse, move, onListGestures, toast } from '../lib/motion';
 import { nextTab, rowAction } from '../lib/gesture';
@@ -8,7 +9,7 @@ import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything, lockNow, markUnread, MAX_FOLDERS, setCompact, setSnow, toggleArchive } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
-import { NotifyStrip } from '../dialogs/Notifications';
+import { NewStrip, NotifyStrip } from '../dialogs/Notifications';
 import { chatList, contacts, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { freshWall } from '../lib/board';
@@ -79,6 +80,7 @@ export function Sidebar() {
   const open = folderIn(chosen);
   const filter = open && !folders[open] ? 'all' : chosen; // folder mit gaya
   const offline = useApp((s) => s.offline);
+  const newer = useApp((s) => s.newer);
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
   const stories = useApp((s) => s.tab === 'stories') && !search.trim(); // talash hamesha chats mein hoti hai
@@ -98,6 +100,7 @@ export function Sidebar() {
     document.getElementById('chats')?.scrollTo({ top: 0 });
     try {
       await resync();
+      buzz('ok');
       toast('Up to date');
     } catch (e) {
       if (!signedOut(e)) toast('Could not refresh. Check your internet connection.');
@@ -106,6 +109,20 @@ export function Sidebar() {
   const winter = useWinter();
   const night = useNight();
   const side = useRef<HTMLElement>(null);
+  /** Tab ke neeche ki saari cheezein; upar ki patti aur talash apni jagah rehti hain. */
+  const panes = () => [...side.current!.querySelectorAll<HTMLElement>(':scope > :is(.sieve, .notify-strip, .chats, .stories, .board)')];
+  // Tab badla: nayi cheezein usi taraf se aati hain jidhar woh tab hai, aur peeli lakeer khisak kar pohanchti hai.
+  const tab = useApp((s) => s.tab);
+  const wasTab = useRef(tab);
+  useLayoutEffect(() => {
+    const from = wasTab.current;
+    wasTab.current = tab;
+    if (from === tab) return;
+    const way = nextTab(from, 'left') === tab || from === 'chats' ? 1 : -1;
+    for (const p of panes()) move(p, [{ transform: `translateX(${way * Math.min(150, innerWidth * 0.34)}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 270 });
+    const [a, b] = [from, tab].map((t) => document.getElementById(`tab-${t}`)!);
+    if (a && b) move(b, [{ transform: `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})` }, { transform: 'none' }], { duration: 300, pseudoElement: '::after' });
+  }, [tab]);
   const latest = useRef(refresh);
   latest.current = refresh;
   useEffect(() => {
@@ -114,6 +131,7 @@ export function Sidebar() {
       refresh: () => void latest.current(),
       canTab: (way) => nextTab(get().tab, way) !== null,
       tab: (way) => { const tab = nextTab(get().tab, way); if (tab) set({ tab }); },
+      panes,
       row: (way) => (get().compact && get().tab === 'chats' ? ROW_MOVES[rowAction(way)] : null),
     }, off.signal);
     return () => off.abort();
@@ -144,7 +162,7 @@ export function Sidebar() {
         </div>
       )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
-      {!offline && !away && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
+      {newer ? <NewStrip /> : !offline && !away && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
       {board ? <Board /> : stories ? <Stories /> : <ChatList search={search} filter={filter} />}
       {search.trim().length >= 2 && <Hits search={search} />}
       <Ground search={search} setSearch={setSearch} />

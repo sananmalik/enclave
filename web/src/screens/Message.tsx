@@ -18,6 +18,7 @@ import { TttCard } from '../ui/Game';
 import { LudoTable } from '../ui/Ludo';
 import { Given, grouped } from '../ui/Who';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
+import { buzz } from '../lib/haptic';
 
 /** Mouse ke button (jawab, menu). Chhune wali screen par CSS inhein chhupata hai: wahan har message ke sath bante hi nahi, dabaye rakhna kaafi hai. */
 export const canHover = !matchMedia('(hover: none)').matches;
@@ -89,7 +90,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
       const i = now();
       const chat = get().chats.get(item.chat);
       if (choosing() || !i?.id || !i.content || i.content.deleted || !chat || blockedBy(get(), chat)) return;
-      navigator.vibrate?.(12);
+      buzz('tick');
       if (bubble.current && i.reactions.find((r) => r.from === myself().username)?.emoji !== LOVE) burst(bubble.current, LOVE);
       void react(i, LOVE);
     }, off.signal);

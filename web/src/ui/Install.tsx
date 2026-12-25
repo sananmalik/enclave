@@ -19,7 +19,8 @@ async function ask() {
 }
 
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const inApp = () => !!native || matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone;
+/** Installed app mein chal raha hai, browser ki tab mein nahi. */
+export const inApp = () => !!native || matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone;
 
 export function Install({ className }: { className: string }) {
   const { event, installed } = useInstall();

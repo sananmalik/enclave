@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
-import { health, keepPush, markTest, pushReady, type Health } from '../state/notify';
+import { health, keepPush, markTest, pushReady, useNew, type Health } from '../state/notify';
 import { Button, Icon, IconButton, Toned } from '../ui/basics';
 
 /** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
@@ -100,4 +100,11 @@ export function NotifyStrip({ open }: { open: () => void }) {
     </div>
   );
 }
+/** Naya version utar chuka hai: jab chaho aik dabao. Na dabao to app peeche jate hi khud badal jati hai. */
+export const NewStrip = () => (
+  <div id="new-strip" className="notify-strip" role="status">
+    <Toned icon="save" tone={262} /><span>New version ready</span>
+    <Button className="primary small-act" onClick={() => void useNew()}>Update</Button>
+  </div>
+);
 export const needsHelp = (h: Health) => (native ? !!native.health && (!h.allowed || !h.battery) : h.possible && !h.allowed && !h.blocked);

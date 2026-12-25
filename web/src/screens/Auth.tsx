@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
+import { buzz } from '../lib/haptic';
 import { lookAt } from '../lib/life';
 import { session } from '../lib/local';
 import { toast } from '../lib/motion';
@@ -10,7 +11,7 @@ import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
 import { Avatar, Button, Icon, Wordmark } from '../ui/basics';
 import { useForm } from '../ui/form';
-import { GetApp } from '../ui/Install';
+import { GetApp, inApp } from '../ui/Install';
 import { Crowd, Keeper, type Feel } from './Crowd';
 
 /** Ghalti kis khane ki hai: usi ke neeche likhi jati hai aur wahin le jaya jata hai. */
@@ -88,6 +89,7 @@ function AuthForm({ id, title, label, busyLabel, children, action, onFeel }: {
     try { await action(values); } catch (e) {
       const field = e instanceof Wrong ? e.field : FIELD_OF[codeOf(e) ?? ''];
       if (!field) throw e;
+      buzz('no');
       setWrongs({ [field]: e instanceof Wrong ? e.message : errorText(e) });
       requestAnimationFrame(() => { const box = form.current?.querySelector<HTMLInputElement>(`input[name=${field}]:not([type=hidden])`); box?.focus(); box?.select(); });
     }
@@ -161,17 +163,18 @@ export function Auth() {
   const auth = useApp((s) => s.auth);
   const waiting = useApp((s) => s.waiting);
   const [feel, setFeel] = useState<Feel>(null);
+  const [plain] = useState(inApp); // installed app: ghar aur bheer ke baghair, saada safha
   const [username, setUsername] = useState(''); // dono forms ka aik hi: dobara na likhna pare
   return (
-    <main id="auth" className="auth" onInput={(e) => { // jahan likha ja raha hai sab wahin dekhte hain
+    <main id="auth" className={`auth${plain ? ' plain' : ''}`} onInput={(e) => { // jahan likha ja raha hai sab wahin dekhte hain
       const r = (e.target as Element).getBoundingClientRect();
       lookAt(r.x + Math.min(r.width, 14 + (e.target as HTMLInputElement).value.length * 9), r.y + r.height / 2);
     }}>
-      <Crowd feel={feel} />
+      {!plain && <Crowd feel={feel} />}
       <div id="door" className="door"><div className="auth-card">
         <Keeper username={username} feel={feel} />
         <h1 className="brand"><Wordmark /></h1>
-        {auth === 'wait' ? <p id="wait" className="hint" role="status">{waiting}</p> : (
+        {auth === 'wait' ? <p id="wait" className="hint" role="status">{waiting}</p> : !plain && (
           <div className="views" role="group" aria-label="Log in or create an account">
             {VIEWS.map(([id, label]) => <Button key={id} data-show={id} aria-pressed={auth === id} onClick={() => set({ auth: id })}>{label}</Button>)}
           </div>
@@ -191,6 +194,7 @@ export function Auth() {
           ? 'Keep your password somewhere safe. If you forget it, nobody can recover it or your messages.'
           : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</p>
         <GetApp />
+        {plain && auth !== 'wait' && <p className="swap">{auth === 'signup' ? 'Already have an account?' : 'New to Enclave?'} <Button className="link" data-show={auth === 'signup' ? 'login' : 'signup'} onClick={() => set({ auth: auth === 'signup' ? 'login' : 'signup' })}>{auth === 'signup' ? 'Log in' : 'Create account'}</Button></p>}
       </div></div>
     </main>
   );
