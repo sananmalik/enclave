@@ -165,8 +165,12 @@ These come from the code, not from a load test.
 |---|---|
 | Accounts | 2,000, set by `MAX_USERS` |
 | Files | 25 MB each. 500 MB per person (`MAX_USER_MB`) and 5,000 MB in total (`MAX_STORAGE_MB`) |
+| Text (messages, earlier versions, votes and so on) | The same two limits again, counted apart from files |
+| Free disk space | Nothing new is stored when less than 100 MB is left. Reading, logging in and deleting still work |
+| Changes to one message | 50 |
 | Contacts per person | 500 |
 | People in a group | 64 |
+| Groups | 20 new ones an hour, and 50 that one person owns |
 | Pinned messages in a chat | 3 |
 | Stories per person at one time | 30 |
 | Notes on a wall | 50 |
