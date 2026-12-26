@@ -140,6 +140,19 @@ export const forgetProfiles = () => opened.clear();
 const names = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string') : []);
 const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
 /**
+ * Malik ne account mita diya to server group kisi aur ko deta hai. App us ki baat aankh band kar ke nahi maanti: purana malik group mein na ho,
+ * aur naya malik us ka chuna hua admin ho. Koi admin bacha hi na ho to pehle se jana pehchana member.
+ */
+export function takeOver(raw: RawChat, known: GroupInfo | undefined): GroupInfo | undefined {
+  const { owner } = raw;
+  if (!known || !owner || owner === known.owner) return known;
+  const here = new Set(raw.members.map((m) => m.username));
+  if (here.has(known.owner) || !here.has(owner)) return known;
+  const admins = (known.admins ?? []).filter((a) => here.has(a));
+  if (!(admins.length ? admins : known.members).includes(owner)) return known;
+  return { ...known, owner, admins: admins.filter((a) => a !== owner) };
+}
+/**
  * Group ki maloomat sirf malik ya us ke chune hue admin ki maante hain, aur kabhi purani wapas nahi lete.
  * Admin naam, photo aur members badal sakta hai; malik aur admins ki list sirf malik.
  */

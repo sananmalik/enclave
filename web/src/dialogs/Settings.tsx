@@ -404,12 +404,12 @@ function DeleteForm() {
   const { busy, error, onSubmit } = useForm(async ({ password = '' }) => {
     const { salt } = await api<{ salt: string }>('salt', { username: get().me!.username });
     await api('delete-account', { authKey: crypt.loginKeys(password, salt).authKey });
-    signOut();
+    signOut(true);
   });
   return (
     <form id="delete-form" noValidate onSubmit={onSubmit}>
       <h2 id="delete-title">Delete my account</h2>
-      <p className="hint">Your account, your messages and your files are removed from the server for good. This cannot be undone.</p>
+      <p className="hint">Your account, your messages and your files are removed from the server for good. A group you own passes to one of its admins, or to its oldest member. This cannot be undone.</p>
       <label>Password <input name="password" type="password" autoComplete="current-password" /></label>
       {error}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Deleting…' : 'Delete account'}</button><Button className="quiet" data-close onClick={() => set({ deleting: false })}>Cancel</Button></div>

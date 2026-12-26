@@ -5,6 +5,7 @@ import { prepareStory, shrinkVideo, rememberBlob } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { LARGEST_VIDEO } from '../lib/size';
+import { NOT_CLEAN, stripVideo } from '../lib/strip-video';
 import { track } from '../lib/transfers';
 import type { FileInfo, RawStory, Story } from '../types';
 import { lockFor, readStory } from './read';
@@ -105,7 +106,9 @@ export async function shareStory({ cid, text, tint, photo, hidden }: NewStory) {
     const job = track(cid, photo.size);
     try {
       const small = video ? await shrinkVideo(photo, false, get().server.maxFile, job) : null;
-      const made = await prepareStory(small?.blob ?? photo).catch(() => { throw failure('local', `This ${video ? 'video' : 'photo'} could not be opened.`); });
+      const source = small?.blob ?? (video ? await stripVideo(photo) : photo);
+      if (!source) throw failure('local', NOT_CLEAN);
+      const made = await prepareStory(source).catch(() => { throw failure('local', `This ${video ? 'video' : 'photo'} could not be opened.`); });
       if (made.blob.size > get().server.maxFile) throw failure('too_big');
       await job.locking(made.blob.size);
       const { key, data } = crypt.encryptFile(new Uint8Array(await made.blob.arrayBuffer()));

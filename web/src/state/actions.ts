@@ -296,7 +296,9 @@ export async function saveGroup(chat: Chat | null, name: string, photo: string |
   const all = [username, ...members.filter((u) => u !== username)];
   if (!all.includes(owner)) throw failure('local', 'The group owner cannot be removed.');
   const kept = admins.filter((a) => all.includes(a) && a !== owner);
-  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all, owner, admins: kept, about: about.slice(0, 300) };
+  // Group hai magar us ki maloomat yahan khuli hi nahi: doosron ke paas kaun sa number hai pata nahi, to waqt se itna bara ke peeche na reh jaye.
+  const version = chat && !chat.version ? Math.floor(Date.now() / 1000) : (chat?.version ?? 0) + 1;
+  const content = { kind: 'group', version, name, photo, members: all, owner, admins: kept, about: about.slice(0, 300) };
   await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)), ...(owner === username && { admins: kept }) });
   await resync();
   if (!chat) void openChat(id);
@@ -317,6 +319,18 @@ function inTurn(id: string, work: (now: Chat) => Promise<void>) {
   return job;
 }
 const changeGroup = (id: string, work: (now: Chat) => Promise<void>) => inTurn(id, work).catch((e: unknown) => { if (get().me) toast(errorText(e)); });
+const resealed = new Set<string>();
+/** Wohi maloomat, meri taraf se dobara lock. App khulne par aik dafa; na ho saka to agli dafa. */
+export function sealAgain(id: string) {
+  if (resealed.has(id)) return;
+  resealed.add(id);
+  setTimeout(() => void inTurn(id, async (now) => {
+    const all = [...now.members.keys()];
+    // Bina poochhe kisi ko nikalna nahi: sab meri list mein hon aur sab ki key theek ho, tabhi.
+    if (now.owner !== get().me?.username || !now.version || !all.every((u) => now.sealedMembers.includes(u)) || lockFor(eyes(), all).length < all.length) return;
+    await saveGroup(now, now.title, now.photo, all);
+  }).catch(() => {}));
+}
 export interface GroupForm { name: string; photo: string | null; about: string; members: ReadonlySet<string> }
 /** Edit group ka form: sirf woh badalta hai jo form mein badla. Is dauran kisi aur ne jo badla (naya member, naam) woh rehta hai. */
 export const editGroup = (id: string, was: GroupForm, form: GroupForm) => inTurn(id, (now) => {

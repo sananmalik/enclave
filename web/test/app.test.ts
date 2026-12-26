@@ -14,7 +14,7 @@ import { findEmoji, HEAD, linesOf, parseEmoji, ROW } from '../src/lib/emoji-find
 import { photoName, safeType, squeeze } from '../src/lib/media';
 import { cropOf, nextOf, shotName, troubleOf, zoomIn } from '../src/lib/camera';
 import { strip } from '../src/lib/strip';
-import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
+import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, takeOver, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
 import { chatList, groupTints, readTints, sameAlbum, statusOf, tellers, tintOf, typingText } from '../src/state/select';
@@ -216,6 +216,21 @@ describe('groups', () => {
     expect(readGroup(eyesOf('sara'), raw('sara', 2, all, 'Naya', { owner: 'ali', admins: ['omar'] }), v1)).toBe(v1);
     // Pehli dafa dekhne wala device bhi malik woh hi maanta hai jo andar likha hai
     expect(readGroup(eyesOf('sara'), raw('omar', 5, all, 'Chai', { owner: 'ali', admins: ['omar'] }), undefined)?.owner).toBe('ali');
+  });
+  it('malik ne account mitaya: naya malik sirf us ka admin, aur koi na ho to purana member', () => {
+    const now = (owner: string, members: string[]) => ({ ...raw('ali', 1, members), owner, members: members.map((username) => ({ username, read: 0, delivered: 0 })) }) as RawChat;
+    const known = { owner: 'ali', version: 4, name: 'Chai', photo: null, members: ['ali', 'sara', 'omar'], admins: ['omar'], about: '' };
+    expect(takeOver(now('omar', ['sara', 'omar']), known)).toEqual({ ...known, owner: 'omar', admins: [] });
+    expect(takeOver(now('sara', ['sara', 'omar']), known)).toBe(known); // admin maujood hai, server kisi aur ko nahi bana sakta
+    expect(takeOver(now('omar', ['ali', 'sara', 'omar']), known)).toBe(known); // malik abhi group mein hai
+    expect(takeOver(now('omar', ['sara']), known)).toBe(known);
+    expect(takeOver(now('sara', ['sara']), known)?.owner).toBe('sara'); // admin bhi ja chuka
+    expect(takeOver(now('zain', ['sara', 'zain']), { ...known, admins: [] })).toEqual({ ...known, admins: [] }); // ajnabi
+    expect(takeOver(now('omar', ['omar']), undefined)).toBeUndefined();
+    // Naye malik ki lock ki hui maloomat ab maani jati hai, purani wali nahi
+    const next = takeOver(now('omar', ['sara', 'omar']), known);
+    expect(readGroup(eyesOf('sara'), raw('omar', 5, ['omar', 'sara'], 'Naya', { owner: 'omar', admins: [] }), next)?.name).toBe('Naya');
+    expect(readGroup(eyesOf('sara'), raw('omar', 5, ['omar', 'sara'], 'Naya', { owner: 'omar', admins: [] }), known)).toBe(known);
   });
   it('message sirf malik ki list walon ke liye lock hota hai', () => {
     const member = (username: string) => [username, { username, read: 0, delivered: 0 }] as const;

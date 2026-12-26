@@ -5,7 +5,7 @@ import type { Plan, Shape } from './size';
 
 export interface Squeezed { blob: Blob; w: number; h: number }
 /**
- * Nayi video, ya null: yeh browser is video ko dobara nahi bana sakta, asal hi bhejo.
+ * Nayi video, ya null: yeh browser is video ko dobara nahi bana sakta, asal hi bhejo (us ki location strip-video.ts mitata hai).
  * Jo cheez pehle se theek ho (awaz, ya chhoti video) woh waisi hi naqal hoti hai. Phone ki likhi hui location kabhi nahi jati: tags khali.
  */
 export async function squeezeVideo(source: Blob, planFor: (shape: Shape) => Plan | 'long', signal: AbortSignal, onPart: (part: number) => void): Promise<Squeezed | null | 'long'> {

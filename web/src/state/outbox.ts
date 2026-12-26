@@ -8,6 +8,7 @@ import { keepFile } from '../lib/shelf';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { LARGEST_VIDEO } from '../lib/size';
+import { NOT_CLEAN, stripVideo } from '../lib/strip-video';
 import { stopTransfer, track } from '../lib/transfers';
 import type { Content, Item, Quote, RawMessage, Story } from '../types';
 import { toUsernames } from '../lib/mention';
@@ -96,7 +97,13 @@ async function deliver(at: Waiting) {
     let small;
     try { small = await shrinkVideo(blob, item.squeeze === 'hd', get().server.maxFile, job); } finally { job.end(); }
     if (!find(at)) return;
-    if (small) {
+    if (!small) {
+      // Asal video hi jayegi, magar us mein likhi hui jagah nahi.
+      const clean = await stripVideo(blob);
+      if (!clean) throw failure('local', NOT_CLEAN);
+      if (!find(at)) return;
+      blob = clean;
+    } else {
       ({ blob } = small);
       file = { ...file, name: file.name.replace(/\.\w{2,4}$/, '') + '.mp4', type: blob.type, size: blob.size, ...(file.thumb && { w: small.w, h: small.h }) };
     }
