@@ -6,7 +6,7 @@ export const REPO = 'https://github.com/sananmalik/enclave';
 // API nahi, aam feed: API aik internet address se ghante mein sirf 60 sawal leti hai.
 const FEED = `${REPO}/releases.atom`;
 const HOUR = 3_600_000;
-const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+export const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 const SIGNS = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const plain = (s) => s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(\w{2,6}));/gi, (all, ten, hex, name) => {

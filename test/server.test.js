@@ -67,6 +67,8 @@ test('invite ke baghair account nahi banta, aur invite ek hi dafa chalta hai', a
   assert.equal((await ali.signup('ali', 'ghalat')).error, 'bad_invite');
   assert.equal((await ali.signup('ali', app.firstInvite)).status, 200);
   assert.match(ali.setCookie, /HttpOnly; SameSite=Strict/);
+  assert.equal((await ali.call('join-mode', { join: 'invite' })).error, 'admin_locked'); // login kaafi nahi
+  assert.equal((await ali.call('admin-open', { authKey: ali.authKey })).status, 200);
   assert.equal((await ali.call('join-mode', { join: 'invite' })).status, 200);
   assert.equal((await sara.signup('sara', app.firstInvite)).error, 'bad_invite');
   for (const [c, n] of [[sara, 'sara'], [omar, 'omar']]) {
@@ -214,6 +216,38 @@ test('admin: accounts ki list mein sirf zaroori baatein, aur rokna, log out, inv
   const { files, text, most, backup, free } = await boss.call('admin');
   assert.ok(text > 0 && files >= 0 && most === 5000 * 1024 * 1024 && backup === null && (free === null || free > 0));
   for (const u of ['kamran', 'danish']) assert.equal((await boss.call('remove', { username: u })).status, 200);
+});
+test('admin ka portal: har login ko apna password, muddat, aur band karna', async () => {
+  const pc = new Client();
+  pc.ip = '203.0.113.41';
+  assert.equal((await pc.call('login', { username: 'ali', authKey: ali.authKey })).status, 200);
+  // Doosri jagah khula hua portal is login ko nahi khulta
+  for (const [path, body] of [['admin'], ['join-mode', { join: 'open' }], ['dismiss', { id: 1 }], ['remove', { username: 'sara' }], ['suspend', { username: 'sara', on: true }], ['log-out-user', { username: 'sara' }], ['cancel-invites', {}]]) assert.equal((await pc.call(path, body)).error, 'admin_locked', path);
+  assert.equal((await pc.call('me')).status, 200); // chat chalti rehti hai
+  assert.equal((await pc.call('admin-open', { authKey: b(32) })).error, 'bad_password');
+  assert.equal((await pc.call('admin')).error, 'admin_locked');
+  assert.equal((await sara.call('admin-open', { authKey: sara.authKey })).error, 'not_admin');
+  assert.equal((await pc.call('admin-open', { authKey: ali.authKey })).status, 200);
+  assert.equal((await pc.call('admin')).status, 200);
+  assert.equal((await pc.call('admin-close', {})).status, 200);
+  assert.equal((await pc.call('admin')).error, 'admin_locked');
+
+  // Har kaam muddat barhata hai; 15 minute kuch na ho to band
+  assert.equal((await pc.call('admin-open', { authKey: ali.authKey })).status, 200);
+  const real = Date.now;
+  try {
+    for (const minutes of [14, 28]) { Date.now = () => real() + minutes * 60_000; assert.equal((await pc.call('admin')).status, 200, `${minutes} min`); }
+    Date.now = () => real() + 44 * 60_000;
+    assert.equal((await pc.call('admin')).error, 'admin_locked');
+  } finally { Date.now = real; }
+  assert.equal((await pc.call('logout', {})).status, 200);
+
+  // Safha alag hai, aur app ke sath har phone par nahi utarta
+  const page = await fetch(`${base}/admin`);
+  const html = await page.text();
+  assert.match(page.headers.get('content-type'), /^text\/html/);
+  for (const f of ['admin.css', 'admin.js', 'sodium.js']) assert.match(html, new RegExp(`"/${f}\\?v=`), f);
+  assert.doesNotMatch(await (await fetch(`${base}/sw.js`)).text(), /\/admin/);
 });
 const befriended = async (x, xn, y, yn) => {
   assert.equal((await x.call('request', { username: yn })).status, 200);
@@ -860,15 +894,17 @@ test('parallel uploads reserve global aur per-user storage quota', async () => {
   try {
     await new Promise((resolve) => quotaApp.server.listen(0, '127.0.0.1', resolve));
     const host = `http://127.0.0.1:${quotaApp.server.address().port}`;
+    const authKey = b(32);
     const signup = async (username, invite) => {
       const res = await fetch(`${host}/api/signup`, {
         method: 'POST', headers: { origin: host, 'content-type': 'application/json' },
-        body: JSON.stringify({ invite, username, name: username, salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) }),
+        body: JSON.stringify({ invite, username, name: username, salt: b(16), authKey, publicKey: b(32), wrappedKey: b(72) }),
       });
       assert.equal(res.status, 200);
       return res.headers.get('set-cookie').split(';')[0];
     };
     const a = await signup('quota_a', quotaApp.firstInvite);
+    await fetch(`${host}/api/admin-open`, { method: 'POST', headers: { cookie: a, origin: host, 'content-type': 'application/json' }, body: JSON.stringify({ authKey }) });
     const mode = await fetch(`${host}/api/join-mode`, {
       method: 'POST', headers: { cookie: a, origin: host, 'content-type': 'application/json' }, body: JSON.stringify({ join: 'open' }),
     });

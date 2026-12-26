@@ -112,7 +112,9 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, 
 | Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
-| Admin, push and version | `admin`, `join-mode`, `dismiss`, `suspend`, `log-out-user`, `remove`, `cancel-invites`, `push`, `test-notification`, `about` |
+| Admin, push and version | `admin-open`, `admin-close`, `admin`, `join-mode`, `dismiss`, `suspend`, `log-out-user`, `remove`, `cancel-invites`, `push`, `test-notification`, `about` |
+
+The admin page (`/admin`) is not part of the React app. It is plain HTML, CSS and JavaScript in `web/public/admin.*`, and the service worker leaves it out, so nobody downloads it without opening it. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 

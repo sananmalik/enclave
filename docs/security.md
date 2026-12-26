@@ -40,12 +40,13 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 
 ## Who sees whom
 
-- Anyone can create an account. To allow invited people only, open **Settings > Admin** and turn off "Anyone can create an account".
+- Anyone can create an account. To allow invited people only, open **Settings > Admin > Server** and choose "Only people with an invite link".
 - Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
 - Reports reach the admin with the text the reporter wrote.
 - The admin page lists every account: name, username, when it was created, how much space its files take, and roughly when it was last active (this week, this month, or longer ago). For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts, groups, devices or an exact last seen.
+- Being logged in is not enough to use the admin page. It asks for the password again, and the server refuses every admin request until then. The page locks after 10 minutes without use, and the server stops accepting its requests 15 minutes after the last one. The password itself is never sent, as with logging in.
 - The admin can log an account out everywhere, suspend it or delete it. A suspended account cannot log in until the admin allows it again, its unused invite links stop working, and nothing else is deleted.
 
 ## In detail

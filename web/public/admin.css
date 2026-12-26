@@ -1,0 +1,53 @@
+/* Admin ka portal: jaan boojh kar saada. Chat app ka koi design yahan nahi. */
+:root {
+  color-scheme: light;
+  --page: #fff; --side: #f6f7f9; --ink: #1f2328; --soft: #5d6673; --line: #d8dce2; --row: #f3f6fb; --pick: #e6eefb;
+  --blue: #1a56c4; --on-blue: #fff; --red: #b42318; --amber: #8a5a00; --field: #fff;
+}
+:root[data-look=dark] {
+  color-scheme: dark;
+  --page: #16181c; --side: #1c1f24; --ink: #e6e8eb; --soft: #a0a8b3; --line: #343941; --row: #1f2329; --pick: #22304a;
+  --blue: #7fabff; --on-blue: #10151f; --red: #ff8f85; --amber: #e5b45a; --field: #1c1f24;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { height: 100%; background: var(--page); }
+body { height: 100%; margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+h1 { margin: 0 0 16px; font-size: 20px; font-weight: 600; } h2 { margin: 28px 0 8px; font-size: 15px; font-weight: 600; }
+p { margin: 0 0 12px; }
+a, .link { color: var(--blue); text-decoration: none; } a:hover, .link:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; } main:focus { outline: none; }
+.soft { color: var(--soft); } .error, .bad { color: var(--red); } .late { color: var(--amber); }
+
+button, input, select { font: inherit; color: inherit; }
+button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); cursor: pointer; } button:hover:not(:disabled) { border-color: var(--soft); } button:disabled { color: var(--soft); opacity: .6; cursor: default; }
+button.main { border-color: var(--blue); background: var(--blue); color: var(--on-blue); } button.main.danger { border-color: var(--red); background: var(--red); color: var(--page); } button.danger:not(.main):not(:disabled) { color: var(--red); }
+button.link { padding: 0; border: 0; background: none; color: var(--blue); }
+input:not([type=checkbox], [type=radio]), select { height: 30px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); }
+input[type=checkbox], input[type=radio] { width: 15px; height: 15px; margin: 0; accent-color: var(--blue); vertical-align: middle; }
+
+.center { width: 320px; max-width: calc(100vw - 32px); margin: 0 auto; padding-top: 16vh; } .center h1 { margin-bottom: 8px; }
+#unlock { margin-bottom: 20px; } #unlock label { display: block; margin-bottom: 4px; font-weight: 600; } #unlock input { width: 100%; } #unlock .error { min-height: 21px; margin: 4px 0 8px; } #unlock button { width: 100%; padding: 6px; }
+
+#portal { display: grid; grid-template: 44px 1fr 32px / 190px minmax(0, 1fr); height: 100%; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 0 20px; border-bottom: 1px solid var(--line); } header strong { font-size: 15px; } #who { margin-left: auto; color: var(--soft); }
+nav { grid-row: 2 / 4; padding: 12px 0; border-right: 1px solid var(--line); background: var(--side); } nav a { display: flex; justify-content: space-between; padding: 6px 20px; color: var(--ink); } nav a:hover { background: var(--pick); text-decoration: none; } nav a[aria-current] { padding-left: 17px; border-left: 3px solid var(--blue); background: var(--page); font-weight: 600; }
+#count { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--red); color: var(--page); font-size: 12px; line-height: 20px; text-align: center; }
+main { overflow: auto; padding: 24px 28px 40px; } #view { max-width: 1100px; }
+#portal footer { padding: 5px 28px; border-top: 1px solid var(--line); color: var(--soft); font-size: 12px; }
+#notice { max-width: 1100px; margin-bottom: 16px; padding: 7px 12px; border: 1px solid var(--line); border-left: 3px solid var(--blue); background: var(--side); } #notice.error { border-left-color: var(--red); }
+
+table { width: 100%; border-collapse: collapse; } th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; overflow-wrap: anywhere; } th { color: var(--soft); font-weight: 600; white-space: nowrap; }
+thead th { border-bottom-width: 2px; background: var(--page); } thead button { padding: 0; border: 0; background: none; font-weight: 600; color: inherit; } thead [aria-sort] button { color: var(--ink); }
+.number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } td.date, td.keep { white-space: nowrap; }
+.facts { width: 520px; } .facts th { width: 60%; font-weight: 400; white-space: normal; } .facts td { font-weight: 600; } .facts progress { display: block; width: 100%; height: 6px; margin-top: 4px; accent-color: var(--blue); }
+#accounts th:first-child, #accounts td:first-child { width: 34px; } #accounts tbody tr:hover { background: var(--row); } #accounts tbody tr.on { background: var(--pick); } #accounts tbody tr:not(.fixed) { cursor: pointer; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; } .bar input[type=search] { width: 280px; } .bar .end { margin-left: auto; color: var(--soft); }
+.todo { margin: 0 0 24px; padding: 0; list-style: none; } .todo li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.actions { white-space: nowrap; } .actions button + button { margin-left: 14px; }
+.choice { display: flex; align-items: center; gap: 8px; width: max-content; padding: 4px 0; }
+
+dialog { width: 420px; padding: 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--page); color: var(--ink); } dialog::backdrop { background: rgb(0 0 0 / .4); } dialog h2 { margin-top: 0; } dialog label { display: block; margin-bottom: 4px; } #ask-word { width: 100%; } .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+#small { display: none; }
+@media not all and (min-width: 900px) and (hover: hover) and (pointer: fine) { #small { display: block; } #gate, #portal { display: none !important; } }
