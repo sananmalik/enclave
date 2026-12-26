@@ -34,6 +34,7 @@ function concat(...parts: Uint8Array[]) {
 }
 
 export const randomId = () => b64(s.randombytes_buf(16));
+export const randomSecret = () => b64(s.randombytes_buf(32));
 
 // Password se do alag keys: ek login ke liye server ko jati hai,
 // doosri secret key ko lock karti hai aur browser se bahar nahi jati.

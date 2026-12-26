@@ -67,6 +67,7 @@ sequenceDiagram
 - **Message.** XSalsa20-Poly1305 with a random key per message. The key is sealed for each member with X25519. A hash of the box is sealed with it, so one group member cannot forge a message in another member's name.
 - **Password.** Argon2id turns it into two keys. One proves who you are to the server. The other unlocks your private key, which the server keeps only in locked form.
 - **Forgotten password.** After login the device keeps the private key locked with a random secret that only the server has (`lib/mine.ts`, table `shares`). A code from the email releases that secret, the device opens its key and locks it with the new password. On an unknown device a new key pair is made, and contacts see it as a changed key. Messages from before a contact's change open with the contact's old key, which the device remembers together with the time it ended, so an old key cannot sign anything new.
+- **Login on a device.** The private key is written to `localStorage` only as an AES-GCM box (`lib/session.ts`). Its lock is a non-extractable `CryptoKey` in IndexedDB, made at login and deleted at logout. The open key is only in the memory of the tab.
 - **Files.** Each has its own key, which travels inside the message.
 - **Contacts.** Each device remembers the first key it saw for a contact. A different key later blocks the chat until you accept it. Contacts can compare a security code or scan a QR code to check the key, and mark each other as verified.
 

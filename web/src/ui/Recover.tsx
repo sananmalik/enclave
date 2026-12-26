@@ -4,7 +4,7 @@ import * as crypt from '../lib/crypto';
 import { isUsername } from '../lib/format';
 import { mine } from '../lib/mine';
 import { api, failure } from '../lib/net';
-import type { Session } from '../lib/local';
+import type { Session } from '../lib/session';
 import { Button, Icon } from './basics';
 import { CodeStep } from './Code';
 import { MIN, Password, Row } from './fields';

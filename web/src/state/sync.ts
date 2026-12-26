@@ -1,7 +1,7 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
 import { dropFinger } from '../lib/finger';
-import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pastKeys, pins, saved as savedFiles, session, stars, type Session } from '../lib/local';
+import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pastKeys, pins, saved as savedFiles, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { dropMessages, dropMissing, onlyChats, openShelf } from '../lib/shelf';
 import { laugh } from '../lib/life';
@@ -9,6 +9,7 @@ import { hasLaugh } from '../lib/format';
 import type { Mood } from '../lib/mood';
 import { mine } from '../lib/mine';
 import { putAway, takeBack, throwAway } from '../lib/putaway';
+import { session } from '../lib/session';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
@@ -706,15 +707,14 @@ export async function keepMine() {
     const { id, share } = await api<{ id: string; share?: string }>('my-device', { id: mine.idFor(who.secretKey) });
     if (session.get()?.secretKey !== who.secretKey) return; // is dauran log out
     if (share) mine.keep(who, id, share);
-    session.set({ ...who, kept: true });
+    session.markKept();
   } catch { /* agli dafa */ } finally { keeping = false; }
 }
 
 // ---------- bahar nikalna ----------
 /** gone: account hi mit gaya, is device par bhi kuch nahi rakhna. */
 export function signOut(gone = false) {
-  const s = get();
-  const who: Session | null = session.get() ?? (s.me && { username: s.me.username, secretKey: s.me.secretKey }); // doosri tab pehle nikal chuki ho to session khaali
+  const who = session.get() ?? session.last(); // doosri tab pehle nikal chuki ho to likha hua login khaali
   native?.signedOut();
   clearInterval(reminding);
   dropFinger(appLock.get()?.finger);

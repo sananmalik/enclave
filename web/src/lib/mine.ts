@@ -1,7 +1,7 @@
 // "Mera device": log out ke baad bhi is device par account ki chabi rehti hai, band. Kholne ka doosra aadha (share) server ke paas hai aur sirf email ke code ke baad milta hai.
 // Akela device: band dabba. Akela server: be-maani number. Dabbe par kisi ka naam nahi likha.
 import * as crypt from './crypto';
-import type { Session } from './local';
+import type { Session } from './session';
 
 interface Kept { id: string; tag: string; box: string }
 const PLACE = 'baithak.mine';

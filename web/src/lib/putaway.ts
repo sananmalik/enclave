@@ -1,7 +1,8 @@
 // Log out ke baad is device par kya reh jata hai. Rakhe hue naam, khane, yaad dihaniyan aur doston ki pehchan (keys) sirf yahin hoti hain, is liye mitate nahi:
 // apni key se aik dabbe mein band, aur login par wapas. Dabbe ke naam se bhi pata nahi chalta kis ka hai.
 import * as crypt from './crypto';
-import { NAMES, type GroupInfo, type Session } from './local';
+import { NAMES, type GroupInfo } from './local';
+import type { Session } from './session';
 import type { Sealed } from '../types';
 
 type Things = Record<string, Record<string, unknown>>;

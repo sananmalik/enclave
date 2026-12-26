@@ -4,15 +4,6 @@ export const native = typeof window === 'undefined' ? undefined : window.Baithak
 const read = <T,>(key: string, fallback: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
 
-/** guest: login par kaha ke yeh mera device nahi, log out par kuch nahi rakhna. kept: is login mein chabi yahan rakhi ja chuki (mine.ts). */
-export interface Session { username: string; secretKey: string; guest?: true; kept?: true }
-const KEY = 'baithak.session';
-export const session = {
-  get: () => read<Session | null>(KEY, null),
-  set: (s: Session) => write(KEY, s),
-  clear: () => localStorage.removeItem(KEY),
-};
-
 /** Khaali khana jis mein sach much kuch nahi: aam {} mein "constructor" jaisa naam pehle se maujood hota hai, aur koi yehi username rakh le to app toot jati thi. */
 export const blank = <T,>(from: Readonly<Record<string, T>> = {}): Record<string, T> => Object.assign(Object.create(null), from);
 

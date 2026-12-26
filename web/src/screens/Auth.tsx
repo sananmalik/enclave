@@ -3,10 +3,10 @@ import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
 import { buzz } from '../lib/haptic';
 import { lookAt } from '../lib/life';
-import { session, type Session } from '../lib/local';
 import { mine } from '../lib/mine';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
+import { session, type Session } from '../lib/session';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
@@ -111,7 +111,7 @@ async function login({ username = '', password = '', guest = '' }) {
   const secretKey = crypt.unwrapSecretKey(wrappedKey, wrapKey);
   if (crypt.publicKeyOf(secretKey) !== publicKey) throw failure('local', 'This account’s key is not valid. Contact the admin.');
   if (guest) mine.drop(secretKey);
-  session.set({ username, secretKey, ...(guest && { guest: true }) });
+  await session.set({ username, secretKey, ...(guest && { guest: true }) });
   await start();
 }
 interface Joining { invite: string; name: string; username: string; email: string; password: string }
@@ -129,7 +129,7 @@ async function signup({ invite, name, username, password }: Joining, proof?: { t
   await crypt.ready;
   const { secretKey, upload: keys } = crypt.createAccount(password);
   await api('signup', { invite, name, username, ...keys, ...proof });
-  session.set({ username, secretKey });
+  await session.set({ username, secretKey });
   history.replaceState(null, '', '/');
   set({ inviteCode: '' });
   await start();
@@ -138,7 +138,7 @@ async function signup({ invite, name, username, password }: Joining, proof?: { t
 }
 /** Naye password ke baad seedha andar. */
 async function enter(who: Session) {
-  session.set(who);
+  await session.set(who);
   await start();
   toast('Your new password is saved.');
 }

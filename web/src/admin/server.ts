@@ -1,6 +1,7 @@
 // Server se baat, aur us ke jawab ki shakal.
 import * as crypt from '../lib/crypto';
-import { pins, session } from '../lib/local';
+import { pins } from '../lib/local';
+import { session } from '../lib/session';
 import type { Announcement, Role, Sealed } from '../types';
 
 export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean; until: number | null; why: string | null; mail?: boolean }
@@ -50,7 +51,7 @@ export async function keyOf(username: string, password: string) {
 /** Tasveerein yahin khulti hain, isi browser ki chaabi se: sirf un ki jo chat app mein bhi dikhti hain. Kuch ghalat ho to bas naam ke harf rehte hain. */
 export async function openPhotos(username: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const saved = session.get();
+  const saved = await session.load();
   if (saved?.username !== username) return out;
   const { people } = await api<{ people: { username: string; publicKey: string; profile: Sealed }[] }>('admin-photos');
   await crypt.ready;

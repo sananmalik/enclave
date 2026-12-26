@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { clock, hue, sizeText } from '../lib/format';
-import { appLock, buzzing, lessData, photoQuality, session } from '../lib/local';
+import { appLock, buzzing, lessData, photoQuality } from '../lib/local';
 import { MOODS, moodNow, type MoodId } from '../lib/mood';
 import { calm, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
+import { session } from '../lib/session';
 import { emptyShelf, MOST, shelfSize } from '../lib/shelf';
 import { isWinter } from '../lib/snow';
 import { choosePhoto, takePhoto, setBuzz, setCompact, setSnow, setStars } from '../state/actions';
