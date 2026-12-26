@@ -550,6 +550,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/login'({ body, req, res }) {
       const { username, authKey } = body;
       if (!isUsername(username) || !isB64(authKey, 32)) fail(401, 'bad_login');
+      limit(`login-ip|${clientIp(req)}`, 60);
       limit(`login|${username}|${clientIp(req)}`, 10);
       limit(`login|${username}`, 60);
       const u = q('SELECT * FROM users WHERE username = ?').get(username);
