@@ -10,7 +10,7 @@ import { Character } from './Character';
 
 export type IconName = 'snow' | 'expand' | 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
   | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'video'
-  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'finger' | 'erase' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll' | 'dots' | 'folder' | 'once' | 'book' | 'list' | 'grid' | 'info' | 'flip' | 'bolt' | 'dice' | 'note' | 'days' | 'letter' | 'crop' | 'rotate' | 'undo' | 'text' | 'brush';
+  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'finger' | 'erase' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll' | 'dots' | 'folder' | 'once' | 'book' | 'list' | 'grid' | 'info' | 'flip' | 'bolt' | 'dice' | 'note' | 'days' | 'letter' | 'crop' | 'rotate' | 'undo' | 'text' | 'brush' | 'redo' | 'mirror' | 'marker' | 'arrow' | 'hide' | 'plate';
 
 export const Icon = ({ name, className }: { name: IconName; className?: string }) => (
   <svg className={className} aria-hidden="true"><use href={`#i-${name}`} /></svg>

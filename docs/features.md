@@ -32,8 +32,10 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Up to 25 MB each, with progress, time left and cancel
 - Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Choose the quality: data saver, standard, high or original. The size is shown before sending, and the location is removed
 - Take a photo from the message bar: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
-- Edit a photo before sending: crop, rotate, draw, and add text or emoji, with undo
-- Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
+- Edit a photo before sending: crop (free, square, 4:5 or 16:9), rotate, flip, draw with a pen, a marker or an arrow, and add text or emoji. Undo and redo any step
+- Hide something in a photo, such as a card number or a face: drag over it and only large blocks of colour are sent
+- Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom, tap to see only the photo, and pull down to close
+- Reply to, forward or save an open photo, or mark it up and send it back. The original message stays as it was
 - View-once photos, which the server deletes once everyone has opened them
 - Drop files straight into a chat on a computer
 
