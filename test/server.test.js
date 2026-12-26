@@ -904,6 +904,15 @@ test('logout aur remove se session aur live connection foran khatam', async () =
   assert.equal((await omar.call('me')).status, 401);
 });
 
+test('login guessing is limited across usernames from one IP', async () => {
+  const from = { 'x-forwarded-for': '198.51.100.41' };
+  let last;
+  for (let i = 0; i < 61; i++) {
+    last = await new Client().call('login', { username: `unknown_${i}`, authKey: b(32) }, from);
+  }
+  assert.equal(last.error, 'too_many');
+});
+
 test('salt se pata nahi chalta ke member kaun hai, aur password guessing rukti hai', async () => {
   const c = new Client();
   const [x, y] = [await c.call('salt', { username: 'koi_nahi' }), await c.call('salt', { username: 'koi_nahi' })];
