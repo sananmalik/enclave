@@ -10,6 +10,7 @@
 - [Settings](#settings)
 - [Email](#email)
 - [When something is wrong](#when-something-is-wrong)
+- [The admin portal](#the-admin-portal)
 - [Good to know](#good-to-know)
 
 ## Choose where to run it
@@ -66,7 +67,7 @@ Enclave is unreachable for a few seconds during the switch. A version that faile
 > [!CAUTION]
 > **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer.
 
-- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Do this once after installing 6.3.0**: the app's container then runs with fewer rights.
+- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Do this once after installing 6.4.0**, before you set up [email](#email): the older copy of `update.sh` does not know the email settings, so the next automatic update would switch email off again.
 - The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
 - The Android app (APK) is no longer made or linked. If `public/enclave.apk` is still in your server's folder, delete it and run `update.sh`.
 - A fork must change `REPO` at the top of `auto-update.sh`.
@@ -167,7 +168,8 @@ Enclave sends through [Resend](https://resend.com). You need a domain of your ow
 1. In Resend, open **Domains**, add your domain, and copy the DNS records it shows to where your domain's DNS is managed, for example Cloudflare. If the domain has records that say it never sends email (`v=spf1 -all`, or a DMARC record with `p=reject`), they can usually stay, but never keep two SPF records or two DKIM records with the same name.
 2. Wait until Resend shows the domain as **Verified**.
 3. Open **API Keys** and create a key that may only send, and only for this domain.
-4. On the server, in the main folder of the project:
+4. If the server [updates by itself](#automatic-updates-from-github), run `sudo bash auto-update.sh on` once in the main folder of the project, so that later updates keep the email settings.
+5. In the same folder:
 
 ```bash
 read -rsp "Resend key: " RESEND_API_KEY; echo; export RESEND_API_KEY
@@ -210,6 +212,7 @@ sudo bash check.sh
 | Someone gets no notifications | Send them [these steps](devices.md#notifications-do-not-arrive) |
 | The page opens, but nobody can log in or send | Set `TRUST_PROXY=1`, see [Settings](#settings) |
 | "The server is out of storage" | Less than 100 MB of disk is free, or a limit in [Settings](#settings) is reached. Reading, logging in and deleting still work |
+| Email worked, then switched itself off after an update | Run `sudo bash auto-update.sh on`, then step 5 of [Email](#email) again |
 | Codes do not arrive | Look in the spam folder, then at **Email** on the portal's Server page. The reason is in `sudo docker logs baithak`: usually the domain is not verified in Resend, or the key is wrong |
 | No new backup | The reason is in `sudo docker logs baithak` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
