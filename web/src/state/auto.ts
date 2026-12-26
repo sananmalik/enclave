@@ -1,7 +1,7 @@
 // Khud utarne ka kaam: chat mein nazar aane wali file ko qataar mein lagana, aur on/off badalna.
 import { useEffect } from 'react';
 import { autoDownload, autoOn, type AutoKind } from '../lib/auto';
-import { fileBlob, hasFile } from '../lib/media';
+import { fileBlob, onDevice } from '../lib/media';
 import type { FileInfo } from '../types';
 import { get, set, useApp } from './store';
 
@@ -19,7 +19,7 @@ function pump() {
   while (running < AT_ONCE && waiting.size) {
     const [id, file] = [...waiting].at(-1)!;
     waiting.delete(id);
-    if (hasFile(id)) continue;
+    if (onDevice(id)) continue;
     running++;
     fileBlob(file).catch(() => {}).finally(() => { running--; pump(); }); // na utre to ab bhi dabane par koshish hogi
   }
@@ -29,7 +29,7 @@ export function useAutoFetch(kind: AutoKind, file: FileInfo | undefined, skip: b
   const on = useApp((s) => autoOn(s, kind));
   const id = file?.id;
   useEffect(() => {
-    if (!on || skip || !id || !file || hasFile(id)) return;
+    if (!on || skip || !id || !file || onDevice(id)) return;
     waiting.set(id, file);
     pump();
     return () => { waiting.delete(id); };

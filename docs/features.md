@@ -112,7 +112,8 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Notifications, with a page that shows what is switched off on this device, a button to fix it, and a test sent by your server
 - Choose what downloads by itself: photos, videos, voice notes, and documents and other files. Photos and voice notes are on at first
 - A setting to use less data: nothing loads until you tap it
-- See how much space saved chats take on the device, and clear them
+- Photos, videos and files you have opened once open again at once, without internet and without using data
+- See how much space saved chats and files take on the device, and clear them
 - An About page with the installed version and whether a newer one is out
 
 ## For whoever runs the server

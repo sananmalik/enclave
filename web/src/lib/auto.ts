@@ -4,7 +4,7 @@ export type Auto = Record<AutoKind, boolean>;
 export const AUTO_KINDS: AutoKind[] = ['photos', 'videos', 'voice', 'files'];
 
 const KEY = 'baithak.auto';
-// Utri hui file app band hone par nahi rehti. Videos aur files bari hoti hain, har dafa khud utrein to data aur waqt zaya: shuru mein off.
+// Videos aur files bari hoti hain, khud utrein to data aur waqt zaya: shuru mein off.
 const START: Auto = { photos: true, videos: false, voice: true, files: false };
 /** Likha hua kharab ya adhoora ho to jo samajh aaye wohi lete hain, baqi jaisa shuru mein tha. */
 export function autoFrom(raw: string | null): Auto {

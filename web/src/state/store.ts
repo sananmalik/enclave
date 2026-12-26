@@ -1,6 +1,7 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
 import { autoDownload, type Auto } from '../lib/auto';
+import { dropMessages } from '../lib/shelf';
 import { appLock, compactList, lessData, snowfall, starry, type Folder, type Reminder, type Star } from '../lib/local';
 import type { Note, NoteBody, WallNews } from '../lib/board';
 import type { Skin } from './theme';
@@ -127,6 +128,7 @@ export function patchChat(id: string, change: (chat: Chat) => Partial<Chat>) {
 export const putItem = (item: Item) => patchChat(item.chat, (c) => ({ items: new Map(c.items).set(item.cid, item) }));
 /** Server ne bataya ke yeh messages mere liye nahi rahe: list, tike hue aur chuni hui sab se nikaal do. */
 export function dropIds(chat: string, ids: readonly number[]) {
+  dropMessages(chat, ids);
   const gone = new Set(ids);
   patchChat(chat, (c) => ({
     items: new Map([...c.items].filter(([, i]) => !i.id || !gone.has(i.id))),

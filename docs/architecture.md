@@ -122,6 +122,7 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 
 - The server keeps a change log (`events`), a number for the latest change to each chat and account. A device that comes back asks for changes after the number it has, and gets only those.
 - The device keeps the last 50 messages of up to 40 chats, still encrypted, and the messages not yet sent. Logging out deletes both.
+- Files that were opened or sent stay on the device too (`lib/shelf.ts`, up to 200 MB, oldest out first), as the same encrypted bytes the server has. They are written when the browser is idle, and files over 400 KB are decrypted in a worker (`file-worker.js`), so scrolling stays smooth. A damaged copy is downloaded again.
 - A message has a client-made `cid`. Sending it twice stores it once.
 - The service worker (`sw.js`) keeps the app's own files on the device, so Enclave opens at once. The app looks for a new version when it reconnects or comes back to the front, at most once a minute. It changes over by itself only when nothing unsent would be lost, and shows a strip otherwise.
 
