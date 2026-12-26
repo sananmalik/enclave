@@ -50,7 +50,7 @@ if docker container inspect "$NAME" >/dev/null 2>&1; then
 fi
 
 echo "3/3 Starting..."
-docker run -d --name "$NAME" --restart unless-stopped -p 127.0.0.1:3000:3000 \
+docker run -d --name "$NAME" --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -p 127.0.0.1:3000:3000 \
   -e TRUST_PROXY=1 -e MESSAGE_DAYS="$MESSAGE_DAYS" -e MAX_USERS="$MAX_USERS" \
   -e MAX_STORAGE_MB="$MAX_STORAGE_MB" -e MAX_USER_MB="$MAX_USER_MB" -v "$NAME:/data" \
   -e BACKUP_PATH=/backup -e BACKUP_DAYS="$BACKUP_DAYS" -e UPDATE_CHECK="$UPDATE_CHECK" -e TZ="$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)" \
