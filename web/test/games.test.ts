@@ -34,6 +34,14 @@ describe('tic-tac-toe', () => {
     expect([s.score, s.turn, s.round.cells.every((c) => c === null)]).toEqual([[1, 0], 1, true]);
     expect(mark(t, 4).round.cells[4]).toBe(1);
   });
+  it('khiladi ka naam "constructor" ho to game rukti hai, girti nahi', () => {
+    for (const who of ['constructor', '__proto__']) {
+      const game: Game = { type: 'ttt', id: 'g2', players: ['ali', who], tokens: 4, anchor: '' };
+      const plays: Plays = { ali: { ...NO_PLAY, rev: 1, m: [0], h: [stamp(playTtt(game, {}).past)] } };
+      expect(playTtt(game, plays)).toMatchObject({ turn: 1, moves: 1, broken: null });
+      expect(playLudo({ ...game, type: 'ludo', anchor: 'x' }, {})).toMatchObject({ stage: 'join', missing: [1] });
+    }
+  });
   it('barabar', () => {
     const s = mark(ttt(), 0, 1, 2, 4, 3, 5, 7, 6, 8);
     expect([s.draws, s.last!.winner, s.turn]).toEqual([1, null, 1]);

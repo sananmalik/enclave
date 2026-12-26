@@ -16,6 +16,7 @@ import { freshWall } from '../lib/board';
 import { Board } from './Board';
 import { Stories } from './Stories';
 import { Avatar, Button, Face, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
+import { Boundary } from '../ui/Boundary';
 import { MoodSign } from '../ui/Mood';
 import { Night, useNight } from '../ui/Night';
 import { SnowCap, useWinter, Winter } from '../ui/Winter';
@@ -237,7 +238,9 @@ function ChatList({ search, filter }: { search: string; filter: View }) {
   useFlip(nav, current, `${beside} ${list.map((c) => c.id + (c.unread ? '+' : '')).join(' ')}`, !search && list.length <= 200, compact);
   return (
     <nav id="chats" ref={nav} className={`chats${compact ? ' compact' : ''}${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
-      {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
+      {list.map((c) => (
+        <Boundary key={c.id} of={c} instead={<Unseen chat={c} />}>
+          <ChatRow chat={c} open={c.id === current} /></Boundary>))}
       {!list.length && <Empty text={search.trim() ? 'No chats found.' : folder ? 'No chats in this folder yet. Add some with the pencil above.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter as Filter | 'archived']} />}
     </nav>
   );
@@ -289,6 +292,14 @@ const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text
     <span className="row-main"><strong className="row-name">Add your first contact</strong><span className="row-last">By username or invite link</span></span>
   </Button>
 ));
+
+/** Aik tile na ban sake to us ki jagah. Naap lene wala code (useFlip) isi shakal ki tile dhoondta hai: tasveer zaroori hai. */
+const Unseen = ({ chat }: { chat: Chat }) => (
+  <button type="button" className="row-chat" data-chat={chat.id} onClick={() => void openChat(chat.id)}>
+    <Avatar photo={null} seed={chat.id} group={chat.kind === 'group'} />
+    <span className="row-main"><span className="row-line"><span className="row-last cut">Could not be shown</span></span></span>
+  </button>
+);
 
 /** Tarteeb ya jagah badle to khirkiyan apni nayi jagah (aur size) tak khisakti hain. */
 type Place = [x: number, y: number, high: number, wide: number];

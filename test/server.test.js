@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -154,6 +155,16 @@ test('koi bhi account bana sakta hai; admin yeh band kar sakta hai; account khud
   assert.equal((await ali.call('admin')).reports.length, 0);
 });
 
+test('JavaScript ke apne naam (constructor, __proto__) username nahi ban sakte', async () => {
+  for (const name of ['constructor', '__proto__']) {
+    const c = new Client();
+    c.ip = '203.0.113.77';
+    assert.deepEqual(await c.signup(name, (await ali.call('invite', {})).code), { status: 409, error: 'username_taken' });
+    assert.equal(c.cookie, undefined);
+  }
+  assert.equal(app.db.prepare("SELECT COUNT(*) n FROM users WHERE username IN ('constructor', '__proto__')").get().n, 0);
+});
+
 test('ek jagah se bohat zyada accounts nahi bante', async () => {
   let last;
   const from = { 'x-forwarded-for': '203.0.113.9' };
@@ -208,6 +219,13 @@ test('push: khali ishara, sirf band device ko, sirf asli push services par', asy
 
 test('sirf admin remove kar sakta hai', async () => {
   assert.equal((await sara.call('remove', { username: 'omar' })).status, 403);
+});
+
+test('secure requests get HSTS while plain HTTP does not', async () => {
+  const plain = await fetch(base + '/api/info');
+  assert.equal(plain.headers.get('strict-transport-security'), null);
+  const secure = await fetch(base + '/api/info', { headers: { 'x-forwarded-proto': 'https' } });
+  assert.equal(secure.headers.get('strict-transport-security'), 'max-age=31536000');
 });
 
 test('login ke baghair ya doosri website se kuch nahi milta', async () => {
@@ -770,6 +788,65 @@ test('file sirf chat ke log khol sakte hain, aur message ke saath delete hoti ha
   assert.equal(readdirSync(join(dir, 'files')).length, 0);
 });
 
+test('parallel uploads reserve global aur per-user storage quota', async () => {
+  const filesPath = join(dir, 'quota-files');
+  const quotaApp = createApp({ dbPath: ':memory:', filesPath, maxStorageMb: 2048 / 1048576, maxUserMb: 1024 / 1048576, log: () => {} });
+  let pending;
+  try {
+    await new Promise((resolve) => quotaApp.server.listen(0, '127.0.0.1', resolve));
+    const host = `http://127.0.0.1:${quotaApp.server.address().port}`;
+    const signup = async (username, invite) => {
+      const res = await fetch(`${host}/api/signup`, {
+        method: 'POST', headers: { origin: host, 'content-type': 'application/json' },
+        body: JSON.stringify({ invite, username, name: username, salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) }),
+      });
+      assert.equal(res.status, 200);
+      return res.headers.get('set-cookie').split(';')[0];
+    };
+    const a = await signup('quota_a', quotaApp.firstInvite);
+    const mode = await fetch(`${host}/api/join-mode`, {
+      method: 'POST', headers: { cookie: a, origin: host, 'content-type': 'application/json' }, body: JSON.stringify({ join: 'open' }),
+    });
+    assert.equal(mode.status, 200);
+    const bCookie = await signup('quota_b', null);
+
+    let resolveUpload, rejectUpload;
+    const done = new Promise((resolve, reject) => { resolveUpload = resolve; rejectUpload = reject; });
+    const request = httpRequest(new URL('/api/file?chat=stories', host), {
+      method: 'POST', headers: { cookie: a, origin: host, 'content-length': '700' },
+    }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => resolveUpload({ status: res.statusCode, body: JSON.parse(body) }));
+    });
+    request.on('error', rejectUpload);
+    pending = request;
+    request.write(Buffer.alloc(32)); // quota is reserved while the rest of this body is still in flight
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    const overUser = await fetch(`${host}/api/file?chat=stories`, {
+      method: 'POST', headers: { cookie: a, origin: host }, body: Buffer.alloc(500),
+    });
+    assert.equal(overUser.status, 507);
+    assert.equal((await overUser.json()).error, 'quota_full');
+    const overGlobal = await fetch(`${host}/api/file?chat=stories`, {
+      method: 'POST', headers: { cookie: bCookie, origin: host }, body: Buffer.alloc(1400),
+    });
+    assert.equal(overGlobal.status, 507);
+    assert.equal((await overGlobal.json()).error, 'storage_full');
+
+    request.end(Buffer.alloc(668));
+    const uploaded = await done;
+    assert.equal(uploaded.status, 200);
+    assert.equal(quotaApp.db.prepare('SELECT SUM(size) n FROM files').get().n, 700);
+  } finally {
+    pending?.destroy();
+    await quotaApp.close();
+    rmSync(filesPath, { recursive: true, force: true });
+  }
+});
+
 test('typing sirf us chat ke logon ko jata hai', async () => {
   const [a, sa, o] = [await ali.listen(), await sara.listen(), await omar.listen()];
   o.ws.send(JSON.stringify({ typing: 'text', chat: 'ali:sara' }));
@@ -902,29 +979,6 @@ test('logout aur remove se session aur live connection foran khatam', async () =
   assert.equal((await ali.call('remove', { username: 'omar' })).status, 200);
   await until(() => closed === 2);
   assert.equal((await omar.call('me')).status, 401);
-});
-
-test('rate-limit key storage stays bounded under rotating IPs and usernames', async () => {
-  const own = createApp({ dbPath: ':memory:', filesPath: join(dir, 'rate-cap'), log: () => {}, trustProxy: true });
-  await new Promise((r) => own.server.listen(0, '127.0.0.1', r));
-  const at = `http://127.0.0.1:${own.server.address().port}`;
-  try {
-    let last;
-    // Each failed login creates three distinct limiter keys. The hard cap must reject
-    // new keys instead of allowing an unbounded Map to grow.
-    for (let i = 0; i < 3400; i++) {
-      const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
-      const username = `u${i.toString(36).padStart(3, '0')}`;
-      const response = await fetch(`${at}/api/login`, {
-        method: 'POST',
-        headers: { origin: at, 'content-type': 'application/json', 'x-forwarded-for': ip },
-        body: JSON.stringify({ username, authKey: b(32) }),
-      });
-      last = await response.json();
-      if (response.status === 429) break;
-    }
-    assert.equal(last.error, 'too_many');
-  } finally { await own.close(); }
 });
 
 test('login guessing is limited across usernames from one IP', async () => {

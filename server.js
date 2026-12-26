@@ -1,7 +1,7 @@
 // Baithak server: sirf encrypted messages aage pohanchata hai, parh nahi sakta.
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createReadStream, createWriteStream, mkdirSync, readFileSync, readdirSync, rmSync, statfsSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,6 +28,11 @@ const MAX_SEALED = 3660 * DAY; // lifafa das saal tak band reh sakta hai
 const MAX_NOTE_BOX = 30_000; // likhai hi hoti hai, message jitni jagah nahi chahiye
 const MAX_CONTACTS = 500;
 const PAGE = 50;
+const MB = 1024 * 1024;
+const MAX_EDITS = 50; // har message ki purani likhai rakhi jati hai: be-hisaab badalna disk bhar deta
+const MAX_OWN_GROUPS = 50;
+const MAX_REACTION = 4000; // aik emoji hai
+const DEVICE_MS = 365 * DAY;
 
 const sha256 = (s) => createHash('sha256').update(s).digest();
 const token = (bytes) => randomBytes(bytes).toString('base64url');
@@ -41,6 +46,9 @@ const isB64 = (v, bytes) =>
   typeof v === 'string' && /^[A-Za-z0-9_-]+$/.test(v) && Buffer.from(v, 'base64url').length === bytes;
 const isB64Max = (v, max) => typeof v === 'string' && v.length <= max && /^[A-Za-z0-9_-]+$/.test(v);
 const isUsername = (v) => typeof v === 'string' && /^[a-z0-9_]{3,20}$/.test(v);
+// constructor, __proto__: JavaScript mein har cheez ke paas yeh naam pehle se hote hain, is liye naam se dhoondne wala code dhoka kha jata hai.
+const isBuiltIn = (username) => username in {};
+const keyFor = (keys, username) => (Object.hasOwn(keys, username) ? keys[username] : null);
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 // { cid, box, keys: { username: key } } - server ke liye yeh sab be-maani data hai.
 const checkSealed = (v) => {
@@ -51,8 +59,21 @@ const checkSealed = (v) => {
   return { cid: v.cid, box: v.box, keys: JSON.stringify(v.keys) };
 };
 
+const v4 = (ip) => /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip)?.[1];
+/** Aik ghar ko IPv6 mein arbon pate milte hain, pehla aadha (/64) sab ka aik hota hai: isi ko aik jagah ginte hain. */
+export function netOf(ip) {
+  const s = String(ip ?? '').split('%')[0];
+  if (v4(s) || !s.includes(':')) return v4(s) ?? s.slice(0, 64);
+  const [head, tail] = s.toLowerCase().split('::');
+  const [a, b] = [head, tail ?? ''].map((p) => (p ? p.split(':') : []));
+  const all = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '').slice(0, 4)).join(':');
+}
+/** Us se bara hissa (/48), jo aik hi grahak ko mil sakta hai. IPv4 waisa hi rehta hai. */
+const wideOf = (net) => (net.includes(':') ? `${net.split(':').slice(0, 3).join(':')}|48` : net);
+
 const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, backupPath, backupDays = 3 }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, maxAttempts = 100_000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, backupPath, backupDays = 3, minFreeMb = 100 }) {
   const db = openDb(dbPath);
   const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
@@ -161,17 +182,87 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     watchExpiry();
   };
   const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
-  const MAX_ATTEMPT_KEYS = 10_000; // attacker ke naye IP/username se memory be-hadd na barhe
+  // A body can take a while to arrive. Count its reserved space until its file row is written,
+  // so parallel uploads cannot all pass the quota check against the same free space.
+  let reservedFileBytes = 0;
+  const reservedFileBytesByUser = new Map();
+  /** Disk bilkul bhar jaye to database likh nahi pata aur poora server ruk jata hai. Us se pehle naya likhna band; parhna, login aur mitana chalta rehta hai. */
+  let disk = { at: -Infinity, free: Infinity };
+  const diskFree = () => {
+    if (performance.now() - disk.at > 5000) {
+      let free = Infinity;
+      try { const s = statfsSync(filesPath); free = s.bavail * s.bsize; } catch { /* yeh disk apni jagah nahi batati */ }
+      disk = { at: performance.now(), free };
+    }
+    return disk.free - minFreeMb * MB;
+  };
+  // Likhai (messages, purani likhai, vote...) ki bhi hadd hai, files se alag ginti: har shakhs ki MAX_USER_MB, sab ki mila kar MAX_STORAGE_MB.
+  // Har message par poora hisaab nahi (lakhon messages par woh aadha second leta hai): sirf jab koi pichhli ginti se itna aur likh chuka ho.
+  // Hadd jitni door, agli ginti utni der se.
+  const COUNT_EVERY = Math.min(5, maxUserMb / 10) * MB;
+  const textOf = new Map(); // username -> { fresh: pichhli ginti ke baad likha, next: itne par agli ginti, full: kab tak bhara hua maanein }
+  const textUsed = (u) => q(`SELECT
+    (SELECT COALESCE(SUM(octet_length(box) + octet_length(COALESCE(keys, ''))), 0) FROM msgs WHERE sender = ?1)
+    + (SELECT COALESCE(SUM(octet_length(e.box) + octet_length(e.keys)), 0) FROM msgs m JOIN edits e ON e.message = m.id WHERE m.sender = ?1)
+    + (SELECT COALESCE(SUM(octet_length(box) + octet_length(keys)), 0) FROM votes WHERE username = ?1)
+    + (SELECT COALESCE(SUM(octet_length(box) + octet_length(keys)), 0) FROM reactions WHERE username = ?1)
+    + (SELECT COALESCE(SUM(octet_length(box) + octet_length(keys)), 0) FROM scheduled WHERE sender = ?1)
+    + (SELECT COALESCE(SUM(octet_length(box) + octet_length(keys) + octet_length(COALESCE(letter, ''))), 0) FROM notes WHERE owner = ?1) AS n`).get(u).n;
+  const spend = (username, { box, keys }) => {
+    const bytes = box.length + keys.length;
+    const { n } = q('SELECT (a.page_count - f.freelist_count) * s.page_size AS n FROM pragma_page_count a, pragma_freelist_count f, pragma_page_size s').get();
+    if (bytes > diskFree() || n + bytes > maxStorageMb * MB) fail(507, 'storage_full');
+    const now = Date.now();
+    const t = textOf.get(username) ?? { fresh: 0, next: COUNT_EVERY, full: 0 };
+    textOf.set(username, t);
+    if (t.full > now) fail(507, 'text_full');
+    if ((t.fresh += bytes) <= t.next) return;
+    const left = maxUserMb * MB - textUsed(username) - bytes;
+    if (left < 0) { t.full = now + 20_000; fail(507, 'text_full'); }
+    t.fresh = 0;
+    t.next = Math.max(COUNT_EVERY, left / 4);
+  };
+  const reserveFileSpace = (username, declared) => {
+    if ((declared ?? MAX_FILE) > diskFree() - reservedFileBytes) fail(507, 'storage_full');
+    const globalFree = maxStorageMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n - reservedFileBytes;
+    const userFree = maxUserMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(username).n - (reservedFileBytesByUser.get(username) ?? 0);
+    if (declared !== null) {
+      if (declared > globalFree) fail(507, 'storage_full');
+      if (declared > userFree) fail(507, 'quota_full');
+    } else {
+      if (globalFree <= 0) fail(507, 'storage_full');
+      if (userFree <= 0) fail(507, 'quota_full');
+    }
+    const bytes = declared ?? Math.min(MAX_FILE + 100, globalFree, userFree);
+    const overLimit = globalFree <= userFree ? 'storage_full' : 'quota_full';
+    reservedFileBytes += bytes;
+    reservedFileBytesByUser.set(username, (reservedFileBytesByUser.get(username) ?? 0) + bytes);
+    let released = false;
+    return {
+      bytes,
+      overLimit,
+      release() {
+        if (released) return;
+        released = true;
+        reservedFileBytes -= bytes;
+        const left = (reservedFileBytesByUser.get(username) ?? 0) - bytes;
+        if (left) reservedFileBytesByUser.set(username, left);
+        else reservedFileBytesByUser.delete(username);
+      },
+    };
+  };
+  /** Naye naye pate aur naam memory na bhar dein. Jagah na ho to kisi ko rokna nahi (warna aik shakhs sab ko bahar rakh deta):
+      pehle guzri hui ginti, phir sab se kam wali bhoolein. Jo baar baar koshish kar raha hai us ki ginti sab se aakhir mein jati hai. */
+  const forgetSome = (now) => {
+    for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
+    const extra = attempts.size - Math.floor(maxAttempts * 0.9);
+    if (extra > 0) for (const [k] of [...attempts].sort((x, y) => x[1].n - y[1].n).slice(0, extra)) attempts.delete(k);
+  };
   const limit = (key, max, windowMs = 15 * 60_000) => {
     const now = Date.now();
     let a = attempts.get(key);
-    if (a?.reset < now) { attempts.delete(key); a = null; }
-    if (!a) {
-      // Expired entries pehle hatao. Agar ab bhi jagah nahi, naya key fail-closed ho.
-      if (attempts.size >= MAX_ATTEMPT_KEYS) {
-        for (const [oldKey, value] of attempts) if (value.reset < now) attempts.delete(oldKey);
-      }
-      if (attempts.size >= MAX_ATTEMPT_KEYS) fail(429, 'too_many');
+    if (!a || a.reset < now) {
+      if (!a && attempts.size >= maxAttempts) forgetSome(now);
       attempts.set(key, (a = { n: 0, reset: now + windowMs }));
     }
     if (++a.n > max) fail(429, 'too_many');
@@ -322,7 +413,41 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // ---------- helpers ----------
   const clientIp = (req) => {
     const fwd = trustProxy && req.headers['x-forwarded-for'];
-    return fwd ? fwd.split(',').at(-1).trim() : req.socket.remoteAddress;
+    return netOf(fwd ? fwd.split(',').at(-1).trim() : req.socket.remoteAddress);
+  };
+  // ---------- login ki koshishein ----------
+  // Sirf ghalat koshish ginti hai. Teen ghere: yeh jagah, yeh jagah is account par, aur poora account.
+  const tries = (key) => { const a = attempts.get(key); return a && a.reset >= Date.now() ? a.n : 0; };
+  const missed = (key) => { try { limit(key, Infinity); } catch (e) { if (!(e instanceof HttpError)) throw e; } };
+  /** Jis device se is account mein pehle login ho chuka hai us ke paas server ki mohar hoti hai (cookie). Us ki ginti alag hai:
+      koi aur jitni marzi ghalat koshishein kare, asal malik apne device se andar aa sakta hai. Mohar mein naam nahi likha, aur akeli kisi kaam ki nahi. */
+  const deviceMark = (username, id) => createHmac('sha256', saltSecret).update(`device|${username}|${id}`).digest('base64url');
+  const deviceOf = (req, username) => {
+    const [, id, mark] = /(?:^|;\s*)dev=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie ?? '') ?? [];
+    return id && timingSafeEqual(Buffer.from(mark), Buffer.from(deviceMark(username, id))) ? id : null;
+  };
+  /** Rokta hai ya chup rehta hai. Jawab: ghalat nikle to kin khanon mein likhna hai. */
+  const mayTry = (req, username) => {
+    const device = deviceOf(req, username);
+    if (device) {
+      if (tries(`login-device|${device}`) >= 10) fail(429, 'too_many');
+      return [`login-device|${device}`];
+    }
+    const near = clientIp(req);
+    const wide = wideOf(near); // IPv6 mein aik shakhs ke paas hazaron ghar (/64) ho sakte hain
+    const all = tries(`login|${username}`);
+    // Account par bohat koshishein ho rahi hon to har nayi jagah ko kam mauqe, magar band nahi: warna koi bhi malik ko bahar rakh sakta tha.
+    const each = all >= 60 ? 3 : 10;
+    if (all >= 1000 || tries(`login-ip|${near}`) >= 60 || tries(`login-ip|${wide}`) >= 240
+      || tries(`login|${username}|${near}`) >= each || tries(`login|${username}|${wide}`) >= each * 3) fail(429, 'too_many');
+    return [`login|${username}`, ...new Set([`login-ip|${near}`, `login-ip|${wide}`, `login|${username}|${near}`, `login|${username}|${wide}`])];
+  };
+  /** Andar aa chuke shakhs se password dobara poochna. Bahar walon ki ghalat koshishein yahan nahi lagtin. */
+  const confirmPassword = (me, authKey) => {
+    if (tries(`confirm|${me.username}`) >= 20) fail(429, 'too_many');
+    if (isB64(authKey, 32) && timingSafeEqual(sha256(authKey), Buffer.from(me.auth_hash))) return;
+    missed(`confirm|${me.username}`);
+    fail(403, 'bad_password');
   };
   const sessionHash = (req) => {
     const m = /(?:^|;\s*)sid=([A-Za-z0-9_-]+)/.exec(req.headers.cookie ?? '');
@@ -351,7 +476,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const sid = token(32);
     const device = String(req.headers['user-agent'] ?? '').slice(0, 200) || null; // sirf is login ki fehrist ke liye
     q('INSERT INTO sessions (hash, username, expires, created, device) VALUES (?, ?, ?, ?, ?)').run(sha256(sid), username, Date.now() + SESSION_MS, Date.now(), device);
-    res.setHeader('Set-Cookie', cookie(req, sid, SESSION_MS / 1000));
+    const id = deviceOf(req, username) ?? token(16);
+    res.setHeader('Set-Cookie', [cookie(req, sid, SESSION_MS / 1000),
+      `dev=${id}.${deviceMark(username, id)}; Path=/api/login; HttpOnly; SameSite=Strict; Max-Age=${DEVICE_MS / 1000}${isSecureRequest(req) ? '; Secure' : ''}`]);
   };
   // Jo app istemal hoti rahe us ka login khatam nahi hota.
   const extendSession = (req, res) => {
@@ -383,6 +510,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   // Do doston ki chat pehle message par khud ban jati hai.
+  /** Jo chat mein hai hi nahi us ki chaabi kisi kaam ki nahi, sirf jagah leti hai. */
+  const sealedIn = (me, chat, body) => {
+    const sealed = checkSealed(body);
+    const here = new Set(usersIn(chat.id));
+    const keys = JSON.stringify(Object.fromEntries(Object.entries(body.keys).filter(([u]) => here.has(u))));
+    spend(me.username, { ...sealed, keys });
+    return { ...sealed, keys };
+  };
   const chatFor = (me, id) => {
     const pair = typeof id === 'string' ? id.split(':') : [];
     if (pair.length === 2 && pair.every(isUsername) && pair.includes(me.username) && pair[0] !== pair[1] && id === directId(...pair)) {
@@ -396,17 +531,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   // Har shakhs ko sirf us ki apni chaabi milti hai.
-  const sealedFor = (username, v) => v && ({ cid: v.cid, box: v.box, key: JSON.parse(v.keys)[username] ?? null });
+  const sealedFor = (username, v) => v && ({ cid: v.cid, box: v.box, key: keyFor(JSON.parse(v.keys), username) });
   // Message, reactions aur votes ek dafa parh kar har shakhs ki nakal usi se banti hai: bare group mein yehi sab se bhaari kaam tha.
   const readyMessage = (m) => {
     const open = (rows) => rows.map((r) => ({ from: r.username, cid: r.cid, box: r.box, keys: JSON.parse(r.keys) }));
     const keys = m.keys && JSON.parse(m.keys);
     const reactions = open(q('SELECT * FROM reactions WHERE message = ?').all(m.id));
     const votes = open(q('SELECT * FROM votes WHERE message = ?').all(m.id));
-    const mine = (username, list) => list.map(({ from, cid, box, keys }) => ({ from, cid, box, key: keys[username] ?? null }));
+    const mine = (username, list) => list.map(({ from, cid, box, keys }) => ({ from, cid, box, key: keyFor(keys, username) }));
     return (username) => ({
       id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited, expires: m.expires ?? null,
-      v1: m.keys === null && !m.gone, key: keys && (keys[username] ?? null), ...(m.gone ? { gone: true } : {}),
+      v1: m.keys === null && !m.gone, key: keys && keyFor(keys, username), ...(m.gone ? { gone: true } : {}),
       reactions: mine(username, reactions), votes: mine(username, votes),
       ...(m.once ? { opened: openedFor(username, m) } : {}),
     });
@@ -481,7 +616,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   /** Note aur us par sab ke nishan, aik shakhs ke liye. null: us ke paas is ki chaabi nahi (baad mein group mein aaya).
       Band lifafe ka khat (letter) waqt aane tak sirf likhne wale ko: doosron ke app ke paas khat hota hi nahi, is liye koi jaldi nahi khol sakta. */
   const noteFor = (username, n) => {
-    const key = JSON.parse(n.keys)[username];
+    const key = keyFor(JSON.parse(n.keys), username);
     return key ? { id: n.id, chat: n.chat, from: n.owner, ts: n.ts, edited: !!n.edited, cid: n.cid, box: n.box, key,
       ...(n.letter && (username === n.owner || n.opens <= Date.now()) && { letter: sealedFor(username, JSON.parse(n.letter)) }),
       marks: q('SELECT * FROM note_marks WHERE note = ?').all(n.id).map((m) => ({ from: m.username, ...sealedFor(username, m) })).filter((m) => m.key) } : null;
@@ -498,18 +633,42 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const chat = n && findChat(me.username, n.chat);
     return chat && Object.hasOwn(JSON.parse(n.keys), me.username) ? { n, chat } : fail(404, 'no_note');
   };
-  const checkNote = (body) => (typeof body.box === 'string' && body.box.length > MAX_NOTE_BOX ? fail(400, 'note_too_long') : checkSealed(body));
+  const checkNote = (me, chat, body) => (typeof body.box === 'string' && body.box.length > MAX_NOTE_BOX ? fail(400, 'note_too_long') : sealedIn(me, chat, body));
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
   const requireOther = (me, username) => {
     if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
     return q('SELECT * FROM users WHERE username = ?').get(username) ?? fail(404, 'no_user');
   };
+  /** Malik ja raha hai (ya ja chuka): group pehle admin ka, admin na ho to sab se purane member ka. Koi bacha hi nahi to group khatam.
+      App bhi yehi qaida khud jaanchti hai (takeOver), server apni marzi ka malik nahi bana sakta. Jawab: jo files ab kisi ki nahi. */
+  const passOn = (chat, leaving = null) => {
+    const left = q('SELECT username FROM chat_members WHERE chat = ? ORDER BY rowid').all(chat.id).map((r) => r.username).filter((u) => u !== leaving);
+    if (!left.length) {
+      const files = q('SELECT id FROM files WHERE chat = ?').all(chat.id);
+      q('DELETE FROM chats WHERE id = ?').run(chat.id);
+      return files;
+    }
+    const admins = adminsOf(chat).filter((a) => left.includes(a));
+    const heir = admins[0] ?? left[0];
+    q('UPDATE chats SET owner = ?, admins = ? WHERE id = ?').run(heir, JSON.stringify(admins.filter((a) => a !== heir)), chat.id);
+    return [];
+  };
+  // Is se pehle ke server par jo groups be-malik reh gaye.
+  safely(() => dropFiles(together(() => q("SELECT * FROM chats WHERE kind = 'group' AND (owner IS NULL OR id NOT IN (SELECT chat FROM chat_members))").all().flatMap((c) => passOn(c)))));
   const eraseUser = (username) => {
     const affected = visibleTo(username);
-    dropFiles(q(`SELECT id FROM files WHERE owner = ?1 OR chat IN
-                 (SELECT c.id FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.kind = 'direct' AND m.username = ?1)`).all(username));
-    q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
-    q('DELETE FROM users WHERE username = ?').run(username);
+    dropFiles(together(() => {
+      const files = q(`SELECT id FROM files WHERE owner = ?1 OR chat IN
+                       (SELECT c.id FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.kind = 'direct' AND m.username = ?1)`).all(username);
+      for (const c of q("SELECT c.* FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.kind = 'group' AND m.username = ?").all(username)) {
+        if (c.owner === username) files.push(...passOn(c, username));
+        else if (adminsOf(c).includes(username)) q('UPDATE chats SET admins = ? WHERE id = ?').run(JSON.stringify(adminsOf(c).filter((a) => a !== username)), c.id);
+      }
+      q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
+      q('DELETE FROM users WHERE username = ?').run(username);
+      return files;
+    }));
+    textOf.delete(username);
     for (const ws of sockets.get(username) ?? []) ws.close(4001);
     pushAll(affected, { type: 'members' });
   };
@@ -543,7 +702,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!isB64(salt, 16) || !isB64(authKey, 32) || !isB64(publicKey, 32) || !isB64Max(wrappedKey, 200)) {
         fail(400, 'bad_request');
       }
-      if (q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
+      if (isBuiltIn(username) || q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
       if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
       limit(`new|${clientIp(req)}`, 10, 3_600_000);
       limit('new', 300, 3_600_000);
@@ -559,12 +718,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/login'({ body, req, res }) {
       const { username, authKey } = body;
       if (!isUsername(username) || !isB64(authKey, 32)) fail(401, 'bad_login');
-      limit(`login-ip|${clientIp(req)}`, 60);
-      limit(`login|${username}|${clientIp(req)}`, 10);
-      limit(`login|${username}`, 60);
+      const wrong = mayTry(req, username);
       const u = q('SELECT * FROM users WHERE username = ?').get(username);
       const ok = timingSafeEqual(sha256(authKey), u ? Buffer.from(u.auth_hash) : Buffer.alloc(32));
-      if (!u || !ok) fail(401, 'bad_login');
+      if (!u || !ok) { wrong.forEach(missed); fail(401, 'bad_login'); }
+      limit(`signin|${username}`, 60); // sahi password: sirf be-hisaab sessions na banein
       startSession(req, res, username);
       return { publicKey: u.public_key, wrappedKey: u.wrapped_key };
     },
@@ -691,7 +849,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/send'({ me, body }) {
       limit(`send|${me.username}`, 120, 60_000);
       const chat = chatFor(me, body.chat);
-      const { cid, box, keys } = checkSealed(body);
+      const { cid, box, keys } = sealedIn(me, chat, body);
       const file = body.file ?? null;
       if (file !== null && !q('SELECT 1 FROM files WHERE id = ? AND chat = ? AND owner = ?').get(String(file), chat.id, me.username)) {
         fail(400, 'no_file');
@@ -719,6 +877,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/story'({ me, body }) {
       limit(`story|${me.username}`, 60, 3_600_000);
       const { cid, box, keys } = checkSealed(body);
+      spend(me.username, { box, keys });
       const readers = Object.keys(body.keys).filter((u) => u !== me.username);
       if (!Object.hasOwn(body.keys, me.username) || readers.some((u) => !areFriends(me.username, u))) fail(403, 'not_contact');
       const file = body.file ?? null;
@@ -771,7 +930,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/note'({ me, body }) {
       limit(`note|${me.username}`, 120, 60_000);
       const chat = chatFor(me, body.chat);
-      const { cid, box, keys } = checkNote(body);
+      const { cid, box, keys } = checkNote(me, chat, body);
       if (!Object.hasOwn(body.keys, me.username)) fail(400, 'bad_request');
       if (chat.kind === 'group' && chat.announce && !runsGroup(chat, me.username)) fail(403, 'announce_only');
       const now = Date.now();
@@ -781,7 +940,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       let letter = null;
       if (opens !== null) {
         if (file !== null) fail(400, 'bad_request'); // photo band nahi hoti: us ki file chat ka koi bhi mangwa sakta hai
-        letter = checkNote(isObject(body.letter) ? body.letter : {});
+        letter = checkNote(me, chat, isObject(body.letter) ? body.letter : {});
         if (!Object.hasOwn(body.letter.keys, me.username)) fail(400, 'bad_request');
         letter = JSON.stringify({ cid: letter.cid, box: letter.box, keys: letter.keys });
       }
@@ -804,8 +963,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     // Mera nishan is note par: tick, jagah, reaction. Har shakhs ka aik, is liye do log aik sath tick karein to koi doosre ka nahi mitata.
     'POST /api/note-mark'({ me, body }) {
       limit(`note-mark|${me.username}`, 240, 60_000);
-      const { n } = noteById(me, body.id);
-      const { cid, box, keys } = checkNote(body);
+      const { n, chat } = noteById(me, body.id);
+      const { cid, box, keys } = checkNote(me, chat, body);
       q('INSERT OR REPLACE INTO note_marks VALUES (?, ?, ?, ?, ?)').run(n.id, me.username, cid, box, keys);
       pushNote(n.id);
       return { ok: true };
@@ -823,7 +982,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/schedule'({ me, body }) {
       limit(`send|${me.username}`, 120, 60_000);
       const chat = chatFor(me, body.chat);
-      const { cid, box, keys } = checkSealed(body);
+      const { cid, box, keys } = sealedIn(me, chat, body);
       const now = Date.now();
       if (!Number.isSafeInteger(body.due) || body.due < now + 30_000 || body.due > now + 30 * DAY) fail(400, 'bad_time');
       if (chat.kind === 'group' && chat.announce && !runsGroup(chat, me.username)) fail(403, 'announce_only');
@@ -849,9 +1008,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       limit(`edit|${me.username}`, 60, 60_000);
       const m = messageById(body.id);
       if (m.gone) fail(404, 'no_message');
-      requireChat(me, m.chat);
-      const { cid, box, keys } = checkSealed(body);
-      if (m.sender !== me.username || m.cid !== cid) fail(404, 'no_message');
+      const chat = requireChat(me, m.chat);
+      if (m.sender !== me.username || m.cid !== body.cid) fail(404, 'no_message');
+      const { box, keys } = sealedIn(me, chat, body);
+      if (q('SELECT COUNT(*) n FROM edits WHERE message = ?').get(m.id).n >= MAX_EDITS) fail(400, 'too_many_edits');
       together(() => {
         q('INSERT INTO edits (message, box, keys, ts) VALUES (?, ?, ?, ?)').run(m.id, m.box, m.keys ?? '{}', Date.now());
         q('UPDATE msgs SET box = ?, keys = ?, edited = 1 WHERE id = ?').run(box, keys, m.id);
@@ -866,7 +1026,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
       return {
         edits: q('SELECT * FROM edits WHERE message = ? ORDER BY ts').all(m.id)
-          .map((e) => ({ ts: e.ts, cid: m.cid, box: e.box, key: JSON.parse(e.keys)[me.username] ?? null })),
+          .map((e) => ({ ts: e.ts, cid: m.cid, box: e.box, key: keyFor(JSON.parse(e.keys), me.username) })),
       };
     },
 
@@ -874,8 +1034,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       limit(`react|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
       if (m.gone) fail(404, 'no_message');
-      if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
-      const sealed = body.box ? checkSealed(body) : null;
+      const chat = requireChat(me, m.chat);
+      if (chat.since >= m.id) fail(404, 'no_message');
+      if (body.box?.length > MAX_REACTION) fail(400, 'bad_request');
+      const sealed = body.box ? sealedIn(me, chat, body) : null;
       together(() => {
         q('DELETE FROM reactions WHERE message = ? AND username = ?').run(m.id, me.username);
         if (sealed) q('INSERT INTO reactions VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, sealed.cid, sealed.box, sealed.keys);
@@ -891,6 +1053,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const chat = requireChat(me, m.chat);
       if (chat.since >= m.id) fail(404, 'no_message');
       if (typeof body.pinned !== 'boolean') fail(400, 'bad_request');
+      if (chat.kind === 'group' && chat.announce && !runsGroup(chat, me.username)) fail(403, 'announce_only'); // tikana bhi sab ke samne bolna hai
       if (!body.pinned) {
         q('DELETE FROM pins WHERE message = ?').run(m.id);
       } else if (!q('SELECT 1 FROM pins WHERE message = ?').get(m.id)) {
@@ -940,9 +1103,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       limit(`vote|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
       if (m.gone) fail(404, 'no_message');
-      if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
+      const chat = requireChat(me, m.chat);
+      if (chat.since >= m.id) fail(404, 'no_message');
       if (m.closes !== null && m.closes <= Date.now()) fail(403, 'poll_closed');
-      const sealed = body.box ? checkSealed(body) : null;
+      const sealed = body.box ? sealedIn(me, chat, body) : null;
       together(() => {
         q('DELETE FROM votes WHERE message = ? AND username = ?').run(m.id, me.username);
         if (sealed) q('INSERT INTO votes VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, sealed.cid, sealed.box, sealed.keys);
@@ -976,8 +1140,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     // Naya password: wohi secret key naye password se lock. Baqi devices se log out.
     'POST /api/password'({ me, req, body }) {
-      limit(`login|${me.username}`, 60);
-      if (!isB64(body.authKey, 32) || !timingSafeEqual(sha256(body.authKey), Buffer.from(me.auth_hash))) fail(403, 'bad_password');
+      confirmPassword(me, body.authKey);
       const { salt, newAuthKey, wrappedKey } = body;
       if (!isB64(salt, 16) || !isB64(newAuthKey, 32) || !isB64Max(wrappedKey, 200)) fail(400, 'bad_request');
       q('UPDATE users SET salt = ?, auth_hash = ?, wrapped_key = ? WHERE username = ?').run(salt, sha256(newAuthKey), wrappedKey, me.username);
@@ -1049,6 +1212,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     // Naya group, ya owner ki taraf se naam, photo aur members ki tabdeeli.
     'POST /api/group'({ me, body }) {
+      limit(`group|${me.username}`, 60, 60_000);
       const { id } = body;
       if (typeof id !== 'string' || !/^g:[A-Za-z0-9_-]{22}$/.test(id)) fail(400, 'bad_request');
       const sealed = checkSealed(body);
@@ -1071,6 +1235,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       // Kisi ajnabi ko us ki marzi ke baghair group mein nahi dala ja sakta.
       const asking = new Set(existing ? q('SELECT username FROM group_requests WHERE chat = ?').all(id).map((r) => r.username) : []);
       for (const u of wanted) if (u !== me.username && !before.includes(u) && !asking.has(u) && !areFriends(me.username, u)) fail(403, 'not_contact');
+      if (!existing) {
+        if (q("SELECT COUNT(*) n FROM chats WHERE kind = 'group' AND owner = ?").get(me.username).n >= MAX_OWN_GROUPS) fail(400, 'too_many_groups');
+        limit(`group-new|${me.username}`, 20, 3_600_000);
+      }
+      // Aik hi shakhs ko bar bar kheenchna: naye groups mein, ya usi mein jis se woh nikal gaya.
+      for (const u of wanted) if (u !== me.username && !before.includes(u) && !asking.has(u)) limit(`group-add|${me.username}|${u}`, 20, 3_600_000);
+      spend(me.username, { box: sealed.box, keys: '' });
       if (existing) q('UPDATE chats SET info = ?, admins = ? WHERE id = ?').run(info, JSON.stringify(admins), id);
       else q("INSERT INTO chats (id, kind, owner, info, admins) VALUES (?, 'group', ?, ?, ?)").run(id, me.username, info, JSON.stringify(admins));
 
@@ -1261,8 +1432,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
 
     'POST /api/delete-account'({ me, body }) {
-      limit(`login|${me.username}`, 60);
-      if (!isB64(body.authKey, 32) || !timingSafeEqual(sha256(body.authKey), Buffer.from(me.auth_hash))) fail(403, 'bad_password');
+      confirmPassword(me, body.authKey);
       if (me.is_admin) fail(400, 'admin_stays');
       eraseUser(me.username);
       return { ok: true };
@@ -1302,24 +1472,34 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     limit(`file|${me.username}`, 60, 60_000);
     const to = url.searchParams.get('chat');
     const chat = to === 'stories' ? { id: 'stories' } : chatFor(me, to);
-    if (Number(req.headers['content-length'] ?? 0) > MAX_FILE + 100) fail(413, 'too_big');
-    if (q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n > maxStorageMb * 1024 * 1024) fail(507, 'storage_full');
-    if (q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n > maxUserMb * 1048576) fail(507, 'quota_full');
+    const rawLength = req.headers['content-length'];
+    const declared = rawLength === undefined ? null : Number(rawLength);
+    if (declared !== null && (!Number.isSafeInteger(declared) || declared < 0)) fail(400, 'bad_request');
+    if (declared !== null && declared > MAX_FILE + 100) fail(413, 'too_big');
+    const reservation = reserveFileSpace(me.username, declared);
     const id = token(16);
     let size = 0;
     try {
-      await pipeline(req, async function* (source) {
-        for await (const chunk of source) {
-          if ((size += chunk.length) > MAX_FILE + 100) fail(413, 'too_big');
-          yield chunk;
-        }
-      }, createWriteStream(filePath(id), { mode: 0o600 }));
+      try {
+        await pipeline(req, async function* (source) {
+          for await (const chunk of source) {
+            size += chunk.length;
+            if (size > MAX_FILE + 100) fail(413, 'too_big');
+            if (size > reservation.bytes) fail(declared === null ? 507 : 400, declared === null ? reservation.overLimit : 'bad_request');
+            yield chunk;
+          }
+        }, createWriteStream(filePath(id), { mode: 0o600 }));
+      } catch (e) {
+        throw e instanceof HttpError ? e : new HttpError(400, 'bad_request');
+      }
+      q('INSERT INTO files VALUES (?, ?, ?, ?, ?)').run(id, chat.id, me.username, size, Date.now());
+      return { id };
     } catch (e) {
       rmSync(filePath(id), { force: true });
-      throw e instanceof HttpError ? e : new HttpError(400, 'bad_request');
+      throw e;
+    } finally {
+      reservation.release();
     }
-    q('INSERT INTO files VALUES (?, ?, ?, ?, ?)').run(id, chat.id, me.username, size, Date.now());
-    return { id };
   };
   const download = (res, me, url) => {
     const f = q('SELECT * FROM files WHERE id = ?').get(url.searchParams.get('id') ?? '') ?? fail(404, 'no_file');
@@ -1417,6 +1597,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   const server = createServer(async (req, res) => {
     for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
+    if (isSecureRequest(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { return res.writeHead(400).end(); }
 
@@ -1495,7 +1676,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         if (was === online) return;
         if (online) { push(name, { type: 'presence', username: name, online }); pushPresence(name, { type: 'presence', username: name, online }); return; }
         const lastSeen = Date.now();
-        q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name);
+        safely(() => q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name)); // disk bhari ho to bhi server na gire
         pushPresence(name, { type: 'presence', username: name, online, lastSeen });
       };
       change(() => {
@@ -1560,7 +1741,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, sweep, releaseDue, backupIfDue, firstInvite, close };
+  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -1588,3 +1769,4 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => app.close().then(() => process.exit(0)));
 }
+

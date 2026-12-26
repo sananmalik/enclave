@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { autoFrom, autoOn } from '../src/lib/auto';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
 import { Character } from '../src/ui/Character';
 import { EMOJI } from '../src/lib/emoji';
+import { nicknames } from '../src/lib/local';
 import { findEmoji, HEAD, linesOf, parseEmoji, ROW } from '../src/lib/emoji-find';
 import { photoName, safeType, squeeze } from '../src/lib/media';
 import { cropOf, nextOf, shotName, troubleOf, zoomIn } from '../src/lib/camera';
@@ -243,6 +244,28 @@ describe('dikhana', () => {
     expect(plain('kal ||party|| hai, *zaroor* aana')).toBe('kal ▒▒▒ hai, zaroor aana');
     expect(checked({ kind: 'text', text: 'shh', silent: true })?.silent).toBe(true);
     expect(checked({ kind: 'text', text: 'shh', silent: 'haan' })?.silent).toBeUndefined();
+  });
+  it('hazaron nishan wala message app ko nahi girata, aur poori likhai rehti hai', () => {
+    const words = (list: ReturnType<typeof styled>): string => list.map((p) => (typeof p === 'string' ? p : words(p.inside))).join('');
+    for (const [bad, left] of [['*a* '.repeat(15_000), 60_000 - 6000], ['||a|| '.repeat(10_000), 60_000 - 8000], ['*_~'.repeat(10_000) + 'a' + '~_*'.repeat(10_000), 0], ['||a '.repeat(15_000), 0]] as const) {
+      expect(words(styled(bad)).length).toBeGreaterThanOrEqual(left);
+      expect(plain(bad).length).toBeGreaterThan(1000);
+    }
+    expect(styled('*a* '.repeat(2000)).filter((p) => typeof p !== 'string')).toHaveLength(2000); // khane jitna lamba message poora sajta hai
+  });
+  it('"constructor" aur "__proto__" naam wale aam logon jaise hain', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    for (const who of ['constructor', '__proto__']) {
+      expect(nicknames.all('ali')[who]).toBeUndefined();
+      nicknames.set('ali', who, 'Bhai');
+      expect(nicknames.all('ali')[who]).toBe('Bhai');
+      nicknames.set('ali', who, undefined);
+      expect(nicknames.all('ali')[who]).toBeUndefined();
+      const sealed = crypt.seal({ kind: 'text', text: 'salam' }, { from: 'ali', chat: 'c', cid: crypt.randomId() }, [{ username: who, shared: shared('ali', 'sara') }]);
+      expect(Object.keys(JSON.parse(JSON.stringify(sealed)).keys)).toEqual([who]);
+    }
+    vi.unstubAllGlobals();
   });
   it('din, naam, links, emoji', () => {
     const now = new Date(2026, 11, 22, 1, 0).getTime();

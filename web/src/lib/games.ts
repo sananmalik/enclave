@@ -17,6 +17,8 @@ export interface Game { type: GameType; id: string; players: string[]; tokens: n
 export interface Play { rev: number; anchor: string; x: string; m: number[]; h: string[]; quit: boolean; drops: { who: string; at: number }[]; t: number }
 export type Plays = Readonly<Record<string, Play>>;
 
+/** Khiladi ka naam bhejne wale ne likha hai: "constructor" ho to bhi sirf woh hissa mile jo sach much hai. */
+export const playOf = (plays: Plays, who: string): Play | undefined => (Object.hasOwn(plays, who) ? plays[who] : undefined);
 export const NO_PLAY: Play = { rev: 0, anchor: '', x: '', m: [], h: [], quit: false, drops: [], t: 0 };
 const MAX_MOVES = 3000;
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
@@ -55,7 +57,7 @@ export function playTtt(game: Game, plays: Plays): Ttt {
   let began = 0;
   for (;;) {
     const p = s.turn;
-    const log = plays[game.players[p]!];
+    const log = playOf(plays, game.players[p]!);
     const i = used[p]!;
     if (!log || i >= log.m.length) return s;
     const cell = log.m[i]!;
@@ -134,10 +136,10 @@ export const movable = (pos: readonly number[], die: number) => pos.flatMap((p, 
 export function playLudo(game: Game, plays: Plays): Ludo {
   const n = game.players.length;
   const corners = cornersOf(n);
-  const drops = game.players.flatMap((who) => (plays[who]?.drops ?? []).map((d) => ({ ...d, by: who })));
+  const drops = game.players.flatMap((who) => (playOf(plays, who)?.drops ?? []).map((d) => ({ ...d, by: who })));
   // Shuru se pehle hataya gaya (sirf shuru karne wala kar sakta hai): us ka kuch bhi nahi ginte, chahe baad mein aa jaye.
   const never = game.players.map((who, i) => i > 0 && drops.some((d) => d.who === who && d.at === -1 && d.by === game.players[0]));
-  const logs = game.players.map((who, i) => (never[i] ? null : plays[who] ?? null));
+  const logs = game.players.map((who, i) => (never[i] ? null : playOf(plays, who) ?? null));
   const anchors = game.players.map((_, i) => (i ? logs[i]?.anchor ?? '' : game.anchor));
   const s: Ludo = {
     pos: Array.from({ length: n }, () => Array<number>(game.tokens).fill(YARD)), turn: 0, phase: 'roll', die: 0, places: [],

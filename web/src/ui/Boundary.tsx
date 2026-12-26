@@ -1,11 +1,20 @@
 import { Component, type ReactNode } from 'react';
 
+interface Props {
+  children: ReactNode;
+  /** Sirf yeh aik cheez (message, chat) na dikh sake to us ki jagah kya aaye. Na ho to poori app ka parda. */
+  instead?: ReactNode;
+  /** Yeh badle (message durust hua ya mitaya gaya) to dobara koshish. */
+  of?: unknown;
+}
 /** Code mein ghalti ho to khali safed screen ke bajaye bahar nikalne ka raasta. Messages server par mehfooz rehte hain. */
-export class Boundary extends Component<{ children: ReactNode }, { broken: boolean }> {
+export class Boundary extends Component<Props, { broken: boolean }> {
   override state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
+  override componentDidUpdate(was: Props) { if (this.state.broken && was.of !== this.props.of) this.setState({ broken: false }); }
   override render() {
     if (!this.state.broken) return this.props.children;
+    if (this.props.instead !== undefined) return this.props.instead;
     return (
       <div className="boot" role="alert">
         <p>Something went wrong. Your messages are safe.</p>

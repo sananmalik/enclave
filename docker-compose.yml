@@ -2,6 +2,12 @@ services:
   app:
     build: .
     restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     environment:
       TRUST_PROXY: "1"
       MESSAGE_DAYS: ${MESSAGE_DAYS:-7}
