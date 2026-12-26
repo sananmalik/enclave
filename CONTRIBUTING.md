@@ -60,7 +60,7 @@ web/test/        Web app tests
 | `npm test` | `web/` | Tests the web app |
 | `npm run build` | `web/` | Does both of the above, then rebuilds `public/` |
 
-GitHub runs the type check and all tests on every pull request.
+GitHub runs the type check, all tests, a build of the container, a check of the packages and CodeQL on every pull request. `main` takes no direct pushes: every change is a pull request, up to date with `main`, with all checks passed.
 
 ## House rules
 
