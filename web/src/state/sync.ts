@@ -17,6 +17,7 @@ import { movingFiles } from '../lib/transfers';
 import { goToMessage } from './actions';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
+import { forgetUsage } from './library';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { gameNews } from './games';
@@ -687,6 +688,7 @@ export function signOut() {
   stopPlayer();
   forgetList();
   forgetFiles();
+  forgetUsage();
   forgetProfiles();
   outdated.clear();
   emptyOutbox();

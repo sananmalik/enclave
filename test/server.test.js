@@ -407,7 +407,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 16);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 17);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -786,7 +786,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 16);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 17);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -801,7 +801,7 @@ test('version 12 ya 13 ki har shakal version 15 par poori hoti hai', () => {
     db.exec(`${drop}; PRAGMA user_version = ${from}`);
     db.close();
     const again = openDb(path);
-    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 16);
+    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 17);
     assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'gone'), name);
     assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('stories', 'story_views')").get().n, 2, name);
     again.close();
@@ -979,7 +979,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', notWindows
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 16);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 17);
   await b2.close();
 });
 
@@ -1586,4 +1586,62 @@ test('wall: band lifafe ka khat waqt se pehle sirf likhne wale ko milta hai, aur
   assert.equal((await a.call('note', { chat, ...box, opens, letter, edit: true })).error, 'already_open');
   assert.equal((await a.call('note', { chat, ...box, edit: true })).error, 'already_open');
   ws.close();
+});
+
+test('files: chat ki saari files, bari pehle bhi, aur kis chat ne kitni jagah li', async () => {
+  const mk = async (n) => { const c = new Client(); c.ip = '10.78.0.1'; assert.equal((await c.signup(n, app.firstInvite)).status, 200); return c; };
+  const [a, x, z] = [await mk('fl_a'), await mk('fl_b'), await mk('fl_c')];
+  await a.call('request', { username: 'fl_b' }); await x.call('accept', { username: 'fl_a' });
+  const chat = 'fl_a:fl_b';
+  assert.deepEqual((await a.call(`files?chat=${chat}`)).files, []); // abhi chat bani hi nahi
+  const send = async (c, size, extra = {}) => {
+    const { id } = await (await fetch(`${base}/api/file?chat=${chat}`, { method: 'POST', body: 'x'.repeat(size), headers: { cookie: c.cookie, origin: base } })).json();
+    return (await c.call('send', { chat, ...sealed('fl_a', 'fl_b'), file: id, ...extra })).message;
+  };
+  await a.call('send', { chat, ...sealed('fl_a', 'fl_b') }); // saada message ginti mein nahi
+  const sizes = Array.from({ length: 60 }, (_, i) => 100 + ((i * 37) % 60)); // sab alag, be-tarteeb
+  sizes[59] = sizes[58]; // do barabar: safha badalne par na chhoote na dohraye
+  const sent = [];
+  for (const [i, n] of sizes.entries()) sent.push(await send(i % 2 ? a : x, n));
+  await send(a, 9000, { once: true }); // ek dafa wali yahan nahi
+
+  const all = async (c, sort) => {
+    const out = [];
+    for (let more = true, after = ''; more;) {
+      const r = await c.call(`files?chat=${chat}${sort}${after}`);
+      assert.ok(r.files.length <= 50);
+      out.push(...r.files);
+      more = r.more;
+      after = `&before=${r.files.at(-1).message.id}&size=${r.files.at(-1).size}`;
+    }
+    return out;
+  };
+  assert.deepEqual((await all(a, '')).map((f) => f.message.id), sent.map((m) => m.id).reverse());
+  const big = await all(a, '&sort=size');
+  assert.deepEqual(big.map((f) => f.size), [...sizes].sort((p, q) => q - p));
+  assert.equal(new Set(big.map((f) => f.message.id)).size, 60);
+  assert.equal(big[0].message.key.length > 0, true);
+
+  const mine = async (c) => (await c.call('storage')).chats.find((r) => r.chat === chat);
+  const sum = (list) => list.reduce((n, v) => n + v, 0);
+  const byA = sum(sizes.filter((_, i) => i % 2));
+  assert.deepEqual(await mine(a), { chat, files: 60, bytes: sum(sizes), mine: byA });
+  const { used, most } = await a.call('storage');
+  assert.deepEqual([used, most], [byA + 9000, 500 * 1048576]); // apni jagah mein ek dafa wali bhi
+
+  await a.call('hide', { ids: [sent[0].id] }); // sirf mere liye: server par rehti hai
+  assert.deepEqual([(await mine(a)).files, (await mine(x)).files], [59, 60]);
+  await a.call('delete', { id: sent[1].id }); // sab ke liye: jagah khaali
+  assert.deepEqual([(await mine(a)).files, (await mine(x)).files, (await a.call('storage')).used], [58, 59, byA + 9000 - sizes[1]]);
+  assert.ok(!(await all(x, '')).some((f) => f.message.id === sent[1].id));
+
+  assert.equal((await z.call(`files?chat=${chat}`)).status, 404);
+  assert.deepEqual((await z.call('storage')).chats, []);
+  assert.equal((await new Client().call('storage')).status, 401);
+  await x.call('clear', { chat });
+  assert.deepEqual([(await x.call(`files?chat=${chat}`)).files, await mine(x)], [[], undefined]);
+  await a.call('unlink', { username: 'fl_b' }); // contact nahi rahe: chat bhi nahi khulti
+  assert.deepEqual([(await a.call(`files?chat=${chat}`)).status, await mine(a)], [404, undefined]);
+  const plan = app.db.prepare('EXPLAIN QUERY PLAN SELECT msgs.*, f.size FROM msgs JOIN files f ON f.id = msgs.file WHERE msgs.chat = ? AND msgs.id > ? AND msgs.id < ? AND msgs.file IS NOT NULL AND NOT msgs.once ORDER BY msgs.id DESC').all('a', 0, 9);
+  assert.match(plan[0].detail, /msgs_files/);
 });

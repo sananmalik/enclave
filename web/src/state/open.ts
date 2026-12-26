@@ -6,7 +6,7 @@ import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 import { finishRecording } from './recorder';
 import { fresh, holdingEvents, loadChat, markRead, resyncSoon, showKept, signedOut } from './sync';
 import { chatList, sorted, tintOf, unreadCalls } from './select';
-import { get, myself, patchChat, set } from './store';
+import { get, myself, patchChat, set, type InfoView } from './store';
 
 const door = (id: string | null) => () => document.querySelector(`.row-chat[data-chat="${CSS.escape(id ?? '')}"] .avatar`);
 /** Kamra kitni jagah leta hai. Chat abhi khuli na ho to wahi chaurai jo style.css mein .app.in-chat ki hai. */
@@ -46,6 +46,9 @@ export async function warmTop() {
   await Promise.all([next(), next(), next()]);
 }
 
+/** Kamre ke sath khula hua safha: chat badle to woh bhi badle. */
+const beside = (i: InfoView | null) => i?.view === 'chat' || i?.view === 'library';
+
 let going: string | null = null; // jis chat ki taraf ja rahe hain; screen badalne mein lamha lagta hai
 export async function openChat(id: string) {
   const { chats, recording, current: was } = get();
@@ -74,7 +77,7 @@ export async function openChat(id: string) {
   await passage(swap ? 'swap' : 'into', `k${tintOf(get(), swap ? was : id)}`, room(), door(swap ? was : id), () => {
     if (going !== id) return;
     line();
-    set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1, ...(s.info?.view === 'chat' ? { info: { view: 'chat', chat: id } } : {}) }));
+    set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1, ...(beside(s.info) ? { info: { ...s.info, chat: id } } : {}) }));
   });
   if (get().current !== id) return;
   // Khulte waqt list bhi taaza hui ho to aaya hua safha purana gina jata hai (loaded: false): dobara mangwate hain, warna saaye hi rehte.
@@ -101,13 +104,13 @@ export function closeChat() {
   if (!current) { settlePassage(); set({ next: null }); return; }
   if (slid) { // safha ungli ke sath ja chuka hai: upar se aik aur harkat nahi
     settlePassage();
-    flushSync(() => set((s) => ({ current: null, emoji: false, ...(s.info?.view === 'chat' ? { info: null } : {}) })));
+    flushSync(() => set((s) => ({ current: null, emoji: false, ...(beside(s.info) ? { info: null } : {}) })));
     slid();
     return;
   }
   void passage('back', `k${tintOf(get(), current)}`, room(), door(current), () => {
     if (going) return;
-    set((s) => ({ current: null, emoji: false, ...(s.info?.view === 'chat' ? { info: null } : {}) }));
+    set((s) => ({ current: null, emoji: false, ...(beside(s.info) ? { info: null } : {}) }));
     if (hasMouse()) (door(current)()?.parentElement as HTMLElement | null)?.focus({ preventScroll: true }); // teer ke button wahin se chalein
   });
 }

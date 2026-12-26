@@ -9,8 +9,10 @@ import { emptyShelf, MOST, shelfSize } from '../lib/shelf';
 import { isWinter } from '../lib/snow';
 import { choosePhoto, takePhoto, setBuzz, setCompact, setSnow, setStars } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
+import { loadUsage, useUsage } from '../state/library';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
+import { peer, photoOf, titleOf } from '../state/select';
 import { ask, get, set, useApp, useMe, type SettingsPage } from '../state/store';
 import { resync, saveProfile, setMood, signOut } from '../state/sync';
 import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
@@ -276,6 +278,33 @@ function Privacy() {
   );
 }
 
+/** Meri kul jagah, aur kaun si chat kitni leti hai: dabane par us ki files, wahin se mitane ke liye. */
+function Chats() {
+  const { chats, used, most } = useUsage();
+  const all = useApp((s) => s.chats);
+  const known = useApp((s) => s.people);
+  const me = useMe();
+  const [every, setEvery] = useState(false);
+  useEffect(() => { void loadUsage(); }, []);
+  if (!chats) return null;
+  const rows = chats.flatMap((u) => { const chat = all.get(u.chat); return chat ? [{ chat, bytes: u.bytes }] : []; });
+  const s = { me, people: known };
+  return (
+    <div id="chat-storage" className="lines">
+      <h3>Files in your chats</h3>
+      <div className="library-use flat"><div className="library-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, used / (most || 1))})` }} /></div>
+        <p className="library-key"><span id="quota">You have used {used ? sizeText(used) : '0 MB'} of {sizeText(most).replace('.0', '')}</span></p></div>
+      {(every ? rows : rows.slice(0, 4)).map(({ chat, bytes }) => (
+        <Button key={chat.id} className="person" data-use={chat.id} onClick={() => set({ info: { view: 'library', chat: chat.id, root: true } })}>
+          <Avatar photo={photoOf(s, chat)} seed={chat.id} face={peer(s, chat)?.username} group={chat.kind === 'group'} className="small" /><strong className="grow cut" dir="auto">{titleOf(s, chat)}</strong><small>{sizeText(bytes)}</small>
+        </Button>
+      ))}
+      {rows.length > 4 && !every && <Line icon="down" onClick={() => setEvery(true)}>Show all {rows.length} chats</Line>}
+      <p className="hint privacy-note">{rows.length ? 'Open a chat to see and delete its photos, files and links.' : 'Photos and files from your chats are listed here.'}</p>
+    </div>
+  );
+}
+
 function Storage() {
   const on = useApp((s) => s.lessData);
   const server = useApp((s) => s.server);
@@ -319,6 +348,7 @@ function Storage() {
         <p className="hint privacy-note">Nothing in chats loads until you tap it, and chats are not loaded ahead of time. For this device only.</p>
       </div>
       <AutoDownload />
+      <Chats />
       <div className="lines">
         <h3>On the server</h3>
         <p className="line"><Icon name="clock" /><span id="ttl">{server.ttlDays ? `Messages are deleted automatically after ${server.ttlDays} days.` : 'Messages are kept until you delete them.'}</span></p>

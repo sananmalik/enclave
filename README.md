@@ -57,7 +57,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 | Area | What you get |
 |---|---|
 | **Messages** | Replies, reactions, editing, forwarding, voice notes, stickers, scheduled and silent messages |
-| **Photos and files** | Up to 25 MB, made smaller on your device first, with a camera, albums and view-once photos. What you have opened stays on your device, encrypted |
+| **Photos and files** | Up to 25 MB, made smaller on your device first, with a camera, albums and view-once photos. What you have opened stays on your device, encrypted. Each chat has a page to see, save and delete its files |
 | **Groups** | Up to 64 people, with polls, mentions, admins, invite links, announcements and slow mode |
 | **Stories** | Text, photos and videos for 24 hours, for the contacts you choose |
 | **Wall** | Notes, photos, lists, countdowns and sealed letters that stay beside a chat |

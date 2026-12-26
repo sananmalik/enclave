@@ -67,6 +67,56 @@ export function forgetFiles() {
   closeShelf();
   for (const job of urls.values()) job.then((f) => URL.revokeObjectURL(f.url), () => {});
   urls.clear();
+  for (const job of small.values()) job.then((url) => URL.revokeObjectURL(url), () => {});
+  small.clear();
+  made.clear();
+}
+
+// Khano ke liye chhoti tasveer: sainkron poori photos aik sath kholne se phone ruk jata hai. Alag thread mein banti hai; kab banni hai, yeh Library.tsx tay karta hai.
+const small = new Map<string, Promise<string>>();
+const made = new Map<string, string>();
+const SMALL = 300;
+let maker: Worker | null | undefined; // null: is browser mein nahi chalta
+const makings = new Map<number, (out: Blob | null) => void>();
+let making = 0;
+function inMaker(blob: Blob, wide: boolean): Promise<Blob | null> {
+  if (maker === undefined) {
+    try {
+      maker = typeof OffscreenCanvas === 'undefined' ? null : new Worker('/small-worker.js');
+      if (maker) {
+        maker.onmessage = ({ data }: MessageEvent<{ n: number; out: Blob | null }>) => { makings.get(data.n)?.(data.out); makings.delete(data.n); };
+        maker.onerror = () => { maker = null; for (const done of makings.values()) done(null); makings.clear(); };
+      }
+    } catch { maker = null; }
+  }
+  const to = maker;
+  if (!to) return Promise.resolve(null);
+  return new Promise((done) => { makings.set(++making, done); to.postMessage({ n: making, blob, side: SMALL, wide }); });
+}
+async function here(blob: Blob, wide: boolean) {
+  const img = await createImageBitmap(blob, { ...(wide ? { resizeHeight: SMALL } : { resizeWidth: SMALL }), resizeQuality: 'medium' });
+  const side = Math.min(img.width, img.height);
+  const out = await canvasBlob(draw(img, SMALL, SMALL, { x: (img.width - side) / 2, y: (img.height - side) / 2, w: side, h: side }), 0.8);
+  img.close();
+  return out;
+}
+/** Pehle ban chuki ho to foran, warna ''. */
+export const smallReady = (id: string) => made.get(id) ?? '';
+export function smallPhoto(file: FileInfo): Promise<string> {
+  const id = file.id!;
+  let job = small.get(id);
+  if (!job) {
+    const mine = job = (async () => {
+      const { blob } = await fileBlob(file);
+      const wide = (file.w || 1) > (file.h || 1);
+      const url = URL.createObjectURL(await inMaker(blob, wide) ?? await here(blob, wide));
+      if (small.has(id)) made.set(id, url); // isi dauran log out na hua ho
+      return url;
+    })();
+    small.set(id, mine);
+    mine.catch(() => { if (small.get(id) === mine) small.delete(id); });
+  }
+  return job;
 }
 
 // HTML ya SVG jaisi file browser mein khul kar code na chala sake.

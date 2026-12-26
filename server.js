@@ -651,6 +651,33 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { messages: rows.slice(0, PAGE).reverse().map((m) => messageFor(me.username, m)), more: rows.length > PAGE };
     },
 
+    // Chat ki files, nayi pehle ya bari pehle (sort=size). Server ko sirf itna pata hai ke message ke sath file hai aur kitni bari: photo hai ya kuch aur, yeh app kholne par dekhti hai.
+    // Ek dafa wali photo yahan nahi aati. before aur size: pichhle safhe ki aakhri file.
+    'GET /api/files'({ me, url }) {
+      const id = url.searchParams.get('chat');
+      if (id?.split(':').includes(me.username) && !q('SELECT 1 FROM chats WHERE id = ?').get(id)) return { files: [], more: false };
+      const chat = requireChat(me, id);
+      const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+      const rows = url.searchParams.get('sort') === 'size'
+        ? q(`SELECT msgs.*, f.size FROM msgs JOIN files f ON f.id = msgs.file WHERE msgs.chat = ? AND msgs.id > ? AND msgs.file IS NOT NULL AND NOT msgs.once
+             AND (f.size, msgs.id) < (?, ?) AND ${NOT_HIDDEN} ORDER BY f.size DESC, msgs.id DESC LIMIT ?`)
+          .all(chat.id, chat.since, Number(url.searchParams.get('size')) || Number.MAX_SAFE_INTEGER, before, me.username, PAGE + 1)
+        : q(`SELECT msgs.*, f.size FROM msgs JOIN files f ON f.id = msgs.file WHERE msgs.chat = ? AND msgs.id > ? AND msgs.id < ? AND msgs.file IS NOT NULL AND NOT msgs.once
+             AND ${NOT_HIDDEN} ORDER BY msgs.id DESC LIMIT ?`).all(chat.id, chat.since, before, me.username, PAGE + 1);
+      return { files: rows.slice(0, PAGE).map((m) => ({ size: m.size, message: messageFor(me.username, m) })), more: rows.length > PAGE };
+    },
+    /** Kis chat ki files kitni jagah leti hain, aur meri apni kul jagah (stories aur Wall ki photos bhi isi mein). */
+    'GET /api/storage'({ me }) {
+      const rows = q(`SELECT msgs.chat, COUNT(*) files, SUM(f.size) bytes, SUM(CASE WHEN msgs.sender = ?1 THEN f.size ELSE 0 END) mine
+                      FROM chat_members cm JOIN msgs ON msgs.chat = cm.chat AND msgs.id > cm.since JOIN files f ON f.id = msgs.file
+                      WHERE cm.username = ?1 AND msgs.file IS NOT NULL AND NOT msgs.once AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.username = ?1 AND h.message = msgs.id)
+                      GROUP BY msgs.chat ORDER BY bytes DESC`).all(me.username);
+      return {
+        chats: rows.filter((r) => findChat(me.username, r.chat)),
+        used: q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n, most: maxUserMb * 1048576,
+      };
+    },
+
     'POST /api/send'({ me, body }) {
       limit(`send|${me.username}`, 120, 60_000);
       const chat = chatFor(me, body.chat);
@@ -1419,7 +1446,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   // ---------- WebSocket: server -> app, foran khabar ----------
   // Chhoti requests bhi isi khule raste se: phone ke internet par har naya connection 3, 4 chakkar (kabhi poora second) leta hai.
-  const LIVE = ['me', 'messages', 'send', 'read', 'react', 'vote', 'edit', 'edits', 'delete', 'hide', 'clear', 'pin', 'open', 'timer', 'schedule', 'scheduled', 'unschedule',
+  const LIVE = ['me', 'messages', 'files', 'storage', 'send', 'read', 'react', 'vote', 'edit', 'edits', 'delete', 'hide', 'clear', 'pin', 'open', 'timer', 'schedule', 'scheduled', 'unschedule',
     'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete', 'walls', 'wall', 'note', 'note-mark', 'note-delete'];
   const HELLO = JSON.stringify({ type: 'hello', calls: LIVE });
   const answer = async (ws, req, m) => {
