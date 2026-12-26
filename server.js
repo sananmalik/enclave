@@ -73,7 +73,7 @@ export function netOf(ip) {
 const wideOf = (net) => (net.includes(':') ? `${net.split(':').slice(0, 3).join(':')}|48` : net);
 
 const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, backupPath, backupDays = 3, minFreeMb = 100 }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, maxAttempts = 100_000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, backupPath, backupDays = 3, minFreeMb = 100 }) {
   const db = openDb(dbPath);
   const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
@@ -251,10 +251,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       },
     };
   };
+  /** Naye naye pate aur naam memory na bhar dein. Jagah na ho to kisi ko rokna nahi (warna aik shakhs sab ko bahar rakh deta):
+      pehle guzri hui ginti, phir sab se kam wali bhoolein. Jo baar baar koshish kar raha hai us ki ginti sab se aakhir mein jati hai. */
+  const forgetSome = (now) => {
+    for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
+    const extra = attempts.size - Math.floor(maxAttempts * 0.9);
+    if (extra > 0) for (const [k] of [...attempts].sort((x, y) => x[1].n - y[1].n).slice(0, extra)) attempts.delete(k);
+  };
   const limit = (key, max, windowMs = 15 * 60_000) => {
     const now = Date.now();
     let a = attempts.get(key);
-    if (!a || a.reset < now) attempts.set(key, (a = { n: 0, reset: now + windowMs }));
+    if (!a || a.reset < now) {
+      if (!a && attempts.size >= maxAttempts) forgetSome(now);
+      attempts.set(key, (a = { n: 0, reset: now + windowMs }));
+    }
     if (++a.n > max) fail(429, 'too_many');
   };
   sweep();
@@ -1731,7 +1741,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, sweep, releaseDue, backupIfDue, firstInvite, close };
+  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

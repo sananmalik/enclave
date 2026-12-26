@@ -76,6 +76,20 @@ test('doosron ki ghalat koshishein asal malik ko bahar nahi rakhtin', async () =
   s.sara.authKey = newKey;
 });
 
+test('naye pate aur naam memory nahi bharte, aur is se koi bahar nahi rehta', async () => {
+  const t = await serve({ maxAttempts: 200 });
+  const evil = new t.Client();
+  for (let i = 0; i < 10; i++) assert.equal((await evil.login('sara', b(32), '192.0.2.77')).status, 401);
+  for (let i = 0; i < 300; i++) {
+    await new t.Client().login(`koi_${i}`, b(32), `10.0.${i >> 8}.${i & 255}`);
+    assert.ok(t.app.attempts.size <= 200, String(t.app.attempts.size));
+  }
+  assert.equal((await evil.login('sara', b(32), '192.0.2.77')).status, 429); // asal hamlawar ki ginti yaad hai
+  assert.equal((await t.ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).status, 200);
+  assert.equal((await new t.Client().login('ali', t.ali.authKey, '192.0.2.78')).status, 200);
+  await t.app.close();
+});
+
 test('device ki mohar sirf usi account par, aur us par bhi 10 hi koshishein', async () => {
   const c = new s.Client();
   assert.equal((await c.login('omar', s.omar.authKey)).status, 200);
