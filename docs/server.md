@@ -65,7 +65,7 @@ Enclave is unreachable for a few seconds during the switch. A version that faile
 > [!CAUTION]
 > **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer.
 
-- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again.
+- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Do this once after installing 6.3.0**: the app's container then runs with fewer rights.
 - The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
 - The Android app (APK) is no longer made or linked. If `public/enclave.apk` is still in your server's folder, delete it and run `update.sh`.
 - A fork must change `REPO` at the top of `auto-update.sh`.
@@ -134,6 +134,9 @@ Settings are environment variables. On a home server, give them once in front of
 sudo MESSAGE_DAYS=30 bash update.sh
 ```
 
+> [!IMPORTANT]
+> **Behind a proxy with HTTPS, `TRUST_PROXY=1` is required.** Without it nobody can log in or send, because the server does not know that the page was opened over HTTPS. Your proxy must pass on `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`. Tailscale Funnel and Caddy do this by themselves.
+
 With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS` and `UPDATE_CHECK` go in `.env`. The others go under `environment` in `docker-compose.yml`.
 
 | Variable | Meaning | Default |
@@ -148,7 +151,7 @@ With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS` and `UPDATE_CHECK` go in `.en
 | `MAX_USER_MB` | Space for each person's files, and the same again for their text | 500 |
 | `MAX_USERS` | Most accounts allowed | 2000 |
 | `UPDATE_CHECK` | Ask GitHub which version is the newest, for Settings > About. `0` = never | 1 |
-| `TRUST_PROXY` | Set to `1` only behind Tailscale Funnel, Caddy or nginx | off |
+| `TRUST_PROXY` | `1` when Enclave is behind Tailscale Funnel, Caddy or nginx, and only then. `update.sh` and Docker Compose set it | off |
 
 ## When something is wrong
 
@@ -163,6 +166,8 @@ sudo bash check.sh
 | Enclave does not open for someone | Run `check.sh` on the server |
 | A new version does not appear | `sudo bash auto-update.sh status` shows what happened last |
 | Someone gets no notifications | Send them [these steps](devices.md#notifications-do-not-arrive) |
+| The page opens, but nobody can log in or send | Set `TRUST_PROXY=1`, see [Settings](#settings) |
+| "The server is out of storage" | Less than 100 MB of disk is free, or a limit in [Settings](#settings) is reached. Reading, logging in and deleting still work |
 | No new backup | The reason is in `sudo docker logs baithak` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
 

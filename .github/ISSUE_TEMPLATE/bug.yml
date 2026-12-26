@@ -28,7 +28,7 @@ body:
     attributes:
       label: Version
       description: It is in Settings > About
-      placeholder: 6.2.0
+      placeholder: 6.3.0
     validations:
       required: true
   - type: input
