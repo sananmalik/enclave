@@ -41,6 +41,8 @@ export const peer = (s: Known, chat: Chat): Person | undefined => (chat.kind ===
 export const titleOf = (s: Known, chat: Chat) => (chat.kind === 'group' ? chat.title : personName(s, peerOf(s, chat)));
 export const photoOf = (s: Known, chat: Chat) => (chat.kind === 'group' ? chat.photo : peer(s, chat)?.photo ?? null);
 export const contacts = (s: Known) => [...s.people.values()].filter((p) => p.friend);
+/** Group ka koi saathi jis ki key badli hui hai: maanne tak us ke messages nahi khulte. */
+export const newKeyIn = (s: Known, chat: Chat) => (chat.kind === 'group' ? [...chat.members.keys()].map((u) => s.people.get(u)).find((p) => p?.keyChanged) ?? null : null);
 // Jis dost ki key badal jaye us se baat tab tak band jab tak user tasdeeq na kare.
 export const blockedBy = (s: Known, chat: Chat) => (peer(s, chat)?.keyChanged ? peer(s, chat)! : null);
 

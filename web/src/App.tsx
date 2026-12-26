@@ -18,20 +18,20 @@ import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
 import { StoryMaker, StoryViewer } from './dialogs/Story';
 import { LockScreen, PinDialog } from './dialogs/Lock';
-import { ChangePassword, DeleteAccount, Settings } from './dialogs/Settings';
+import { ChangePassword, DeleteAccount, EmailAddress, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
 import { Sidebar } from './screens/Sidebar';
 import { useApp } from './state/store';
-import { session } from './lib/local';
+import { session } from './lib/session';
 import { HomeGhost } from './ui/Ghost';
 
 export function App() {
   const phase = useApp((s) => s.phase);
   const [late, setLate] = useState(false); // login hai magar list abhi nahi aayi: logo ki jagah home ka saaya
   useEffect(() => {
-    if (phase !== 'boot' || !session.get()) return;
+    if (phase !== 'boot' || !session.any()) return;
     const t = setTimeout(() => setLate(true), 350);
     return () => clearTimeout(t);
   }, [phase]);
@@ -90,6 +90,7 @@ function Main() {
       <AddContact />
       <DeleteAccount />
       <ChangePassword />
+      <EmailAddress />
       <PinDialog />
       <LockScreen />
       {inputs}

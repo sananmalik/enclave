@@ -28,6 +28,7 @@ flowchart LR
         S --> B["backup.js"]
         S --> N["push.js"]
         S --> U["updates.js"]
+        S --> M["mail.js"]
     end
 ```
 
@@ -46,6 +47,7 @@ flowchart LR
 | Send scheduled messages | releaser in `server.js` | Every 15 seconds |
 | Daily backup, keep the newest three | `backup.js` | At start, then every day |
 | Web push notifications | `push.js` | On a new message |
+| Codes and notices by email, through Resend | `mail.js` | When someone asks for a code, or a password or address changes. Off without `RESEND_API_KEY` and `MAIL_FROM` |
 | Ask GitHub for the newest version | `updates.js` | When someone opens Settings > About, about once an hour at most |
 
 ## Encryption
@@ -64,6 +66,8 @@ sequenceDiagram
 
 - **Message.** XSalsa20-Poly1305 with a random key per message. The key is sealed for each member with X25519. A hash of the box is sealed with it, so one group member cannot forge a message in another member's name.
 - **Password.** Argon2id turns it into two keys. One proves who you are to the server. The other unlocks your private key, which the server keeps only in locked form.
+- **Forgotten password.** After login the device keeps the private key locked with a random secret that only the server has (`lib/mine.ts`, table `shares`). A code from the email releases that secret, the device opens its key and locks it with the new password. On an unknown device a new key pair is made, and contacts see it as a changed key. Messages from before a contact's change open with the contact's old key, which the device remembers together with the time it ended, so an old key cannot sign anything new.
+- **Login on a device.** The private key is written to `localStorage` only as an AES-GCM box (`lib/session.ts`). Its lock is a non-extractable `CryptoKey` in IndexedDB, made at login and deleted at logout. The open key is only in the memory of the tab.
 - **Files.** Each has its own key, which travels inside the message.
 - **Contacts.** Each device remembers the first key it saw for a contact. A different key later blocks the chat until you accept it. Contacts can compare a security code or scan a QR code to check the key, and mark each other as verified.
 
@@ -89,7 +93,7 @@ erDiagram
 
 | Area | Tables |
 |---|---|
-| Accounts | `users`, `sessions` (with when it started and which browser), `invites`, `meta` |
+| Accounts | `users`, `sessions` (with when it started and which browser), `invites`, `meta`, `codes` (hashed codes by email, one day), `shares` (the server's half for each known device), `mails` (how many were sent each day) |
 | Contacts | `links` (a < b, with a state and who started it), `reports` |
 | Chats | `chats`, `chat_members` (with `read_id` and `delivered_id`) |
 | Messages | `msgs` (unique on sender and `cid`, so a resend does not duplicate), `reactions`, `edits`, `pins`, `hidden`, `votes`, `opened`, `scheduled` |
@@ -102,10 +106,11 @@ erDiagram
 
 ## API
 
-JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, `login` and `logout` needs a signed-in session.
+JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-code`, `signup`, `login`, `forgot`, `forgot-code`, `reset` and `logout` needs a signed-in session.
 
 | Area | Requests |
 |---|---|
+| Forgotten password and email | `signup-code`, `forgot`, `forgot-code`, `reset`, `email-code`, `email-set`, `my-device` |
 | Account | `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `things`, `privacy`, `devices`, `device-end`, `delete-account` |
 | Messages | `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote` |
 | Files | `file`, `files` (one chat's files, 50 at a time, by date or size), `storage` (how much each chat uses) |

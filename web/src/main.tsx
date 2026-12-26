@@ -5,9 +5,9 @@ import { App } from './App';
 import * as crypt from './lib/crypto';
 import { readMessageLink } from './lib/format';
 import { comeAlive } from './lib/life';
-import { session } from './lib/local';
 import { toast } from './lib/motion';
 import { api, codeOf, errorText } from './lib/net';
+import { session } from './lib/session';
 import { acceptInvite } from './state/actions';
 import { watchChats, watchWorker } from './state/notify';
 import { watchTouch } from './lib/haptic';
@@ -97,14 +97,15 @@ addEventListener('hashchange', () => {
   if (get().me) linkWhileSignedIn(code);
   else if (code) set({ inviteCode: code, auth: 'signup' });
 });
-api<{ join: string }>('info').then(({ join }) => set({ joinOpen: join === 'open' }), () => {});
+api<{ join: string; mail?: boolean }>('info').then(({ join, mail }) => set({ joinOpen: join === 'open', mailOn: !!mail }), () => {});
 
-if (!session.get()) {
+// Login kholne aur encryption ki file aane tak list ki request nikal chuki hoti hai.
+const early = session.any() ? api<FreshList>(listPath()) : null;
+early?.catch(() => {});
+if (!early || !await session.load()) {
+  if (early) signOut(); // likha tha magar khula nahi: us ka adhoora saman bhi hatao
   set({ phase: 'auth', auth: invite ? 'signup' : 'login', inviteCode: invite });
 } else {
-  // Encryption ki file aane tak list ki request nikal chuki hoti hai.
-  const early = api<FreshList>(listPath());
-  early.catch(() => {});
   try {
     await crypt.ready;
     await start(early);

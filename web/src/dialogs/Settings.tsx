@@ -5,6 +5,7 @@ import { appLock, buzzing, lessData, photoQuality } from '../lib/local';
 import { MOODS, moodNow, type MoodId } from '../lib/mood';
 import { calm, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
+import { session } from '../lib/session';
 import { emptyShelf, MOST, shelfSize } from '../lib/shelf';
 import { isWinter } from '../lib/snow';
 import { choosePhoto, takePhoto, setBuzz, setCompact, setSnow, setStars } from '../state/actions';
@@ -18,8 +19,11 @@ import { resync, saveProfile, setMood, signOut } from '../state/sync';
 import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
 import { Avatar, Button, Icon, Line, Toned } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { CodeStep } from '../ui/Code';
+import { Row } from '../ui/fields';
 import { useForm } from '../ui/form';
 import { QualityPicker } from '../ui/Quality';
+import { Recover } from '../ui/Recover';
 import { AboutPage } from './About';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
@@ -277,6 +281,7 @@ function Privacy() {
     <div className="lines">
       <h3>Security</h3>
       <Line id="password-open" icon="lock" onClick={() => set({ settings: null, password: true })}>Change password</Line>
+      {me.email !== undefined && <Line id="email-open" icon="letter" note={me.email ? <span className="cut" dir="ltr">{me.email}</span> : <b className="alert">Not added</b>} onClick={() => set({ settings: null, email: true })}>Email</Line>}
       <Line id="devices-open" icon="grid" onClick={() => set({ settings: null, info: { view: 'devices' } })}>Logged-in devices</Line>
       <Line id="blocked" icon="block" note={blocked || 'None'} disabled={!blocked} onClick={() => set({ settings: null, info: { view: 'blocked' } })}>Blocked people</Line>
     </div>
@@ -371,6 +376,13 @@ export function ChangePassword() {
   );
 }
 function PasswordForm() {
+  const [forgot, setForgot] = useState(false);
+  const mail = useMe().email;
+  const open = session.get();
+  if (forgot && open) return <div className="recover-in"><Recover open={open} onBack={() => setForgot(false)} onDone={() => { set({ password: false }); toast('Password changed. Other devices were logged out.'); }} /></div>;
+  return <CurrentPassword onForgot={mail ? () => setForgot(true) : undefined} />;
+}
+function CurrentPassword({ onForgot }: { onForgot?: () => void }) {
   const { busy, error, onSubmit } = useForm(async ({ current = '', next = '', again = '' }) => {
     if (next.length < 10) throw failure('local', 'Use a new password of at least 10 characters.');
     if (next !== again) throw failure('local', 'The new passwords do not match.');
@@ -392,10 +404,52 @@ function PasswordForm() {
       <h2 id="password-title">Change password</h2>
       <p className="hint">Your messages stay readable. Other devices are logged out and need the new password.</p>
       <label>Current password <input name="current" type="password" autoComplete="current-password" /></label>
+      {onForgot && <Button id="password-forgot" className="link" onClick={onForgot}>I forgot it</Button>}
       <label>New password <input name="next" type="password" autoComplete="new-password" /></label>
       <label>New password again <input name="again" type="password" autoComplete="new-password" /></label>
       {error}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button><Button className="quiet" data-close onClick={() => set({ password: false })}>Cancel</Button></div>
+    </form>
+  );
+}
+
+/** Email lagana ya badalna. Password dobara, phir naye pate par aaya hua code. */
+export function EmailAddress() {
+  const open = useApp((s) => s.email);
+  return (
+    <Dialog id="email-dialog" className="bottom" labelledby="email-title" open={open} onClose={() => set({ email: false })}>{open && <EmailForm />}</Dialog>
+  );
+}
+function EmailForm() {
+  const now = useMe().email;
+  const [sent, setSent] = useState<{ email: string; authKey: string; ticket: string } | null>(null);
+  const [email, setEmail] = useState('');
+  const send = async (to: string, authKey: string) => { const { ticket } = await api<{ ticket: string }>('email-code', { email: to, authKey }); setSent({ email: to, authKey, ticket }); };
+  const { busy, error, onSubmit } = useForm(async ({ password = '' }) => {
+    const to = email.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(to)) throw failure('bad_email');
+    const { salt } = await api<{ salt: string }>('salt', { username: get().me!.username });
+    await send(to, crypt.loginKeys(password, salt).authKey);
+  });
+  if (sent) return (
+    <CodeStep title="Check your email" onBack={() => setSent(null)} onAgain={() => send(sent.email, sent.authKey)}
+      onCode={async (code) => {
+        await api('email-set', { ticket: sent.ticket, code });
+        await resync();
+        set({ email: false });
+        toast(now ? 'Email changed.' : 'Email added. You can now set a new password if you forget yours.');
+      }}>
+      We sent a 6-digit code to <b dir="ltr">{sent.email}</b>
+    </CodeStep>
+  );
+  return (
+    <form id="email-form" noValidate onSubmit={onSubmit}>
+      <h2 id="email-title">{now ? 'Change email' : 'Add your email'}</h2>
+      <p className="hint">{now ? <>Now it is <b dir="ltr">{now}</b>. We tell that address about the change.</> : 'If you forget your password, we send a code to it. Your contacts and the admins do not see the address.'}</p>
+      <Row name="email" label={now ? 'New email' : 'Email'} type="email" inputMode="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Row name="password" label="Your password" type="password" autoComplete="current-password" />
+      {error}
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button><Button className="quiet" data-close onClick={() => set({ email: false })}>Cancel</Button></div>
     </form>
   );
 }

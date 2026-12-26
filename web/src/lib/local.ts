@@ -4,14 +4,6 @@ export const native = typeof window === 'undefined' ? undefined : window.Baithak
 const read = <T,>(key: string, fallback: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
 
-export interface Session { username: string; secretKey: string }
-const KEY = 'baithak.session';
-export const session = {
-  get: () => read<Session | null>(KEY, null),
-  set: (s: Session) => write(KEY, s),
-  clear: () => localStorage.removeItem(KEY),
-};
-
 /** Khaali khana jis mein sach much kuch nahi: aam {} mein "constructor" jaisa naam pehle se maujood hota hai, aur koi yehi username rakh le to app toot jati thi. */
 export const blank = <T,>(from: Readonly<Record<string, T>> = {}): Record<string, T> => Object.assign(Object.create(null), from);
 
@@ -32,6 +24,8 @@ function perUser<T>(name: string) {
 }
 export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[]; admins?: string[]; about?: string }
 export const pins = perUser<string>('pins');        // har dost ki pehli dafa dekhi hui key
+/** Dost ki pehle wali keys, aur kab tak chalin: nayi key maanne ke baad bhi us ke purane messages khulte rahein. */
+export const pastKeys = perUser<{ key: string; until: number }[]>('pastKeys');
 export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
 export const muted = perUser<boolean>('muted');
 export const front = perUser<number>('front');      // list ke shuru mein lagayi hui chats, aur kab lagayin

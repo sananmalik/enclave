@@ -5,7 +5,7 @@ import { addFinger, dropFinger } from '../lib/finger';
 import { coolPin, pinHash } from '../lib/pin';
 import { dropChat } from '../lib/shelf';
 import { buzz } from '../lib/haptic';
-import { buzzing, compactList, appLock, lockFails, archived, marked, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys } from '../lib/local';
+import { buzzing, compactList, appLock, lockFails, archived, marked, removed, reminders, front, groups, muted, native, pastKeys, pins, saved, snowfall, stars, starry, verified as checkedKeys } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
@@ -15,7 +15,7 @@ import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Person, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
 import { change } from './things';
-import { checked, lockFor, recipients, sharedWith } from './read';
+import { checked, lockFor, openFrom, recipients } from './read';
 import { directId, editable, folderList, membersOf, named, onlyAdmins, personName, sorted, titleOf } from './select';
 import { ask, dropIds, endEdit, get, myself, patchChat, patchDraft, set, type Spot } from './store';
 import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
@@ -269,7 +269,10 @@ export async function block(p: Stub) {
     && await relate('block', p.username)) set({ info: null });
 }
 export function acceptKey(p: Stub & { publicKey: string }) {
-  pins.set(myself().username, p.username, p.publicKey);
+  const me = myself().username;
+  const old = pins.all(me)[p.username];
+  if (old && old !== p.publicKey) pastKeys.set(me, p.username, [{ key: old, until: Date.now() }, ...(pastKeys.all(me)[p.username] ?? [])].slice(0, 5));
+  pins.set(me, p.username, p.publicKey);
   checkedKeys.set(myself().username, p.username, undefined); // nayi key ko dobara milana hoga
 
   resyncSoon();
@@ -434,8 +437,7 @@ export const cancelReminder = (cid: string) => set({ reminders: reminders.set(my
 // ---------- purani likhai ----------
 export async function loadEdits(item: Item): Promise<{ ts: number; text: string }[]> {
   const { edits } = await api<{ edits: (Sealed & { ts: number })[] }>(`edits?id=${item.id}`);
-  const shared = sharedWith(eyes(), item.from);
-  return edits.map((e) => ({ ts: e.ts, text: (shared && checked(crypt.unseal(e, { from: item.from, chat: item.chat }, shared))?.text) || 'This version could not be opened' }));
+  return edits.map((e) => ({ ts: e.ts, text: openFrom(eyes(), item.from, e.ts, (shared) => checked(crypt.unseal(e, { from: item.from, chat: item.chat }, shared)))?.text || 'This version could not be opened' }));
 }
 
 // ---------- group chalana ----------
@@ -456,7 +458,16 @@ export async function stopGroupLink(chat: Chat) {
   try { await api('group-link', { chat: chat.id, off: true }); toast('The old link no longer works.'); } catch (e) { toast(errorText(e)); }
 }
 /** Manzoori: group ki maloomat naye member ke liye bhi lock ho kar dobara jati hai. */
-export const letIn = (chat: Chat, username: string) => changeGroup(chat.id, (now) => saveGroup(now, now.title, now.photo, [...now.members.keys(), username]));
+export async function letIn(chat: Chat, username: string) {
+  const p = get().people.get(username);
+  if (p?.keyChanged) {
+    if (!await ask(`${p.name} has a new security key, because they set a new password on a new device. Did you check with them, by phone or in person, that it is really them?`, 'I checked, let them in', false)) return;
+    acceptKey(p);
+    await resync();
+  }
+  return addTo(chat, username);
+}
+const addTo = (chat: Chat, username: string) => changeGroup(chat.id, (now) => saveGroup(now, now.title, now.photo, [...now.members.keys(), username]));
 export async function keepOut(chat: Chat, username: string) {
   try { await api('group-decline', { chat: chat.id, username }); patchChat(chat.id, (c) => ({ asking: c.asking.filter((u) => u !== username) })); } catch (e) { toast(errorText(e)); }
 }

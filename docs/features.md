@@ -122,6 +122,18 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - See how much space saved chats and files take on the device, and clear them. A list shows which chats use the most, and one chat can be cleared from the device on its own
 - An About page with the installed version and whether a newer one is out
 
+## Your account
+
+These need [email to be set up](server.md#email) on the server.
+
+- A new account is confirmed with a 6-digit code sent to its email address
+- Forgot your password? A code by email lets you set a new one, and your other devices are logged out
+- On a phone or browser you have used before, your old messages open again by themselves
+- If they cannot come back, the app says so before anything changes
+- "This is not my device" when you log in: nothing stays there after you log out
+- An email when your password or your address changes
+- Add or change your email in Settings > Privacy
+
 ## For whoever runs the server
 
 - A separate admin portal for computers at `/admin`, which asks for the password again and locks itself when it is not used
@@ -137,6 +149,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - An activity log of who did what in the portal
 - Suspend accounts for a day up to 30 days, or until you allow them again, with a reason they can read. Log accounts out everywhere, or delete one
 - Open or invite-only sign-up, and a list of unused invite links to cancel one or all
+- How many emails were sent today and this month, out of what the email service allows
 - Daily backups with restore, a button to back up now, and automatic message deletion
 - One command to install and update, or automatic updates from GitHub
 
@@ -145,5 +158,5 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 ## What it does not do
 
 - **No voice or video calls.**
-- **No password reset.** The password is what unlocks your messages, so nobody can recover it for you.
+- **No way back to old messages without one of your devices.** With a code from your email you can always set a new password. The messages are locked with a key that only your devices have, so on a phone or browser you have never used before, the account starts with empty chats.
 - **No forward secrecy.** See the [known limits](security.md#known-limits).

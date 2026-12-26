@@ -65,6 +65,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 | **Stories** | Text, photos and videos for 24 hours, for the contacts you choose |
 | **Wall** | Notes, photos, lists, countdowns and sealed letters that stay beside a chat |
 | **Games** | Tic-tac-toe and Ludo inside a chat, with every move checked by each device |
+| **Your account** | Confirmed with a code by email, a new password when you forget it, and old messages that open again on your own device |
 | **Privacy** | Disappearing messages, app lock with a PIN, fingerprint or face, contact verification, hidden online status and logged-in devices |
 | **Feels like an app** | Share into a chat from other apps, unread count on the icon, gestures, notifications, dark mode and six colour themes |
 | **For whoever runs it** | An admin portal for a small team, with graphs, server health, accounts, reports, invite links, roles, notes, announcements and an activity log. Open or invite-only sign-up, daily backups with restore, and automatic updates |
@@ -72,7 +73,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 The [full feature list](docs/features.md) has the details.
 
 > [!NOTE]
-> There are no voice or video calls. A forgotten password cannot be reset, because the password is what unlocks your messages.
+> There are no voice or video calls. If you forget your password, a code sent to your email lets you set a new one. Old messages come back only on a device you have used before, because nobody else has the key to them. This needs [email to be set up](docs/server.md#email) on the server.
 
 ## Quick start
 
@@ -134,7 +135,7 @@ sequenceDiagram
 |---|---|---|
 | Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
 | Photos, videos, voice notes and files | Who is in which group | Reminders and archived chats |
-| Stories, walls and profile photos | Usernames, names, last seen and file sizes | Which contacts you verified, and your app lock |
+| Stories, walls and profile photos | Usernames, names, email addresses, last seen and file sizes | Which contacts you verified, and your app lock |
 | Your nicknames, folders and wallpapers | How large that is, and when it changes | Starred messages |
 
 > [!IMPORTANT]

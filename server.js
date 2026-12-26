@@ -1,6 +1,6 @@
 // Baithak server: sirf encrypted messages aage pohanchata hai, parh nahi sakta.
 import { createServer } from 'node:http';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream, mkdirSync, readFileSync, readdirSync, rmSync, statfsSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { dirname, extname, join } from 'node:path';
@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
+import { createMailer, isEmail, maskEmail, tidyEmail } from './mail.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 import { createUpdates, version } from './updates.js';
 
@@ -40,12 +41,19 @@ const GRAPH_DAYS = 400;
 const MAX_ANNOUNCEMENT = 240;
 const MAX_WHY = 200; // rokne ki wajah
 const MAX_STAFF_NOTES = 50; // har account par
+const CODE_MS = 10 * 60_000; // email ka code
+const PROOF_MS = 15 * 60_000; // sahi code ke baad naya password chunne ka waqt
+const CODE_TRIES = 5;
+const MAX_SHARES = 20; // har shakhs ke itne devices
 const HERE_MS = 150_000; // khula hua portal har minute haal poochta hai: itni der chup to band samjho
 
 const sha256 = (s) => createHash('sha256').update(s).digest();
 const token = (bytes) => randomBytes(bytes).toString('base64url');
 /** Server ki ghari ke hisaab se din: 2026-12-27. */
 const dayOf = (ts) => { const d = new Date(ts); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
+
+/** Resend apni ginti UTC ke din se karta hai. */
+const utcDay = (ts) => new Date(ts).toISOString().slice(0, 10);
 
 class HttpError extends Error {
   constructor(status, code, more) { super(code); this.status = status; this.code = code; this.more = more; }
@@ -83,7 +91,7 @@ export function netOf(ip) {
 const wideOf = (net) => (net.includes(':') ? `${net.split(':').slice(0, 3).join(':')}|48` : net);
 
 const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, maxAttempts = 100_000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, backupPath, backupDays = 3, minFreeMb = 100 }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, maxAttempts = 100_000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, mail = {}, backupPath, backupDays = 3, minFreeMb = 100 }) {
   const db = openDb(dbPath);
   const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
@@ -189,6 +197,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM group_links WHERE expires < ?').run(now);
     q('DELETE FROM admin_log WHERE ts < ?').run(now - LOG_DAYS * DAY);
     q('DELETE FROM days WHERE day < ?').run(dayOf(now - GRAPH_DAYS * DAY));
+    q('DELETE FROM codes WHERE ts < ?').run(now - DAY); // din bhar rehte hain: usi se ginte hain ke aik account ko kitne gaye
+    q('DELETE FROM mails WHERE day < ?').run(utcDay(now - 40 * DAY));
     tidyLog(db);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
     for (const [k, p] of portals) if (p.until < now) portals.delete(k);
@@ -763,11 +773,126 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     pushAll(affected, { type: 'members' });
   };
 
+  // ---------- email ----------
+  const mailer = createMailer(mail, log);
+  const mailed = () => {
+    const day = utcDay(Date.now());
+    return { today: q('SELECT sent FROM mails WHERE day = ?').get(day)?.sent ?? 0, month: q('SELECT COALESCE(SUM(sent), 0) n FROM mails WHERE day >= ?').get(`${day.slice(0, 8)}01`).n };
+  };
+  /** must: password bhoolne wale ka code. Aakhri 20 emails sirf us ke liye bachti hain, warna naye accounts sab kha jate. */
+  const mayMail = (must) => {
+    const { today, month } = mailed();
+    const under = (n, most) => !most || n < most - (must ? 0 : Math.min(20, Math.ceil(most / 5)));
+    return under(today, mailer.daily) && under(month, mailer.monthly);
+  };
+  const sendMail = async (kind, to, facts) => {
+    const day = utcDay(Date.now());
+    q('INSERT INTO mails VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET sent = sent + 1').run(day);
+    const gone = await mailer.send(kind, to, facts, token(16));
+    if (!gone && !closing) q('UPDATE mails SET sent = sent - 1 WHERE day = ?').run(day);
+    return gone;
+  };
+  /** Khabar (password badla, email badli): na ja sake to kaam nahi rukta. */
+  const notice = (kind, to, facts) => { if (mailer.on && to && mayMail(true)) sendMail(kind, to, facts).catch((e) => log('server error:', e)); };
+  /** Code maangne ki raftaar, us cheez par jo likhi gayi: account ho ya na ho, jawab aik jaisa. */
+  const paced = (req, what) => {
+    if (!mailer.on) fail(404, 'not_found');
+    const near = clientIp(req);
+    const key = `${sha256(what).toString('base64url')}|${near}`;
+    if (tries(`code-wait|${key}`)) fail(429, 'code_wait');
+    if (tries(`code-hour|${key}`) >= 3 || tries(`code-day|${key}`) >= 5 || tries(`code-ip|${near}`) >= 20 || tries(`code-ip|${wideOf(near)}`) >= 60) fail(429, 'code_many');
+    limit(`code-wait|${key}`, Infinity, 60_000);
+    limit(`code-hour|${key}`, Infinity, 3_600_000);
+    for (const k of new Set([`code-day|${key}`, `code-ip|${near}`, `code-ip|${wideOf(near)}`])) limit(k, Infinity, DAY);
+  };
+  const tooMany = (rows) => rows.length >= 5 || rows.filter((r) => r.ts > Date.now() - 3_600_000).length >= 3;
+  /** Is pate par aaj kitne gaye, chahe kahin se bhi maange gaye hon. */
+  const addressFull = (email) => tooMany(q("SELECT ts FROM codes WHERE email = ? AND kind != 'reset' AND ts > ?").all(email, Date.now() - DAY));
+  /** Is account ko kitne. Jane pehchane device ki ginti alag: koi aur maang maang kar asal malik ka mauqa khatam na kar de. */
+  const accountFull = (username, device) => tooMany(q("SELECT ts FROM codes WHERE username = ? AND kind = 'reset' AND device IS ? AND ts > ?").all(username, device, Date.now() - DAY));
+  const codeHash = (ticket, code) => createHmac('sha256', ticket).update(code).digest();
+  /** Jawab mein ticket browser ko, aur code sirf email mein. code khaali: aisa ticket jis ka koi code nahi. */
+  const newTicket = (kind, { username = null, email = null, device = null, code = null, ms = CODE_MS }) => {
+    const ticket = token(24);
+    q('INSERT INTO codes (ticket, kind, username, email, device, code, ts, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(sha256(ticket), kind, username, email, device, code && codeHash(ticket, code), Date.now(), Date.now() + ms);
+    return ticket;
+  };
+  const newCode = () => String(randomInt(1_000_000)).padStart(6, '0');
+  const ticketRow = (kind, ticket) => (typeof ticket === 'string' && ticket.length < 100
+    && q('SELECT * FROM codes WHERE ticket = ? AND kind = ? AND expires > ? AND tries < ?').get(sha256(ticket), kind, Date.now(), CODE_TRIES)) || fail(400, 'code_over');
+  const spent = (row) => q('UPDATE codes SET expires = 0 WHERE ticket = ?').run(row.ticket);
+  /** Sahi code aik hi dafa chalta hai, aur 5 ghalat ke baad woh bhi nahi. */
+  const checkCode = (req, kind, { ticket, code }) => {
+    limit(`code-try|${clientIp(req)}`, 60);
+    const row = ticketRow(kind, ticket);
+    q('UPDATE codes SET tries = tries + 1 WHERE ticket = ?').run(row.ticket);
+    const good = typeof code === 'string' && /^\d{6}$/.test(code) && timingSafeEqual(codeHash(ticket, code), row.code ? Buffer.from(row.code) : Buffer.alloc(32));
+    if (!good) fail(403, 'bad_code', { left: CODE_TRIES - 1 - row.tries });
+    spent(row);
+    return row;
+  };
+  /** Naye pate par code. Pata kisi aur ka ho to maangne wale ko pata nahi chalta, khabar us pate ke malik ko jati hai. */
+  const codeTo = async (kind, email, username) => {
+    if (addressFull(email)) fail(429, 'code_many');
+    if (!mayMail(false)) fail(429, 'mail_limit');
+    const taken = q('SELECT username FROM users WHERE email = ?').get(email);
+    const code = newCode();
+    const ticket = newTicket(kind, { username, email, code: taken ? null : code });
+    if (await (taken ? sendMail('have', email, { who: taken.username }) : sendMail(kind, email, { who: username ?? '', code }))) return { ticket };
+    q('DELETE FROM codes WHERE ticket = ?').run(sha256(ticket));
+    fail(409, 'mail_failed');
+  };
+  /** Purani chabi gayi: is account ko us se band ki hui koi cheez ab nahi khulegi. Contacts, naam aur role rehte hain; groups mein dobara manzoori lagti hai
+      (warna group ki maloomat us ke liye band hi rehti). Doston ke paas us ke purane messages waise hi rehte hain. */
+  const startOver = (username) => {
+    const files = [];
+    const tell = new Set(visibleTo(username));
+    const without = (keys) => { const all = JSON.parse(keys); delete all[username]; return JSON.stringify(all); };
+    const runners = [];
+    for (const c of q("SELECT c.* FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.kind = 'group' AND m.username = ?").all(username)) {
+      if (c.owner === username) files.push(...passOn(c, username));
+      else if (adminsOf(c).includes(username)) q('UPDATE chats SET admins = ? WHERE id = ?').run(JSON.stringify(adminsOf(c).filter((a) => a !== username)), c.id);
+      q('DELETE FROM chat_members WHERE chat = ? AND username = ?').run(c.id, username);
+      const now = q('SELECT * FROM chats WHERE id = ?').get(c.id);
+      if (!now) continue;
+      q('INSERT OR IGNORE INTO group_requests (chat, username, ts) VALUES (?, ?, ?)').run(c.id, username, Date.now());
+      for (const u of [now.owner, ...adminsOf(now)]) runners.push([u, c.id]);
+    }
+    q('UPDATE chat_members SET since = (SELECT COALESCE(MAX(id), 0) FROM msgs) WHERE username = ?').run(username);
+    files.push(...q('SELECT file AS id FROM stories WHERE owner = ? AND file IS NOT NULL').all(username));
+    q('DELETE FROM stories WHERE owner = ?').run(username);
+    q('DELETE FROM scheduled WHERE sender = ?').run(username);
+    q('DELETE FROM things WHERE username = ?').run(username);
+    for (const n of q('SELECT id, keys FROM notes WHERE EXISTS (SELECT 1 FROM json_each(notes.keys) WHERE key = ?)').all(username)) q('UPDATE notes SET keys = ? WHERE id = ?').run(without(n.keys), n.id);
+    // Doston ki photo aur status: chabi hatane se un ki app nayi key maan kar dobara band karti hai.
+    for (const u of tell) {
+      const kept = q('SELECT profile FROM users WHERE username = ?').get(u)?.profile;
+      if (!kept) continue;
+      const p = JSON.parse(kept);
+      if (Object.hasOwn(JSON.parse(p.keys), username)) q('UPDATE users SET profile = ? WHERE username = ?').run(JSON.stringify({ ...p, keys: without(p.keys) }), u);
+    }
+    q('UPDATE users SET profile = NULL WHERE username = ?').run(username);
+    return { files, tell, runners };
+  };
+
+  /** Yeh naam aur invite naya account bana sakte hain? */
+  const mayJoin = ({ invite, username }) => {
+    const isFirst = !q('SELECT 1 FROM users LIMIT 1').get(); // pehla account owner hai, is liye invite hamesha zaroori
+    const found = findInvite(invite);
+    if (!found && (isFirst || setting('join') !== 'open')) fail(403, 'bad_invite');
+    if (!isUsername(username)) fail(400, 'bad_username');
+    if (isBuiltIn(username) || q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
+    if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
+    return { isFirst, found };
+  };
+
   // ---------- API ----------
   const open = {
     // Login page ko batata hai ke invite chahiye ya nahi.
     'GET /api/info'() {
-      return { join: q('SELECT 1 FROM users LIMIT 1').get() ? setting('join') : 'invite' };
+      const some = !!q('SELECT 1 FROM users LIMIT 1').get();
+      return { join: some ? setting('join') : 'invite', mail: some && mailer.on }; // pehla account code ke baghair: email ki setting ghalat ho to bhi server chal pare
     },
 
     'POST /api/salt'({ body, req }) {
@@ -780,25 +905,32 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       };
     },
 
+    /** Naye account se pehle email par code. Naam aur invite yahin dekh lete hain, taake email zaya na ho. */
+    async 'POST /api/signup-code'({ body, req }) {
+      limit(`signup|${clientIp(req)}`, 30);
+      const email = tidyEmail(body.email);
+      mayJoin(body);
+      if (!isEmail(email)) fail(400, 'bad_email');
+      paced(req, `signup|${email}`);
+      return codeTo('signup', email, null);
+    },
+
     'POST /api/signup'({ body, req, res }) {
       limit(`signup|${clientIp(req)}`, 30);
-      const { invite, username, salt, authKey, publicKey, wrappedKey } = body;
+      const { username, salt, authKey, publicKey, wrappedKey } = body;
       const name = typeof body.name === 'string' ? body.name.trim() : '';
-      const isFirst = !q('SELECT 1 FROM users LIMIT 1').get(); // pehla account owner hai, is liye code hamesha zaroori
-      const found = findInvite(invite);
-      if (!found && (isFirst || setting('join') !== 'open')) fail(403, 'bad_invite');
-      if (!isUsername(username)) fail(400, 'bad_username');
+      const { isFirst, found } = mayJoin(body);
       if (!name || name.length > 40) fail(400, 'bad_name');
       if (!isB64(salt, 16) || !isB64(authKey, 32) || !isB64(publicKey, 32) || !isB64Max(wrappedKey, 200)) {
         fail(400, 'bad_request');
       }
-      if (isBuiltIn(username) || q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
-      if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
+      const email = mailer.on && !isFirst ? checkCode(req, 'signup', body).email : null;
+      if (email && q('SELECT 1 FROM users WHERE email = ?').get(email)) fail(400, 'code_over'); // is dauran kisi ne le liya
       limit(`new|${clientIp(req)}`, 10, 3_600_000);
       limit('new', 300, 3_600_000);
-      q(`INSERT INTO users (username, name, is_admin, role, salt, auth_hash, public_key, wrapped_key, joined)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(username, name, isFirst ? 1 : 0, isFirst ? 'owner' : null, salt, sha256(authKey), publicKey, wrappedKey, Date.now());
+      q(`INSERT INTO users (username, name, is_admin, role, salt, auth_hash, public_key, wrapped_key, joined, email)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(username, name, isFirst ? 1 : 0, isFirst ? 'owner' : null, salt, sha256(authKey), publicKey, wrappedKey, Date.now(), email);
       startSession(req, res, username);
       if (found) q('DELETE FROM invites WHERE hash = ?').run(found.hash);
       if (found?.inviter && friendsOf(found.inviter).length < MAX_CONTACTS) befriend(username, found.inviter);
@@ -828,6 +960,63 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         }
       }
       res.setHeader('Set-Cookie', cookie(req, '', 0));
+      return { ok: true };
+    },
+
+    // ---------- password bhool gaya ----------
+    /** who: username ya email. Aisa account ho ya na ho, us par email ho ya na ho: jawab hamesha aik jaisa, aur email peeche se jati hai. */
+    'POST /api/forgot'({ body, req }) {
+      const who = tidyEmail(body.who);
+      if (!isUsername(who) && !isEmail(who)) fail(400, 'bad_who');
+      paced(req, `reset|${who}`);
+      if (!mayMail(true)) fail(429, 'mail_limit');
+      const u = who.includes('@') ? q('SELECT username, email FROM users WHERE email = ?').get(who) : q('SELECT username, email FROM users WHERE username = ?').get(who);
+      const known = u && (Array.isArray(body.devices) ? body.devices.slice(0, 10) : []).find((id) => typeof id === 'string' && q('SELECT 1 FROM shares WHERE id = ? AND username = ?').get(id, u.username));
+      if (!u?.email || accountFull(u.username, known ?? null)) return { ticket: newTicket('reset', { device: known ?? null }) };
+      const code = newCode();
+      const ticket = newTicket('reset', { username: u.username, device: known ?? null, code });
+      setImmediate(() => { if (!closing) sendMail('reset', u.email, { who: u.username, code }).catch((e) => log('server error:', e)); });
+      return { ticket };
+    },
+    /** Code sahi: naye password ki ijazat, aur is device par rakhi hui chabi ka doosra aadha. */
+    'POST /api/forgot-code'({ body, req }) {
+      const row = checkCode(req, 'reset', body);
+      endSuspensions();
+      const u = q('SELECT * FROM users WHERE username = ?').get(row.username);
+      if (u.suspended) fail(403, 'suspended', { until: u.suspended_until, why: u.suspended_why });
+      const device = q('SELECT id, share FROM shares WHERE id = ? AND username = ?').get(row.device, u.username) ?? null;
+      return { ticket: newTicket('proved', { username: u.username, device: row.device, ms: PROOF_MS }), username: u.username, publicKey: u.public_key, device };
+    },
+    /** Naya password. publicKey wohi: chabi is device ke paas thi, purane messages khulte rahenge. Doosri ho to app pehle bata chuki hai (fresh). */
+    'POST /api/reset'({ body, req, res }) {
+      limit(`reset|${clientIp(req)}`, 30);
+      const { salt, authKey, publicKey, wrappedKey } = body;
+      if (!isB64(salt, 16) || !isB64(authKey, 32) || !isB64(publicKey, 32) || !isB64Max(wrappedKey, 200)) fail(400, 'bad_request');
+      const row = ticketRow('proved', body.ticket);
+      endSuspensions();
+      const u = q('SELECT * FROM users WHERE username = ?').get(row.username);
+      if (u.suspended) fail(403, 'suspended', { until: u.suspended_until, why: u.suspended_why });
+      const kept = publicKey === u.public_key;
+      if (!kept && body.fresh !== true) fail(400, 'bad_request');
+      // Settings se aaya jahan login hai: woh login rehta hai. Baqi har jagah se log out.
+      const here = kept && currentUser(req)?.username === u.username ? sessionHash(req) : null;
+      const over = together(() => {
+        const lost = kept ? null : startOver(u.username);
+        q('UPDATE users SET salt = ?, auth_hash = ?, public_key = ?, wrapped_key = ? WHERE username = ?').run(salt, sha256(authKey), publicKey, wrappedKey, u.username);
+        q('UPDATE codes SET expires = 0 WHERE username = ?').run(u.username);
+        q('DELETE FROM sessions WHERE username = ? AND hash IS NOT ?').run(u.username, here);
+        q('DELETE FROM shares WHERE username = ? AND id IS NOT ?').run(u.username, kept ? row.device : null);
+        return lost;
+      });
+      for (const [k, p] of portals) if (p.who === u.username) portals.delete(k);
+      for (const ws of sockets.get(u.username) ?? []) if (!here || !ws.sessionHash.equals(here)) ws.close(4001);
+      if (!here) startSession(req, res, u.username);
+      if (over) {
+        dropFiles(over.files);
+        pushAll(over.tell, { type: 'members' });
+        for (const [who, chat] of over.runners) wake(who, chat, `join:${chat}`);
+      }
+      notice('password', u.email, { who: u.username });
       return { ok: true };
     },
   };
@@ -881,6 +1070,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           username: me.username, name: me.name, role: me.role, publicKey: me.public_key,
           ...(sameMe ? { same: true } : { profile: brief ? null : sealedFor(me.username, profile) }), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
           hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts, hideTyping: !!me.no_typing,
+          ...(mailer.on && !brief && { email: me.email }), // na ho to app email ka zikr nahi karti
         },
         ...(renew && !res && { renew }),
         ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
@@ -1240,7 +1430,42 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const others = q('SELECT hash FROM sessions WHERE username = ?').all(me.username).map((s) => Buffer.from(s.hash)).filter((h) => !h.equals(mine));
       for (const h of others) q('DELETE FROM sessions WHERE hash = ?').run(h);
       for (const ws of sockets.get(me.username) ?? []) if (!ws.sessionHash.equals(mine)) ws.close(4001);
+      q('UPDATE codes SET expires = 0 WHERE username = ?').run(me.username);
+      q('DELETE FROM shares WHERE username = ? AND session IS NOT ?').run(me.username, mine);
+      notice('password', me.email, { who: me.username });
       return { ok: true, loggedOut: others.length };
+    },
+
+    // ---------- email ----------
+    /** Email lagana ya badalna. Password dobara: khula chhora hua phone kisi aur ki email na laga de. */
+    async 'POST /api/email-code'({ me, req, body }) {
+      if (!mailer.on) fail(404, 'not_found');
+      const email = tidyEmail(body.email);
+      if (!isEmail(email)) fail(400, 'bad_email');
+      confirmPassword(me, body.authKey);
+      if (email === me.email) fail(400, 'same_email');
+      paced(req, `email|${me.username}`);
+      return codeTo('email', email, me.username);
+    },
+    'POST /api/email-set'({ me, req, body }) {
+      const row = checkCode(req, 'email', body);
+      if (row.username !== me.username || q('SELECT 1 FROM users WHERE email = ?').get(row.email)) fail(400, 'code_over');
+      q('UPDATE users SET email = ? WHERE username = ?').run(row.email, me.username);
+      q('UPDATE codes SET expires = 0 WHERE username = ?').run(me.username); // purane pate par gaya hua code ab nahi chalta
+      notice('moved', me.email, { who: me.username, to: maskEmail(row.email) });
+      push(me.username, { type: 'chats' });
+      return { email: row.email };
+    },
+    /** "Mera device": app apni chabi is device par band kar ke rakhti hai aur kholne ka aadha hissa yahan. Akela server ya akela device kuch nahi khol sakta. */
+    'POST /api/my-device'({ me, req, body }) {
+      if (!mailer.on || !me.email) fail(400, 'no_email');
+      limit(`my-device|${me.username}`, 60, 3_600_000);
+      const mine = sessionHash(req);
+      if (typeof body.id === 'string' && q('UPDATE shares SET session = ?, ts = ? WHERE id = ? AND username = ?').run(mine, Date.now(), body.id, me.username).changes) return { id: body.id };
+      const [id, share] = [token(16), token(32)];
+      q('INSERT INTO shares (id, username, share, session, ts) VALUES (?, ?, ?, ?, ?)').run(id, me.username, share, mine, Date.now());
+      q('DELETE FROM shares WHERE username = ?1 AND id NOT IN (SELECT id FROM shares WHERE username = ?1 ORDER BY ts DESC, rowid DESC LIMIT ?2)').run(me.username, MAX_SHARES);
+      return { id, share };
     },
 
     // Login ki fehrist: kahan kahan login hai. id sirf pehchan ke liye hai, us se login nahi ho sakta.
@@ -1258,7 +1483,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       else if (typeof body.id === 'string' && /^[0-9a-f]{16}$/.test(body.id)) gone = all.filter((h) => h.toString('hex').slice(0, 16) === body.id && !h.equals(mine));
       else fail(400, 'bad_request');
       if (body.others !== true && !gone.length) fail(404, 'not_found');
-      for (const h of gone) q('DELETE FROM sessions WHERE hash = ?').run(h);
+      for (const h of gone) {
+        q('DELETE FROM sessions WHERE hash = ?').run(h);
+        q('DELETE FROM shares WHERE session = ?').run(h); // khoya hua phone: us par rakhi chabi ab email se bhi nahi khulti
+      }
+      if (body.others === true) q('DELETE FROM shares WHERE username = ? AND session IS NOT ?').run(me.username, mine);
       for (const ws of sockets.get(me.username) ?? []) if (gone.some((h) => h.equals(ws.sessionHash))) ws.close(4001);
       return { ok: true, loggedOut: gone.length };
     },
@@ -1564,7 +1793,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'GET /api/admin'({ me, req }) {
       requireStaff(me, req);
       safely(countDay); // taake graph mein aaj abhi tak ka ho
-      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, u.suspended_until, u.suspended_why, COALESCE(f.n, 0) AS bytes
+      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, u.suspended_until, u.suspended_why, u.email IS NOT NULL AS mail, COALESCE(f.n, 0) AS bytes
                           FROM users u LEFT JOIN (SELECT owner, SUM(size) AS n FROM files GROUP BY owner) f ON f.owner = u.username`).all();
       const free = diskFree() + minFreeMb * MB;
       let last = null; // null: backup band hai. 0: abhi tak koi nahi bana
@@ -1572,7 +1801,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return {
         role: me.role, users: accounts.length, maxUsers, version,
         accounts: accounts.map((u) => ({
-          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended, until: u.suspended_until, why: u.suspended_why,
+          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended, until: u.suspended_until, why: u.suspended_why, ...(mailer.on && { mail: !!u.mail }),
         })),
         online: [...sockets.keys()].filter(isOnline).length, here: inPortal(),
         notes: q('SELECT n.id, n.username, n.who, n.text, n.ts, u.role FROM staff_notes n JOIN users u USING (username) ORDER BY n.id DESC').all().filter((n) => mayRead(me, n)).map(({ role, ...n }) => n),
@@ -1586,6 +1815,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           invites: q('SELECT hash, inviter, expires FROM invites WHERE expires > ? ORDER BY expires DESC').all(Date.now()).map((i) => ({ id: inviteId(i.hash), by: i.inviter, expires: i.expires })),
           started: startedAt, memory: process.memoryUsage().rss, node: process.versions.node,
           backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS,
+          mail: mailer.on ? { ...mailed(), daily: mailer.daily, monthly: mailer.monthly, failed: mailer.failed() } : null,
           log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500').all(),
         },
       };
@@ -2024,7 +2254,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, close };
+  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -2042,10 +2272,16 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     backupDays: Number(process.env.BACKUP_DAYS ?? 3), // 0 = band
     trustProxy: process.env.TRUST_PROXY === '1',
     updates: { on: process.env.UPDATE_CHECK !== '0' },
+    mail: {
+      key: process.env.RESEND_API_KEY, from: process.env.MAIL_FROM,
+      daily: Number(process.env.MAIL_PER_DAY || 100), monthly: Number(process.env.MAIL_PER_MONTH || 3000), // 0 = koi hadd nahi
+    },
   });
   app.server.listen(port, () => {
     console.log(`Enclave is running: http://localhost:${port}`);
     console.log(ttlDays ? `Messages are deleted after ${ttlDays} days.` : 'Messages are kept until deleted.');
+    if (app.mail) console.log('Email is on.');
+    else if (process.env.RESEND_API_KEY) console.log('Email is off: MAIL_FROM is missing or is not an address.');
     if (app.firstInvite) {
       console.log(`\nInvite code for the first (admin) account:\n\n    ${app.firstInvite}\n`);
     }

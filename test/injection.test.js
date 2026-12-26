@@ -21,10 +21,9 @@ const ATTACKS = [
 const dir = mkdtempSync(join(tmpdir(), 'baithak-sql-'));
 const dbPath = join(dir, 'a.db');
 const errors = [];
-const realNow = Date.now;
-let ahead = 0;
 let app, base;
 const people = {};
+let lastCode = ''; // aakhri email mein gaya code
 
 async function call(who, path, { body, raw, headers = {} } = {}) {
   const go = () => fetch(`${base}/api/${path}`, {
@@ -33,8 +32,8 @@ async function call(who, path, { body, raw, headers = {} } = {}) {
     body: raw ?? (body && JSON.stringify(body)),
   });
   let res = await go();
-  // Ginti ki hadd aa jaye to agla din: warna hamla query tak pohanchta hi nahi.
-  if (res.status === 429) { ahead += 86_400_001; res = await go(); }
+  // Ginti ki hadd aa jaye to ginti nayi: warna hamla query tak pohanchta hi nahi.
+  if (res.status === 429) { app.attempts.clear(); res = await go(); }
   // Portal band ho (din guzra ya admin-close): dobara kholo, warna hamla andar tak pohanchta hi nahi.
   if (res.status === 403 && (await res.clone().text()).includes('admin_locked')) { await call('ali', 'admin-open', { body: { authKey: people.ali.authKey } }); res = await go(); }
   const text = await res.text();
@@ -44,7 +43,9 @@ async function call(who, path, { body, raw, headers = {} } = {}) {
 }
 async function signup(username, invite) {
   const keys = { salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) };
-  const r = await call(null, 'signup', { body: { invite, username, name: username, ...keys } });
+  // Pehle account ke baad email par code
+  const ticket = Object.keys(people).length ? (await call(null, 'signup-code', { body: { invite, username, email: `${username}@mail.test` } })).data.ticket : null;
+  const r = await call(null, 'signup', { body: { invite, username, name: username, ...keys, ticket, code: lastCode } });
   assert.equal(r.status, 200, r.text);
   people[username] = { ...keys, cookie: r.cookie };
 }
@@ -56,8 +57,8 @@ const tables = () => look("SELECT name FROM sqlite_master WHERE type = 'table' O
 const group = `g:${b(16)}`;
 let message, story, note, start;
 before(async () => {
-  Date.now = () => realNow() + ahead;
-  app = createApp({ dbPath, filesPath: join(dir, 'files'), log: (...a) => errors.push(a.map(String).join(' ')), pushFetch: async () => ({ status: 201 }) });
+  app = createApp({ dbPath, filesPath: join(dir, 'files'), log: (...a) => errors.push(a.map(String).join(' ')), pushFetch: async () => ({ status: 201 }),
+    mail: { key: 'k', from: 'Enclave <no-reply@enclave.test>', daily: 0, monthly: 0, wait: [], ask: async (url, o) => { lastCode = JSON.parse(o.body).subject.replace(/\D/g, ''); return new Response('{}'); } } });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${app.server.address().port}`;
   await signup('ali', app.firstInvite);
@@ -72,13 +73,20 @@ before(async () => {
   assert.equal((await call('sara', 'group', { body: { id: group, ...sealed('sara', 'ali'), admins: [] } })).status, 200);
   start = { accounts: accounts(), tables: tables() };
 });
-after(async () => { Date.now = realNow; await app.close(); rmSync(dir, { recursive: true, force: true }); });
+after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
 
 // Sahi shakal ki request: hamla aik waqt mein aik khane par, taake baqi jaanch paar ho kar query tak pohanche.
 const chat = 'ali:sara';
 const VALID = {
   salt: () => ({ username: 'omar' }),
-  signup: () => ({ invite: 'x', username: 'naya', name: 'Naya', salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) }),
+  'signup-code': () => ({ invite: 'x', username: 'naya', email: `${b(6)}@mail.test` }),
+  signup: () => ({ invite: 'x', username: 'naya', name: 'Naya', salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72), ticket: 'x', code: '000000' }),
+  forgot: () => ({ who: 'omar', devices: ['x'] }),
+  'forgot-code': () => ({ ticket: 'x', code: '000000' }),
+  reset: () => ({ ticket: 'x', salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72), fresh: true }),
+  'email-code': () => ({ email: `${b(6)}@mail.test`, authKey: people.sara.authKey }),
+  'email-set': () => ({ ticket: 'x', code: '000000' }),
+  'my-device': () => ({ id: 'x' }),
   login: () => ({ username: 'omar', authKey: b(32) }),
   logout: null, // khane hi nahi; cookie par hamla neeche
   invite: null,
@@ -197,6 +205,19 @@ test('hamle se na login hota hai, na kisi aur ki chat khulti hai', async () => {
   }
   for (const id of ["ali:sara' --", "x' OR '1'='1", 'ali:sara']) assert.equal((await call('omar', `messages?chat=${encodeURIComponent(id)}`)).status, 404, id);
   intact('login');
+});
+
+test('email wale raaste: device ki list aur asli ticket ke sath bhi hamla query mein nahi ghusta', async () => {
+  for (const attack of ATTACKS) {
+    const r = await call(null, 'forgot', { body: { who: 'omar', devices: [attack] } });
+    unharmed(r, `devices ${JSON.stringify(attack)}`);
+    assert.equal((await call(null, 'forgot-code', { body: { ticket: r.data.ticket, code: attack } })).data.error, 'bad_code');
+  }
+  const share = (await call('omar', 'my-device', { body: { id: null } })).data;
+  assert.ok(share.id && share.share);
+  for (const attack of ATTACKS) assert.notEqual((await call('omar', 'my-device', { body: { id: attack } })).data.id, share.id);
+  intact('email');
+  assert.deepEqual(errors, []);
 });
 
 test('naam mein SQL ho to woh sirf likhai hai: jaisa likha waisa hi rehta hai', async () => {

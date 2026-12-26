@@ -34,6 +34,7 @@ function concat(...parts: Uint8Array[]) {
 }
 
 export const randomId = () => b64(s.randombytes_buf(16));
+export const randomSecret = () => b64(s.randombytes_buf(32));
 
 // Password se do alag keys: ek login ke liye server ko jati hai,
 // doosri secret key ko lock karti hai aur browser se bahar nahi jati.
@@ -70,6 +71,20 @@ export const OLD_PIN_MB = 64;  // 6.1.2 tak ke taale
 export function pinHash(pin: string, salt: string, mb: number) {
   const hash = s.crypto_pwhash(32, pin, unb64(salt), 2, mb * 1024 * 1024, s.crypto_pwhash_ALG_ARGON2ID13);
   return { salt, hash: b64(hash) };
+}
+
+/** "Mera device" (lib/mine.ts): dabba is device par, share server ke paas. */
+const deviceKey = (share: string) => s.crypto_generichash(32, 'enclave-device-v1', unb64(share));
+export function lockOnDevice(what: object, share: string) {
+  const nonce = s.randombytes_buf(s.crypto_secretbox_NONCEBYTES);
+  return b64(concat(nonce, s.crypto_secretbox_easy(s.from_string(JSON.stringify(what)), nonce, deviceKey(share))));
+}
+export function openOnDevice(box: string, share: string): unknown {
+  try {
+    const raw = unb64(box);
+    const n = s.crypto_secretbox_NONCEBYTES;
+    return JSON.parse(s.to_string(s.crypto_secretbox_open_easy(raw.subarray(n), raw.subarray(0, n), deviceKey(share))));
+  } catch { return null; }
 }
 
 /** Naya password: wohi secret key, nayi namak (salt) aur naye password se lock. */
