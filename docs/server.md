@@ -144,8 +144,8 @@ With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS` and `UPDATE_CHECK` go in `.en
 | `FILES_PATH` | Folder for encrypted photos and files | `files/` next to the database |
 | `BACKUP_PATH` | Folder for daily backups. Not set = no backups. `update.sh` sets it | not set |
 | `BACKUP_DAYS` | How many daily backups to keep. `0` = none | 3 |
-| `MAX_STORAGE_MB` | Total space for files | 5000 |
-| `MAX_USER_MB` | Space for each person's files | 500 |
+| `MAX_STORAGE_MB` | Total space for files, and the same again for text | 5000 |
+| `MAX_USER_MB` | Space for each person's files, and the same again for their text | 500 |
 | `MAX_USERS` | Most accounts allowed | 2000 |
 | `UPDATE_CHECK` | Ask GitHub which version is the newest, for Settings > About. `0` = never | 1 |
 | `TRUST_PROXY` | Set to `1` only behind Tailscale Funnel, Caddy or nginx | off |
