@@ -904,6 +904,29 @@ test('logout aur remove se session aur live connection foran khatam', async () =
   assert.equal((await omar.call('me')).status, 401);
 });
 
+test('rate-limit key storage stays bounded under rotating IPs and usernames', async () => {
+  const own = createApp({ dbPath: ':memory:', filesPath: join(dir, 'rate-cap'), log: () => {}, trustProxy: true });
+  await new Promise((r) => own.server.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${own.server.address().port}`;
+  try {
+    let last;
+    // Each failed login creates three distinct limiter keys. The hard cap must reject
+    // new keys instead of allowing an unbounded Map to grow.
+    for (let i = 0; i < 3400; i++) {
+      const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
+      const username = `u${i.toString(36).padStart(3, '0')}`;
+      const response = await fetch(`${at}/api/login`, {
+        method: 'POST',
+        headers: { origin: at, 'content-type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify({ username, authKey: b(32) }),
+      });
+      last = await response.json();
+      if (response.status === 429) break;
+    }
+    assert.equal(last.error, 'too_many');
+  } finally { await own.close(); }
+});
+
 test('login guessing is limited across usernames from one IP', async () => {
   const from = { 'x-forwarded-for': '198.51.100.41' };
   let last;
