@@ -1450,6 +1450,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   const server = createServer(async (req, res) => {
     for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
+    if (isSecureRequest(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { return res.writeHead(400).end(); }
 
