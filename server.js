@@ -134,6 +134,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Waqt par khud chalne wale kaam: aik dafa ki ghalti (disk bhar gayi waghera) se poora server band na ho. */
   const safely = (work) => { try { work(); } catch (e) { log('server error:', e); } };
+  // Assigned after the live-connection registry is initialized.
+  let closeExpiredSessions = () => {};
   const sweep = () => {
     const now = Date.now();
     dropExpired();
@@ -147,7 +149,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       // Deewar par lagi photo utarne tak rehti hai.
       dropFiles(q('SELECT id FROM files WHERE ts < ? AND id NOT IN (SELECT file FROM notes WHERE file IS NOT NULL)').all(now - ttlDays * DAY));
     }
-    q('DELETE FROM sessions WHERE expires < ?').run(now);
+    const expiredSessions = q('SELECT hash FROM sessions WHERE expires <= ?').all(now).map((s) => Buffer.from(s.hash));
+    q('DELETE FROM sessions WHERE expires <= ?').run(now);
+    closeExpiredSessions(expiredSessions);
     q('DELETE FROM invites WHERE expires < ?').run(now);
     q('DELETE FROM group_links WHERE expires < ?').run(now);
     tidyLog(db);
@@ -190,8 +194,19 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   // ---------- live connections ----------
   const sockets = new Map(); // username -> Set<WebSocket>
+  const sessionIsActive = (ws) => !!q('SELECT 1 FROM sessions WHERE hash = ? AND expires > ?').get(ws.sessionHash, Date.now());
+  closeExpiredSessions = (hashes) => {
+    if (!hashes.length) return;
+    for (const set of sockets.values()) {
+      for (const ws of set) if (hashes.some((hash) => hash.equals(ws.sessionHash))) ws.close(4001, 'session_expired');
+    }
+  };
   const sendText = (username, text) => {
-    for (const ws of sockets.get(username) ?? []) if (ws.readyState === 1) ws.send(text);
+    for (const ws of sockets.get(username) ?? []) {
+      if (ws.readyState !== 1) continue;
+      if (sessionIsActive(ws)) ws.send(text);
+      else ws.close(4001, 'session_expired');
+    }
   };
   const push = (username, data) => { if (sockets.has(username)) sendText(username, JSON.stringify(data)); };
   // Android app band ho to us ka background connection sirf notification ke liye hota hai, "online" nahi ginte.
@@ -309,13 +324,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return h && q(`SELECT u.* FROM sessions s JOIN users u USING (username)
                    WHERE s.hash = ? AND s.expires > ?`).get(h, Date.now());
   };
+  const isSecureRequest = (req) => !!req.socket.encrypted ||
+    (trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase() === 'https');
+  // Origin is scheme + host + port. Comparing only .host permits a scheme mismatch.
   const sameOrigin = (req) => {
-    try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
+    try {
+      const origin = new URL(req.headers.origin);
+      if (origin.origin !== req.headers.origin || origin.username || origin.password) return false;
+      const protocol = isSecureRequest(req) ? 'https:' : 'http:';
+      const expected = new URL(`${protocol}//${req.headers.host}`);
+      return (origin.protocol === 'http:' || origin.protocol === 'https:') && origin.origin === expected.origin;
+    } catch { return false; }
   };
-  const cookie = (req, value, maxAge) => {
-    const https = trustProxy && req.headers['x-forwarded-proto'] === 'https';
-    return `sid=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${https ? '; Secure' : ''}`;
-  };
+  const cookie = (req, value, maxAge) =>
+    `sid=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isSecureRequest(req) ? '; Secure' : ''}`;
   const startSession = (req, res, username) => {
     const sid = token(32);
     const device = String(req.headers['user-agent'] ?? '').slice(0, 200) || null; // sirf is login ki fehrist ke liye
@@ -1479,6 +1501,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const heartbeat = setInterval(() => {
     beat++;
     for (const ws of wss.clients) {
+      // A live socket must not outlive the database session that authorized it.
+      if (!sessionIsActive(ws)) { ws.close(4001, 'session_expired'); continue; }
       if (ws.background && beat % 4) continue; // phone ki battery bachane ke liye har 2 minute
       if (!ws.alive) { ws.terminate(); continue; }
       ws.alive = false;
