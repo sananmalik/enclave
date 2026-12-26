@@ -112,7 +112,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, 
 | Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
-| Admin, push and version | `admin`, `join-mode`, `dismiss`, `remove`, `push`, `test-notification`, `about` |
+| Admin, push and version | `admin`, `join-mode`, `dismiss`, `suspend`, `log-out-user`, `remove`, `cancel-invites`, `push`, `test-notification`, `about` |
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 

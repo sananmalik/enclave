@@ -15,7 +15,6 @@ import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
 import { shareTo, type Shared } from '../state/share';
 import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
-import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { LinesGhost } from '../ui/Ghost';
 import { Dialog } from '../ui/Dialog';
@@ -23,6 +22,7 @@ import { MoodSign } from '../ui/Mood';
 import { autoOn } from '../lib/auto';
 import { whenText } from '../screens/Message';
 import { leaveLibrary, loadUsage, useUsage } from '../state/library';
+import { Admin } from './Admin';
 import { Library } from './Library';
 import { Notifications } from './Notifications';
 
@@ -34,11 +34,12 @@ export function Info() {
   const wide = useWide();
   const settings = useApp((s) => !!s.settings);
   const chat = info?.view === 'chat' || info?.view === 'library' ? info.chat : null;
+  const page = !!chat || info?.view === 'admin';
   const beside = wide && !!chat && chat === current && !settings; // chauri screen par kamre ke sath, us ke upar nahi
   // Band hote waqt bhi wahi shakal rahe, warna jane ki harkat bigar jati hai.
   const look = useRef({ className: '', beside });
   const tint = useApp((s) => (chat ? tintOf(s, chat) : 0));
-  if (info) look.current = { className: chat ? `page right${beside ? ` beside k${tint}` : ''}` : 'bottom', beside };
+  if (info) look.current = { className: page ? `page right${beside ? ` beside k${tint}` : ''}` : 'bottom', beside };
   return (
     <Dialog id="info" open={!!info} modal={!look.current.beside} onClose={close} onBack={info?.view === 'library' ? leaveLibrary : undefined} labelledby="info-title" className={look.current.className}>
       {info && <View key={`${info.view} ${chat ?? ''}`} info={info} />}
@@ -55,7 +56,7 @@ function View({ info }: { info: InfoView }) {
     case 'share': return <Share shared={info.shared} />;
     case 'requests': return <Requests />;
     case 'blocked': return <Blocked />;
-    case 'admin': return <Admin />;
+    case 'admin': return <Page title="Admin"><Admin /></Page>;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
     case 'devices': return <Devices />;
@@ -593,48 +594,5 @@ function StarLine({ chat, from, text, ts }: { chat: Chat | undefined; from: stri
       <span className="cut" dir="auto">{text}</span>
       <small>{whenText(ts)}</small>
     </span>
-  );
-}
-
-// ---------- admin ----------
-interface AdminData {
-  join: 'open' | 'invite'; users: number; maxUsers: number; online: number; storedMb: number; maxStorageMb: number;
-  reports: (Stub & { id: number; reason: string; reporter: string; ts: number })[];
-}
-function Admin() {
-  const me = useMe();
-  const [data, setData] = useState<AdminData | null>(null);
-  const load = () => api<AdminData>('admin').then(setData, (e: unknown) => { close(); toast(errorText(e)); });
-  useEffect(() => { void load(); }, []);
-  const setJoin = async (open: boolean) => {
-    const join = open ? 'open' : 'invite';
-    setData((d) => d && { ...d, join });
-    try { await api('join-mode', { join }); await resync(); } catch (e) { void load(); toast(errorText(e)); }
-  };
-  const dismiss = async (id: number) => { try { await api('dismiss', { id }); await load(); } catch (e) { toast(errorText(e)); } };
-  if (!data) return <Sheet title="Admin"><LinesGhost count={4} /></Sheet>;
-  return (
-    <Sheet title="Admin">
-      <dl className="stats">
-        <dt>Accounts</dt><dd>{data.users} of {data.maxUsers}</dd>
-        <dt>Online now</dt><dd>{data.online}</dd>
-        <dt>File storage</dt><dd>{data.storedMb} of {data.maxStorageMb} MB</dd>
-      </dl>
-      <label className="check"><input type="checkbox" checked={data.join === 'open'} onChange={(e) => void setJoin(e.target.checked)} />Anyone can create an account</label>
-      <p className="hint">When this is off, new accounts need an invite link from you.</p>
-      <h3>Reports</h3>
-      {!data.reports.length && <p className="hint">No reports.</p>}
-      {data.reports.map((r) => (
-        <div key={r.id} className="contact">
-          <PersonLine person={r} />
-          <p dir="auto">{r.reason}</p>
-          <small className="hint">Reported by @{r.reporter}, {whenText(r.ts)}</small>
-          <div className="row">
-            <Button className="quiet" onClick={() => void dismiss(r.id)}>Dismiss</Button>
-            {r.username !== me.username && <Button className="quiet danger" onClick={() => void removePerson(r).then((done) => { if (done) void load(); })}>Delete account</Button>}
-          </div>
-        </div>
-      ))}
-    </Sheet>
   );
 }

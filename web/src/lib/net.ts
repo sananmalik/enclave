@@ -35,6 +35,7 @@ const ERRORS: Record<string, string> = {
   no_story: 'This story is no longer available.',
   poll_closed: 'This poll has closed.',
   bad_password: 'Incorrect password.',
+  suspended: 'This account is suspended. Ask the person who runs this server.',
   admin_stays: 'The admin account cannot be deleted.',
   offline: 'Cannot reach the server. Check your internet connection.',
 };

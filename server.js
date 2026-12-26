@@ -208,9 +208,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     + (SELECT COALESCE(SUM(octet_length(box) + octet_length(keys)), 0) FROM reactions WHERE username = ?1)
     + (SELECT COALESCE(SUM(octet_length(box) + octet_length(keys)), 0) FROM scheduled WHERE sender = ?1)
     + (SELECT COALESCE(SUM(octet_length(box) + octet_length(keys) + octet_length(COALESCE(letter, ''))), 0) FROM notes WHERE owner = ?1) AS n`).get(u).n;
+  /** Database mein likhai ne kitni jagah li hai. */
+  const written = () => q('SELECT (a.page_count - f.freelist_count) * s.page_size AS n FROM pragma_page_count a, pragma_freelist_count f, pragma_page_size s').get().n;
   const spend = (username, { box, keys }) => {
     const bytes = box.length + keys.length;
-    const { n } = q('SELECT (a.page_count - f.freelist_count) * s.page_size AS n FROM pragma_page_count a, pragma_freelist_count f, pragma_page_size s').get();
+    const n = written();
     if (bytes > diskFree() || n + bytes > maxStorageMb * MB) fail(507, 'storage_full');
     const now = Date.now();
     const t = textOf.get(username) ?? { fresh: 0, next: COUNT_EVERY, full: 0 };
@@ -597,7 +599,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Jin ka waqt aa gaya woh ab jate hain. Jo ab chat mein nahi (contact hata, group chhora) us ka message nahi jata. */
   const releaseDue = () => {
-    for (const s of q('SELECT * FROM scheduled WHERE due <= ? ORDER BY due, id').all(Date.now())) safely(() => { // ek ki ghalti baqi ko na roke
+    for (const s of q('SELECT s.* FROM scheduled s JOIN users u ON u.username = s.sender WHERE s.due <= ? AND u.suspended IS NULL ORDER BY s.due, s.id').all(Date.now())) safely(() => { // ek ki ghalti baqi ko na roke
       const chat = findChat(s.sender, s.chat);
       let no = !chat && 'no_chat';
       try { if (chat) mayPost(chat, s.sender); } catch (e) { if (!(e instanceof HttpError)) throw e; no = e.code; }
@@ -636,6 +638,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const checkNote = (me, chat, body) => (typeof body.box === 'string' && body.box.length > MAX_NOTE_BOX ? fail(400, 'note_too_long') : sealedIn(me, chat, body));
   const thingsAt = (username) => q('SELECT n FROM things WHERE username = ?').get(username)?.n ?? 0;
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
+  /** Us ke har device se log out. */
+  const endAll = (username) => {
+    q('DELETE FROM sessions WHERE username = ?').run(username);
+    for (const ws of sockets.get(username) ?? []) ws.close(4001);
+  };
+  /** Admin ko mota andaza hi: chal raha hai ya khaali para hai. Asal waqt nahi, aur jis ne apni last seen chhupai us ka yeh bhi nahi. */
+  const activityOf = (u, now = Date.now()) => {
+    if (u.hide_presence) return 'hidden';
+    const age = isOnline(u.username) ? 0 : now - (u.last_seen ?? u.joined ?? -Infinity);
+    return age < 7 * DAY ? 'week' : age < 30 * DAY ? 'month' : age < Infinity ? 'old' : null;
+  };
   const requireOther = (me, username) => {
     if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
     return q('SELECT * FROM users WHERE username = ?').get(username) ?? fail(404, 'no_user');
@@ -707,9 +720,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
       limit(`new|${clientIp(req)}`, 10, 3_600_000);
       limit('new', 300, 3_600_000);
-      q(`INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(username, name, isFirst ? 1 : 0, salt, sha256(authKey), publicKey, wrappedKey);
+      q(`INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key, joined)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(username, name, isFirst ? 1 : 0, salt, sha256(authKey), publicKey, wrappedKey, Date.now());
       startSession(req, res, username);
       if (found) q('DELETE FROM invites WHERE hash = ?').run(found.hash);
       if (found?.inviter && friendsOf(found.inviter).length < MAX_CONTACTS) befriend(username, found.inviter);
@@ -723,6 +736,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const u = q('SELECT * FROM users WHERE username = ?').get(username);
       const ok = timingSafeEqual(sha256(authKey), u ? Buffer.from(u.auth_hash) : Buffer.alloc(32));
       if (!u || !ok) { wrong.forEach(missed); fail(401, 'bad_login'); }
+      if (u.suspended) fail(403, 'suspended'); // sahi password ke baad hi: warna koi bhi pooch leta ke kaun roka hua hai
       limit(`signin|${username}`, 60); // sahi password: sirf be-hisaab sessions na banein
       startSession(req, res, username);
       return { publicKey: u.public_key, wrappedKey: u.wrapped_key };
@@ -1457,14 +1471,47 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
 
     // ---------- admin ----------
+    // Sirf jo server chalane ke liye chahiye. Kis ke kaun dost hain, kis group mein hai, kis device se aata hai: yeh yahan jaan boojh kar nahi.
     'GET /api/admin'({ me }) {
       requireAdmin(me);
+      const accounts = q(`SELECT u.username, u.name, u.is_admin, u.joined, u.last_seen, u.hide_presence, u.suspended, COALESCE(f.n, 0) AS bytes
+                          FROM users u LEFT JOIN (SELECT owner, SUM(size) AS n FROM files GROUP BY owner) f ON f.owner = u.username`).all();
+      const free = diskFree() + minFreeMb * MB;
+      let backup = null; // null: backup band hai. 0: abhi tak koi nahi bana
+      if (backupPath && backupDays) try { backup = lastBackup(backupPath); } catch { backup = 0; }
       return {
-        join: setting('join'), users: q('SELECT COUNT(*) n FROM users').get().n, maxUsers,
-        online: [...sockets.keys()].filter(isOnline).length,
-        storedMb: Math.round(q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n / 1048576), maxStorageMb,
+        join: setting('join'), users: accounts.length, maxUsers,
+        accounts: accounts.map((u) => ({
+          username: u.username, name: u.name, isAdmin: !!u.is_admin, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended,
+        })),
+        invites: q('SELECT COUNT(*) n FROM invites WHERE expires > ?').get(Date.now()).n,
+        files: accounts.reduce((n, u) => n + u.bytes, 0), text: written(), most: maxStorageMb * MB,
+        free: Number.isFinite(free) ? free : null, backup,
         reports: q('SELECT r.*, u.name FROM reports r JOIN users u USING (username) ORDER BY r.id DESC LIMIT 100').all(),
       };
+    },
+    /** Rokna: account aur us ka sab kuch waisa hi rehta hai, bas wapas ijazat milne tak login nahi. */
+    'POST /api/suspend'({ me, body }) {
+      requireAdmin(me);
+      const u = requireOther(me, body.username);
+      if (typeof body.on !== 'boolean') fail(400, 'bad_request');
+      if (u.is_admin) fail(400, 'admin_stays');
+      q('UPDATE users SET suspended = ? WHERE username = ?').run(body.on ? u.suspended ?? Date.now() : null, u.username);
+      if (body.on) {
+        q('DELETE FROM invites WHERE inviter = ?').run(u.username);
+        endAll(u.username);
+      }
+      return { ok: true };
+    },
+    'POST /api/log-out-user'({ me, body }) {
+      requireAdmin(me);
+      endAll(requireOther(me, body.username).username);
+      return { ok: true };
+    },
+    'POST /api/cancel-invites'({ me }) {
+      requireAdmin(me);
+      q('DELETE FROM invites').run();
+      return { ok: true };
     },
     'POST /api/join-mode'({ me, body }) {
       requireAdmin(me);
