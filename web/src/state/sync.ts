@@ -91,8 +91,8 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
   const same = s.me?.secretKey === saved.secretKey;
   const self = same && s.me?.publicKey === data.me.publicKey ? s.me.self : crypt.sharedKey(data.me.publicKey, saved.secretKey);
   const mine = keptProfile(data.me.profile, data.me.username, self);
-  const { username, name, isAdmin, publicKey } = data.me;
-  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, mood: mine?.mood ?? null, birthday: mine?.birthday ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
+  const { username, name, role = null, publicKey } = data.me;
+  const me: Me = { username, name, role, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, mood: mine?.mood ?? null, birthday: mine?.birthday ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
 
   if (mineNewer && s.me?.username === username) {
     const { name, photo, about, look, mood, birthday } = s.me;
@@ -559,6 +559,7 @@ function onEvent(e: ServerEvent) {
   if (!s.me) return;
   if (e.type === 'stories') return void loadStories();
   if (e.type === 'things') return thingsAt(e.n);
+  if (e.type === 'announcement') return set({ server: { ...s.server, announcement: e.announcement } });
   if (e.type === 'note') return noteCame(e.note);
   if (e.type === 'note-gone') return noteGone(e.chat, e.id);
   if (e.type === 'message' || e.type === 'members' || e.type === 'chats') seen();

@@ -1,0 +1,61 @@
+// Server se baat, aur us ke jawab ki shakal.
+import * as crypt from '../lib/crypto';
+import { pins, session } from '../lib/local';
+import type { Announcement, Role, Sealed } from '../types';
+
+export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean }
+export interface Report { id: number; username: string; name: string; reporter: string; reason: string; ts: number }
+export interface Day { day: string; active: number; messages: number; space: number }
+export interface LogLine { id: number; ts: number; who: string; what: string; target: string | null; more: string | null }
+export interface ServerState {
+  join: 'open' | 'invite'; invites: number; announcement: Announcement | null;
+  backup: number | null; // null: band. 0: abhi tak koi nahi bana
+  backupDays: number; backingUp: boolean; backupFailed: boolean; logDays: number; log: LogLine[];
+}
+export interface Data {
+  role: Role; users: number; maxUsers: number; version: string; accounts: Account[]; reports: Report[]; days: Day[]; today: string;
+  files: number; text: number; most: number; free: number | null;
+  server: ServerState | null; // moderator ko nahi milta
+}
+
+const SAY: Record<string, string> = {
+  offline: 'Cannot reach the server. Check your connection and try again.', bad_password: 'Incorrect password.', too_many: 'Too many attempts. Try again in a few minutes.',
+  no_user: 'This account no longer exists.', higher_role: 'You can only do this to someone with a lower role than yours.', not_allowed: 'Your role does not allow this.',
+  is_suspended: 'This account is suspended. Allow it again first.', no_backup: 'Backups are turned off on this server.', too_long: 'The announcement is too long.',
+};
+export class Problem extends Error { constructor(readonly code: string) { super(SAY[code] ?? 'Something went wrong. Please try again.'); } }
+export async function api<T = unknown>(path: string, body?: object): Promise<T> {
+  let res, data;
+  try {
+    res = await fetch(`/api/${path}`, { signal: AbortSignal.timeout(20_000), ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+    data = await res.json();
+  } catch { throw new Problem('offline'); }
+  if (!res.ok) throw new Problem(data.error);
+  return data;
+}
+
+/** Password server ko nahi jata: login ki tarah yahin us se key banti hai. */
+export async function keyOf(username: string, password: string) {
+  const { salt } = await api<{ salt: string }>('salt', { username });
+  await crypt.ready;
+  return crypt.loginKeys(password, salt).authKey;
+}
+
+/** Tasveerein yahin khulti hain, isi browser ki chaabi se: sirf un ki jo chat app mein bhi dikhti hain. Kuch ghalat ho to bas naam ke harf rehte hain. */
+export async function openPhotos(username: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const saved = session.get();
+  if (saved?.username !== username) return out;
+  const { people } = await api<{ people: { username: string; publicKey: string; profile: Sealed }[] }>('admin-photos');
+  await crypt.ready;
+  const known = pins.all(username);
+  for (const [i, p] of people.entries()) {
+    if (i % 20 === 19) await new Promise((go) => { setTimeout(go); }); // sainkron hon to bhi safha na ruke
+    if (known[p.username] && known[p.username] !== p.publicKey) continue; // chat app bhi badli hui key wale ki photo nahi dikhati
+    try {
+      const photo = crypt.unseal(p.profile, { from: p.username, chat: 'profile' }, crypt.sharedKey(p.publicKey, saved.secretKey))?.photo;
+      if (typeof photo === 'string') out.set(p.username, URL.createObjectURL(new Blob([Uint8Array.from(atob(photo), (c) => c.charCodeAt(0))], { type: 'image/jpeg' })));
+    } catch { /* is ki tasveer nahi khuli */ }
+  }
+  return out;
+}

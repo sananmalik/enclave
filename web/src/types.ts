@@ -107,7 +107,7 @@ export interface Person {
 export interface Me {
   username: string;
   name: string;
-  isAdmin: boolean;
+  role: Role | null;
   publicKey: string;
   secretKey: string;
   self: Uint8Array;
@@ -144,19 +144,24 @@ export interface RawChat {
   owner?: string; info?: (Sealed & { from: string }) | null; ttl?: number; admins?: string[]; announce?: boolean; slow?: number; asking?: string[];
   pinned?: RawMessage[]; // purane server ya purani saved list mein nahi hota
 }
+/** Server chalane wale ka sab ko paigham. until null: jab tak hataya na jaye. */
+export interface Announcement { id: string; text: string; ts: number; until: number | null }
+/** Server par kaam: owner aik hi hota hai. null: aam user. */
+export type Role = 'owner' | 'admin' | 'moderator';
 export interface Settings {
   ttlDays: number;
   maxFile: number;
   vapid: string;
   canInvite: boolean;
   reports: number;
+  announcement?: Announcement | null; // purana server nahi deta
   requests: Stub[];
   sent: Stub[];
   blocked: Stub[];
 }
 export interface MeResponse extends Settings {
   renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
-  me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
+  me: { username: string; name: string; role?: Role | null; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
   members: (Omit<Person, 'keyChanged' | 'verified' | 'wasVerified' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
   things?: number; // apni cheezein kitni dafa badlin; purana server nahi deta
@@ -171,6 +176,7 @@ export type FreshList = Omit<MeResponse, 'me' | 'members' | 'chats'> & {
 };
 export type ServerEvent =
   | { type: 'members' }
+  | { type: 'announcement'; announcement: Announcement | null }
   | { type: 'stories' }
   | { type: 'note'; chat: string; note: RawNote }
   | { type: 'note-gone'; chat: string; id: number }

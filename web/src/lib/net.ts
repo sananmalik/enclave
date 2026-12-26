@@ -36,7 +36,7 @@ const ERRORS: Record<string, string> = {
   poll_closed: 'This poll has closed.',
   bad_password: 'Incorrect password.',
   suspended: 'This account is suspended. Ask the person who runs this server.',
-  admin_stays: 'The admin account cannot be deleted.',
+  owner_stays: 'You own this server. Make someone else the owner first, on the admin page.',
   offline: 'Cannot reach the server. Check your internet connection.',
 };
 export class Failure extends Error {

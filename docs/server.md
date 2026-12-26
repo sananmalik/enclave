@@ -38,7 +38,7 @@ sudo tailscale funnel --bg 3000
 
 The script copies existing data to `enclave-backups` next to the project folder, then starts the new version. Accounts and messages are kept. Once data from version 1 has been converted, version 1 can no longer read it, so keep the backup.
 
-On a first install, get the invite code for the admin account with:
+On a first install, get the invite code for the first account, the owner, with:
 
 ```bash
 sudo docker logs baithak
@@ -83,7 +83,7 @@ MESSAGE_DAYS=7
 docker compose up -d --build
 ```
 
-HTTPS is set up automatically. The invite code for the admin account is in the log:
+HTTPS is set up automatically. The invite code for the first account, the owner, is in the log:
 
 ```bash
 docker compose logs app
@@ -101,7 +101,7 @@ docker compose up -d --build
 
 ## Backups
 
-The server makes a full backup when it first starts and then every day, and keeps the newest three. They are in `enclave-backups`, next to the project folder. Photos and files that have not changed are not stored twice. `update.sh` also keeps a copy from before each of the last three updates.
+The server makes a full backup when it first starts and then every day, and keeps the newest three. They are in `enclave-backups`, next to the project folder. Photos and files that have not changed are not stored twice. To make one at once, for example before a change, use **Back up now** on the portal's Server page. A second backup on the same day replaces the first. `update.sh` also keeps a copy from before each of the last three updates.
 
 See the backups:
 
@@ -171,20 +171,46 @@ sudo bash check.sh
 | No new backup | The reason is in `sudo docker logs baithak` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
 
-## The admin page
+## The admin portal
 
-The first account is the admin. On a computer, open **Settings > Admin**, or go to `/admin` on your address. The page asks for your password again and locks after 10 minutes without use. It does not open on phones.
+The first account is the owner of the server. On a computer, open **Settings > Admin**, or go to `/admin` on your address. The page asks for your password again and locks after 10 minutes without use. It does not open on phones.
 
 | Page | What it is for |
 |---|---|
-| Overview | Anything that needs attention, and the main numbers |
-| Accounts | Search and sort every account. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
+| Overview | Anything that needs attention, the main numbers, and graphs of active people, messages, new accounts and space |
+| Accounts | Search, filter and sort every account, and open one to see its details. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
 | Reports | What people reported, with the same choices |
-| Server | Who may create an account, unused invite links, space used, free disk space and the last backup |
+| Roles | Who helps you run the server, and what each role can do |
+| Announcement | A short message above everyone's chats, for some hours or until you remove it |
+| Activity log | Who did what in the portal in the last 180 days |
+| Server | Who may create an account, unused invite links, space used, free disk space, the last backup and **Back up now** |
+
+### Roles
+
+| | Owner | Admin | Moderator |
+|---|---|---|---|
+| See accounts and the overview | Yes | Yes | Yes |
+| Review and dismiss reports | Yes | Yes | Yes |
+| Suspend accounts and log them out | Yes | Yes | Yes |
+| Delete accounts | Yes | Yes | |
+| Change who can join, and cancel invite links | Yes | Yes | |
+| Publish announcements | Yes | Yes | |
+| Start a backup | Yes | Yes | |
+| See the activity log | Yes | Yes | |
+| Give and take away roles | Yes | | |
+| Hand the server over | Yes | | |
+
+- Nobody can act on someone with the same role or a higher one.
+- There is always exactly one owner. To change it, use **Hand the server over** on the Roles page, which asks for your password. You become an admin. The owner cannot delete their own account before that.
+- When updating from an older version, the oldest admin account becomes the owner, and any others stay admins.
+
+### Using it
 
 - **Suspend** when you need time to decide. The account and its messages stay, scheduled messages wait, and you can allow it again. **Delete** cannot be undone, so you type the username first.
 - **Log out** helps someone who lost a phone. They log in again with their password.
-- The page does not show anyone's messages, contacts, groups or devices. [Security](security.md#who-sees-whom) lists what it shows.
+- The graphs of active people, messages and space start on the day you update to a version that has them. The server did not count these before.
+- An announcement is not encrypted, so do not write anything private in it.
+- The portal does not show anyone's messages, contacts, groups or devices. [Security](security.md#who-sees-whom) lists what it shows.
 
 ## Good to know
 

@@ -44,10 +44,14 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
-- Reports reach the admin with the text the reporter wrote.
-- The admin page lists every account: name, username, when it was created, how much space its files take, and roughly when it was last active (this week, this month, or longer ago). For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts, groups, devices or an exact last seen.
-- Being logged in is not enough to use the admin page. It asks for the password again, and the server refuses every admin request until then. The page locks after 10 minutes without use, and the server stops accepting its requests 15 minutes after the last one. The password itself is never sent, as with logging in.
-- The admin can log an account out everywhere, suspend it or delete it. A suspended account cannot log in until the admin allows it again, its unused invite links stop working, and nothing else is deleted.
+- Reports reach the owner, admins and moderators with the text the reporter wrote. A report about one of them is shown only to someone with a higher role, and the owner sees every report.
+- The admin portal lists every account: name, username, when it was created, how much space its files take, and roughly when it was last active (this week, this month, or longer ago). For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts, groups, devices or an exact last seen.
+- Profile photos in the portal are only of people whose photo the viewer can already see in their own chats. They arrive encrypted and are opened in the viewer's browser. Everyone else is shown with initials.
+- The graphs in the portal are counts for a whole day: how many people were active, how many messages were sent, and how much space was used. The server does not write down who they were. People who hide their last seen are in the count, without a name.
+- An announcement is not encrypted. The server stores its text and sends it to everyone who is logged in.
+- Being logged in is not enough to use the portal, even with a role. It asks for the password again, and the server refuses every admin request until then. The page locks after 10 minutes without use, and the server stops accepting its requests 15 minutes after the last one. The password itself is never sent, as with logging in.
+- Moderators can log an account out everywhere or suspend it. Admins can also delete it. Nobody can do this to someone with the same role or a higher one, except the owner, who is above everyone. [Roles](server.md#roles) has the full table. The activity log shows the owner and admins who did what.
+- A suspended account cannot log in until it is allowed again, its unused invite links stop working, and nothing else is deleted.
 
 ## In detail
 
@@ -132,7 +136,10 @@ When you log out, everything in this table that belongs to your account is eithe
 |---|---|
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
-| When an account was created, and whether it is suspended | **Visible to the server**, and to the admin. Accounts made before this was added have no date |
+| When an account was created, and whether it is suspended | **Visible to the server**, and in the admin portal. Accounts made before this was added have no date |
+| Roles and announcements | **Visible to the server**. Roles are shown in the admin portal, and an announcement to everyone |
+| Activity log of the admin portal | **Visible to the server**: who did what, to which account, and when. Kept for 180 days, and shown to the owner and admins |
+| Daily numbers for the graphs | **Visible to the server**: people active, messages sent and space used on each day, without names. Kept for 400 days |
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server**. It also knows which message a file belongs to, and adds up the sizes for the "Photos and files" page. It does not know a file's name or whether it is a photo |
 | Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
 | IP addresses | Not saved by the app; network and hosting providers may have them |

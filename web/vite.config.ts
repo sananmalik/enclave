@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import type { Helpers, Rule } from 'postcss';
+import { build } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const out = fileURLToPath(new URL('../public', import.meta.url));
@@ -42,6 +43,19 @@ const honestHover = {
   },
 };
 
+const target = ['chrome111', 'safari16.4', 'firefox114'];
+/** Admin ka portal (admin.html, src/admin) alag banta hai: us ka React aur code apni file mein rehta hai, chat app ka aik harf bhi nahi badalta. */
+const buildPortal = () => build({
+  configFile: false,
+  root: fileURLToPath(new URL('.', import.meta.url)),
+  logLevel: 'warn',
+  plugins: [react()],
+  build: {
+    outDir: out, emptyOutDir: false, copyPublicDir: false, target, modulePreload: { polyfill: false }, assetsInlineLimit: 0,
+    rollupOptions: { input: { admin: fileURLToPath(new URL('admin.html', import.meta.url)) }, output: { entryFileNames: 'admin.js', chunkFileNames: 'admin-[name].js', assetFileNames: 'admin[extname]' } },
+  },
+});
+
 export default defineConfig({
   css: { postcss: { plugins: [honestHover] } },
   define: { __VERSION__: JSON.stringify(version) },
@@ -61,11 +75,12 @@ export default defineConfig({
     buildStart() {
       if (existsSync(out)) for (const f of readdirSync(out)) if (!f.endsWith('.apk')) rmSync(`${out}/${f}`, { recursive: true });
     },
+    async closeBundle() { await buildPortal(); },
   }],
   build: {
     outDir: out,
     emptyOutDir: false,
-    target: ['chrome111', 'safari16.4', 'firefox114'],
+    target,
     modulePreload: { polyfill: false },
     assetsInlineLimit: 0, // CSP data: ki ijazat nahi deta
     // Naam saada aur aik hi folder mein: server aur Android app dono inhein seedha dete hain (ETag se taaza rehti hain).

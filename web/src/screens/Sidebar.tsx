@@ -9,7 +9,7 @@ import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything, lockNow, markUnread, MAX_FOLDERS, setCompact, setSnow, toggleArchive } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
-import { NewStrip, NotifyStrip } from '../dialogs/Notifications';
+import { AnnouncementStrip, NewStrip, NotifyStrip } from '../dialogs/Notifications';
 import { chatList, contacts, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { freshWall } from '../lib/board';
@@ -163,6 +163,7 @@ export function Sidebar() {
         </div>
       )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
+      <AnnouncementStrip />
       {newer ? <NewStrip /> : !offline && !away && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
       {board ? <Board /> : stories ? <Stories /> : <ChatList search={search} filter={filter} />}
       {search.trim().length >= 2 && <Hits search={search} />}

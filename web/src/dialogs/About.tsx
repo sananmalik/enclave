@@ -39,14 +39,14 @@ export function AboutPage() {
 }
 
 function State({ about }: { about: About }) {
-  const { isAdmin } = useMe();
+  const { role } = useMe();
   const newest = about.releases[0];
   // Android app apni files khud rakhti hai: server naya ho jaye to app purani reh sakti hai
   if (native && about.version !== __VERSION__) return <div className="about-new"><strong>The server is on version {about.version}</strong><span>Ask the person who runs it for the matching app.</span></div>;
   if (about.update && newest) return (
     <div className="about-new">
       <strong>Version {shortVersion(newest.version)} is available</strong>
-      <span>{isAdmin ? 'Run "sudo bash update.sh" on the server with the new files.' : 'The person who runs this server can install it.'}</span>
+      <span>{role === 'owner' ? 'Run "sudo bash update.sh" on the server with the new files.' : 'The person who runs this server can install it.'}</span>
     </div>
   );
   if (about.update === false) return <span className="about-good"><Icon name="one" />Up to date</span>;
