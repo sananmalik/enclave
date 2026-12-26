@@ -387,7 +387,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .qr, .qr * { stroke: none; } /* baqi icons ki lakeer yahan khane bhar deti hai */
 .qr { display: block; width: min(220px, 70%); height: auto; margin: 6px auto; border-radius: 10px; }
 /* app ka taala: lagte waqt foran, khulte waqt narmi se. Harkat sirf transform aur opacity ki */
-.lock { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: max(18px, env(safe-area-inset-top)) 20px max(14px, env(safe-area-inset-bottom)); border-radius: 0; background: var(--room); transform: none; transition: opacity .3s .14s, overlay .44s allow-discrete, display .44s allow-discrete; }
+.lock { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: max(18px, env(safe-area-inset-top)) 20px max(14px, env(safe-area-inset-bottom)); border-radius: 0; background: var(--room); transform: none; transition: opacity .18s .06s, overlay .24s allow-discrete, display .24s allow-discrete; }
 .lock[open] { display: grid; transition: none; }
 .lock-box { display: grid; align-content: center; justify-items: center; gap: clamp(12px, 2.6dvh, 24px); width: min(330px, 100%); min-height: 100%; margin: auto; }
 .lock-top { display: grid; justify-items: center; text-align: center; } .lock-top h2 { margin: 12px 0 0; }
@@ -398,7 +398,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .lock-window.no { animation: lock-no .42s; } .lock-window.no .avatar > svg { animation: none; }
 .lock-window.lit > i { background: var(--lamp); } .lock-window.lit .avatar > svg { animation: lock-up .42s var(--hop); } @keyframes lock-up { 40% { transform: translateY(-16%) scale(1.04); } }
 @keyframes lock-no { 15%, 55% { transform: translateX(-9px); } 35%, 75% { transform: translateX(9px); } }
-.lock:not([open]) :is(.pin, .lock-forgot) { opacity: 0; transform: translateY(26px); transition: opacity .2s, transform .34s var(--glide); }
+.lock:not([open]) :is(.pin, .lock-forgot) { opacity: 0; transform: translateY(26px); transition: opacity .12s, transform .24s var(--glide); }
 .lock-forgot { padding: 10px 14px 8px; color: var(--soft); font-size: calc(16px * var(--text)); font-weight: 600; } .lock-forgot:hover { color: var(--ink); }
 .pin-note { min-height: 1.35em; color: var(--soft); font-size: calc(16.5px * var(--text)); line-height: 1.35; text-align: center; text-wrap: balance; } .pin-note.error { color: var(--bad); animation: none; }
 .pin { display: grid; justify-items: center; gap: clamp(14px, 2.6dvh, 24px); width: 100%; outline: 0; }

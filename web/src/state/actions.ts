@@ -2,7 +2,7 @@
 import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
 import { addFinger, dropFinger } from '../lib/finger';
-import { pinHash } from '../lib/pin';
+import { coolPin, pinHash } from '../lib/pin';
 import { buzz } from '../lib/haptic';
 import { buzzing, compactList, appLock, lockFails, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
@@ -456,10 +456,19 @@ export async function setPin(pin: string) {
   lockFails.clear();
   set({ lockOn: true });
 }
+/** Purana bhari hash: sahi PIN mil gaya, to agli dafa ke liye halka likh lo. Is dauran PIN badla ya hata ho to kuch nahi. */
+async function lighten(pin: string, was: string) {
+  if (appLock.get()?.hash !== was) return;
+  const made = await pinHash(pin);
+  const lock = appLock.get();
+  if (lock?.hash === was) appLock.set({ ...lock, ...made });
+  if (!get().locked && !get().pin) coolPin();
+}
 export async function checkPin(pin: string) {
   const lock = appLock.get();
-  if (!lock || (await pinHash(pin, lock.salt)).hash !== lock.hash) return false;
+  if (!lock || (await pinHash(pin, lock.salt, lock.mb ?? crypt.OLD_PIN_MB)).hash !== lock.hash) return false;
   if (!lock.len) appLock.set({ ...lock, len: pin.length });
+  if (lock.mb !== crypt.PIN_MB) setTimeout(() => void lighten(pin, lock.hash), 1500); // khulne ki harkat ke baad
   return true;
 }
 /** Phone ek dafa ungli mangta hai. false: user ne mana kiya ya phone na maana. */

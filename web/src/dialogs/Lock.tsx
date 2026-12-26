@@ -2,6 +2,7 @@
 // Taala lagte hi aap ka kirdaar apni khirki mein so jata hai. Khule to jaagta hai aur batti jal uthti hai.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { askFinger, canFinger, fingerName, prompting, stopFinger } from '../lib/finger';
+import { OLD_PIN_MB } from '../lib/crypto';
 import { hue } from '../lib/format';
 import { buzz } from '../lib/haptic';
 import { appLock, LOCK_AFTERS, lockAfter, lockFails, waitAfter } from '../lib/local';
@@ -241,7 +242,7 @@ export function LockScreen() {
   useLayoutEffect(() => {
     if (locked) { wait.reread(); ref.current!.showModal(); } else ref.current!.close();
   }, [locked]);
-  useEffect(() => { if (!locked) return; warmPin(); return coolPin; }, [locked]);
+  useEffect(() => { if (!locked) return; warmPin(appLock.get()?.mb ?? OLD_PIN_MB); return coolPin; }, [locked]);
 
   const open = () => { wait.right(); buzz('ok'); set({ locked: false, lockedNow: false }); };
   const scan = async (byHand: boolean) => {

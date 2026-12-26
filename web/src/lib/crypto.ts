@@ -62,8 +62,10 @@ export const loginKeys = derive;
 
 /** App lock ka PIN: thora dheema hash, taake device par likha hash seedha na khule. */
 export const newSalt = () => b64(s.randombytes_buf(s.crypto_pwhash_SALTBYTES));
-export function pinHash(pin: string, salt: string) {
-  const hash = s.crypto_pwhash(32, pin, unb64(salt), s.crypto_pwhash_OPSLIMIT_INTERACTIVE, s.crypto_pwhash_MEMLIMIT_INTERACTIVE, s.crypto_pwhash_ALG_ARGON2ID13);
+export const PIN_MB = 19;      // OWASP ki Argon2id sifarish (19 MB, 2 chakkar). 64 MB par phone ko ek second lagta tha
+export const OLD_PIN_MB = 64;  // 6.1.2 tak ke taale
+export function pinHash(pin: string, salt: string, mb: number) {
+  const hash = s.crypto_pwhash(32, pin, unb64(salt), 2, mb * 1024 * 1024, s.crypto_pwhash_ALG_ARGON2ID13);
   return { salt, hash: b64(hash) };
 }
 

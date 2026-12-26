@@ -46,10 +46,12 @@ test('har device par us ka apna naam', () => {
 test('PIN ka hash worker mein bhi harf-ba-harf wohi', async () => {
   await crypt.ready;
   const salt = crypt.newSalt();
+  for (const mb of [crypt.PIN_MB, crypt.OLD_PIN_MB]) {
   const answer = await new Promise((done) => {
     const self: Record<string, unknown> = { sodium: (globalThis as unknown as { sodium: unknown }).sodium, postMessage: done };
     new Function('self', 'importScripts', readFileSync(new URL('../public/pin-worker.js', import.meta.url), 'utf8'))(self, () => {});
-    (self.onmessage as (e: unknown) => void)({ data: { lib: '', pin: '2758', salt } });
+    (self.onmessage as (e: unknown) => void)({ data: { lib: '', pin: '2758', salt, mb } });
   });
-  expect(answer).toBe(crypt.pinHash('2758', salt).hash);
+  expect(answer).toBe(crypt.pinHash('2758', salt, mb).hash);
+  }
 });

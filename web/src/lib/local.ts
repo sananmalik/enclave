@@ -49,6 +49,7 @@ export const reminders = perUser<Reminder>('reminders'); // cid ke hisaab se
 export interface Lock {
   salt: string;
   hash: string;
+  mb?: number;     // hash kitni memory se bana; purane taalon mein nahi likha (64)
   len?: number;    // kitne hindsay: poore hote hi khud khul jaye. Purane taalon mein nahi, pehli dafa khulne par likha jata hai
   finger?: string; // ungli ki chabi ka pata; na ho to sirf PIN
 }
