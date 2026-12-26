@@ -110,8 +110,12 @@ export function usedFile(file: string, data: Uint8Array) {
 }
 
 const dead = new Set<string>(); // is dafa mite hue: raste mein aati file baad mein na rakhi jaye
+const hearers: ((chat: string, ids: readonly number[]) => void)[] = [];
+/** Message mite to khabar: mitane ke saare raste yahin se guzarte hain. */
+export const onDropped = (fn: (typeof hearers)[number]) => { hearers.push(fn); };
 export function dropMessages(chat: string, ids: readonly number[]) {
   for (const id of ids) dead.add(`${chat} ${id}`);
+  for (const fn of hearers) fn(chat, ids);
   for (const [file, k] of all) if (k.chat === chat && ids.includes(k.id)) remove(file);
 }
 /** Server ka taaza safha: us ke hisse ki jo file us mein nahi, us ka message mit chuka hai. */
@@ -122,5 +126,10 @@ export const dropChat = (chat: string) => dropMissing(chat, 0, Infinity, new Set
 export function onlyChats(chats: ReadonlySet<string>) {
   for (const [file, k] of all) if (!chats.has(k.chat)) remove(file);
 }
-export const shelfSize = () => { let bytes = 0; for (const k of all.values()) bytes += k.size; return { files: all.size, bytes }; };
+/** chat na ho to poori almari. */
+export const shelfSize = (chat?: string) => {
+  let files = 0, bytes = 0;
+  for (const k of all.values()) if (!chat || k.chat === chat) { files++; bytes += k.size; }
+  return { files, bytes };
+};
 export const emptyShelf = () => { for (const file of [...all.keys()]) remove(file); };

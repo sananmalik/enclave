@@ -7,6 +7,7 @@ import { FolderEditor, FolderPicker } from './dialogs/Folders';
 import { GameMaker, LudoRoom } from './dialogs/Game';
 import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
+import { Clearing } from './dialogs/Library';
 import { OnceViewer, Preview } from './dialogs/Media';
 import { Viewer } from './dialogs/Viewer';
 import { Menu } from './dialogs/Menu';
@@ -49,7 +50,7 @@ function Main() {
   const shown = useApp((s) => !!s.current);
   const current = useApp((s) => s.current);
   const wide = useWide();
-  const beside = useApp((s) => !!s.current && s.info?.view === 'chat' && s.info.chat === s.current) && wide;
+  const beside = useApp((s) => !!s.current && !s.settings && (s.info?.view === 'chat' || s.info?.view === 'library') && s.info.chat === s.current) && wide;
   const app = useRef<HTMLDivElement>(null);
   const was = useRef({ beside, current });
   useLayoutEffect(() => {
@@ -68,6 +69,7 @@ function Main() {
       <Menu picks={picks} />
       <Info />
       <Viewer />
+      <Clearing />
       <OnceViewer />
       <Preview />
       <Camera />

@@ -207,6 +207,8 @@ function fillGaps(db) {
       username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
       cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, PRIMARY KEY (note, username));
   `);
+  // Version 17. Chat ki files aur un ki jagah ginne ke liye sirf file wale messages: baqi saari chat disk se nahi parhni parti.
+  db.exec('CREATE INDEX IF NOT EXISTS msgs_files ON msgs (chat, id, file) WHERE file IS NOT NULL');
 }
 
 export function openDb(path) {
@@ -217,7 +219,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 16) upgrade(db, version);
+    if (version < 17) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -236,7 +238,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 16'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 17'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

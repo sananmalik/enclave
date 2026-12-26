@@ -110,6 +110,7 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
     <div className="actions">
       {!inside && <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>}
       {inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
+      {inside && <Act icon="photo" onClick={() => set({ info: { view: 'library', chat: id, root: true } })}>Photos, files and links</Act>}
       {inside && <Act icon="search" onClick={() => document.getElementById('seek-open')?.click()}>Search</Act>}
       {inside && <Act icon="one" onClick={() => set({ picked: { chat: id, cids: new Set() } })}>Select messages</Act>}
       {inside && !locked && <Act icon="clock" onClick={() => set({ schedule: id })}>Schedule a message</Act>}

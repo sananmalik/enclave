@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { fileBlob, onDevice, photoUrl } from '../lib/media';
-import { deviceName } from '../lib/format';
+import { deviceName, sizeText } from '../lib/format';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
@@ -21,6 +21,8 @@ import { Dialog } from '../ui/Dialog';
 import { MoodSign } from '../ui/Mood';
 import { autoOn } from '../lib/auto';
 import { whenText } from '../screens/Message';
+import { leaveLibrary, loadUsage, useUsage } from '../state/library';
+import { Library } from './Library';
 import { Notifications } from './Notifications';
 
 const close = () => set({ info: null });
@@ -29,21 +31,23 @@ export function Info() {
   const info = useApp((s) => s.info);
   const current = useApp((s) => s.current);
   const wide = useWide();
-  const chat = info?.view === 'chat' ? info.chat : null;
-  const beside = wide && !!chat && chat === current; // chauri screen par kamre ke sath, us ke upar nahi
+  const settings = useApp((s) => !!s.settings);
+  const chat = info?.view === 'chat' || info?.view === 'library' ? info.chat : null;
+  const beside = wide && !!chat && chat === current && !settings; // chauri screen par kamre ke sath, us ke upar nahi
   // Band hote waqt bhi wahi shakal rahe, warna jane ki harkat bigar jati hai.
   const look = useRef({ className: '', beside });
   const tint = useApp((s) => (chat ? tintOf(s, chat) : 0));
   if (info) look.current = { className: chat ? `page right${beside ? ` beside k${tint}` : ''}` : 'bottom', beside };
   return (
-    <Dialog id="info" open={!!info} modal={!look.current.beside} onClose={close} labelledby="info-title" className={look.current.className}>
-      {info && <View key={chat ?? info.view} info={info} />}
+    <Dialog id="info" open={!!info} modal={!look.current.beside} onClose={close} onBack={info?.view === 'library' ? leaveLibrary : undefined} labelledby="info-title" className={look.current.className}>
+      {info && <View key={`${info.view} ${chat ?? ''}`} info={info} />}
     </Dialog>
   );
 }
 function View({ info }: { info: InfoView }) {
   switch (info.view) {
     case 'chat': return <ChatInfo id={info.chat} />;
+    case 'library': return <Library id={info.chat} root={!!info.root} />;
     case 'person': return <GroupMember person={info.person} />;
     case 'report': return <Report person={info.person} />;
     case 'forward': return <Forward item={info.item} />;
@@ -286,8 +290,15 @@ function GroupLink({ chat }: { chat: Chat }) {
 }
 
 function Photos({ chat }: { chat: Chat }) {
-  const photos = photosOf(chat).filter((i) => i.content!.file!.thumb).reverse().slice(0, 9);
-  return photos.length > 0 && <section className="lines"><h3>Photos</h3><div className="shots">{photos.map((i) => <Shot key={i.cid} item={i} />)}</div></section>;
+  const photos = photosOf(chat).filter((i) => i.content!.file!.thumb).reverse().slice(0, 3);
+  const use = useUsage((s) => s.chats?.find((c) => c.chat === chat.id));
+  useEffect(() => { void loadUsage(); }, [chat.id]);
+  return (
+    <section className="lines">
+      <Line id="library-open" icon="photo" note={use ? sizeText(use.bytes) : null} onClick={() => set({ info: { view: 'library', chat: chat.id } })}>Photos, files and links</Line>
+      {photos.length > 0 && <div className="shots">{photos.map((i) => <Shot key={i.cid} item={i} />)}</div>}
+    </section>
+  );
 }
 function Shot({ item }: { item: Item }) {
   const file = item.content!.file!;

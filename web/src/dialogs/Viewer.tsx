@@ -30,14 +30,14 @@ export function Viewer() {
 }
 
 type Mode = 'swipe' | 'close' | 'pan' | 'pinch' | 'done' | null;
-function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
+function Media({ item, url, from, among }: NonNullable<Ui['viewer']>) {
   const stage = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLUListElement>(null);
   const name = useApp((s) => personName(s, item.from));
   const chat = useApp((s) => s.chats.get(item.chat));
   const shut = useApp((s) => !s.viewer); // band dialog ka mawad thori der rehta hai: video khamosh
-  const all = useMemo(() => { const list = chat ? mediaOf(chat) : []; return list.some((i) => i.cid === item.cid) ? list : [item]; }, [chat?.items, item.cid]);
+  const all = useMemo(() => { const list = among ?? (chat ? mediaOf(chat) : []); return list.some((i) => i.cid === item.cid) ? list : [item]; }, [among, chat?.items, item.cid]);
   const at = all.findIndex((i) => i.cid === item.cid);
   const [opened] = useState({ cid: item.cid, url });
   const [clean, setClean] = useState(false); // sirf photo: naam aur buttons chhupe hue
@@ -91,9 +91,9 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
   }, [item.cid]);
 
   const show = (next: Item) => {
-    const row = rows.get(next.cid);
+    const row = among ? document.querySelector(`#info [data-file="${CSS.escape(next.cid)}"]`) : rows.get(next.cid);
     row?.scrollIntoView({ block: 'center' }); // band karne par photo apni jagah wapas jaye
-    set({ viewer: { item: next, url: '', from: row?.querySelector('.picture') ?? null } });
+    set({ viewer: { item: next, url: '', from: among ? row ?? null : row?.querySelector('.picture') ?? null, ...(among && { among }) } });
   };
   /** by: ungli ne kitna khiska diya tha. */
   const go = (i: number, by = 0) => {
@@ -208,7 +208,8 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
 
   const { file, text } = item.content!;
   const save = () => void saveFile(isVideo(item) ? file! : { ...file!, name: photoName(file!.name, file!.type) });
-  const leave = (then: () => void) => { set({ viewer: null }); then(); };
+  // Jawab ya edit chat mein hota hai: us ke upar khule safhe bhi band.
+  const leave = (then: () => void) => { set({ viewer: null, ...(document.querySelector('#info:modal') && { info: null, settings: null }) }); then(); };
   /** Aayi hui photo par nishan laga kar wapas bhejna: asal message waisa hi rehta hai. */
   const mark = async () => {
     try {

@@ -103,6 +103,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Which contacts you verified | Kept only on your device, with the key you checked. The server is not told |
 | Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |
 | Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
+| Links of a chat | Found on your device, by opening the chat's messages there. The server cannot read messages, so it does not know which ones have a link |
 | Link cards | Made on your device from the link's own text. No website is contacted |
 | Message links | Made on your device. A link holds only the chat's id and the message's id, no text. For a direct chat the id is the two usernames, so whoever you send the link to can see them. It opens only for members of that chat. The part after `#` is never sent to the server |
 
@@ -112,7 +113,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 |---|---|
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
-| Names, usernames, group membership, last seen, file sizes | **Visible to the server** |
+| Names, usernames, group membership, last seen, file sizes | **Visible to the server**. It also knows which message a file belongs to, and adds up the sizes for the "Photos and files" page. It does not know a file's name or whether it is a photo |
 | Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
 | IP addresses | Not saved by the app; network and hosting providers may have them |
 | Version check | When someone opens Settings > About, your server asks GitHub for the list of versions, at most about once an hour. GitHub sees your server's internet address, and nothing about the people who use it. `UPDATE_CHECK=0` turns it off |

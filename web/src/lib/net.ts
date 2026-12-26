@@ -10,7 +10,7 @@ const ERRORS: Record<string, string> = {
   too_many: 'Too many attempts. Please try again in a few minutes.',
   too_big: 'This file is too large.',
   storage_full: 'The server is out of storage. Please tell the admin.',
-  quota_full: 'You have used all of your file storage. Delete some files you sent and try again.',
+  quota_full: 'Your file storage is full. Delete some files you sent, in Settings, Storage and data.',
   server_full: 'This server is not accepting new accounts right now.',
   no_user: 'No one was found with that username.',
   no_chat: 'You can only message people who are your contacts.',

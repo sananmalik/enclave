@@ -107,7 +107,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, 
 |---|---|
 | Account | `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `privacy`, `devices`, `device-end`, `delete-account` |
 | Messages | `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote` |
-| Files | `file` |
+| Files | `file`, `files` (one chat's files, 50 at a time, by date or size), `storage` (how much each chat uses) |
 | Groups | `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave` |
 | Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |

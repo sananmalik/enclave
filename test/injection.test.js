@@ -123,7 +123,7 @@ const VALID = {
   remove: () => ({ username: 'omar' }),
 };
 const ADMIN = new Set(['join-mode', 'dismiss', 'remove']);
-const QUERIES = { messages: ['chat', 'before', 'gone'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
+const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */
 function unharmed(r, what) {
@@ -157,7 +157,7 @@ test('address, cookie aur headers par hamla', async () => {
   for (const [path, fields] of Object.entries(QUERIES)) {
     for (const field of fields) {
       for (const attack of words) {
-        const query = new URLSearchParams({ ...(path === 'messages' && { chat }), ...(path === 'edits' && { id: message.id }), [field]: attack });
+        const query = new URLSearchParams({ ...((path === 'messages' || path === 'files') && { chat }), ...(path === 'edits' && { id: message.id }), [field]: attack });
         unharmed(await call('sara', `${path}?${query}`), `${path}?${query}`);
       }
     }

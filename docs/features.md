@@ -37,6 +37,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom, tap to see only the photo, and pull down to close
 - Reply to, forward or save an open photo, or mark it up and send it back. The original message stays as it was
 - View-once photos, which the server deletes once everyone has opened them
+- Every chat and group has a page with all its photos, videos, files, voice notes and links, by date or largest first. It shows how much space they use. Select any of them to save or delete, for yourself or, for the ones you sent, for everyone
 - Drop files straight into a chat on a computer
 
 ## Groups
@@ -115,7 +116,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Choose what downloads by itself: photos, videos, voice notes, and documents and other files. Photos and voice notes are on at first
 - A setting to use less data: nothing loads until you tap it
 - Photos, videos and files you have opened once open again at once, without internet and without using data
-- See how much space saved chats and files take on the device, and clear them
+- See how much space saved chats and files take on the device, and clear them. A list shows which chats use the most, and one chat can be cleared from the device on its own
 - An About page with the installed version and whether a newer one is out
 
 ## For whoever runs the server

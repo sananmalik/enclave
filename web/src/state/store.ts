@@ -1,6 +1,7 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
 import { autoDownload, type Auto } from '../lib/auto';
+import type { Filed } from '../lib/library';
 import { dropMessages } from '../lib/shelf';
 import { appLock, compactList, lessData, snowfall, starry, type Folder, type Reminder, type Star } from '../lib/local';
 import type { Note, NoteBody, WallNews } from '../lib/board';
@@ -11,6 +12,7 @@ import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
 export interface Draft { text: string; reply: Item | null; edit: Item | null; before?: string }
 export type InfoView =
   | { view: 'chat'; chat: string }
+  | { view: 'library'; chat: string; root?: boolean } // us chat ki photos, files aur links. root: peeche koi safha nahi
   | { view: 'person'; person: Person }
   | { view: 'report'; person: Stub }
   | { view: 'forward'; item: Item }
@@ -22,7 +24,8 @@ export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage' |
 export interface Ui {
   info: InfoView | null;
   sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' } | { menu: 'new' } | { menu: 'who'; chat: string; cid: string; emoji: string }) & { at: Spot | null } | null;
-  viewer: { item: Item; url: string; from: Element | null } | null;
+  viewer: { item: Item; url: string; from: Element | null; among?: readonly Item[] } | null; // among: chat ki bajaye in mein aage peeche
+  clearing: { chat: string; list: readonly Filed[]; links?: boolean } | null; // kaun si cheezein mitani hain, abhi poocha ja raha hai
   once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
   preview: File[] | null;
   camera: 'chat' | 'face' | null; // tasveer kis ke liye
@@ -97,7 +100,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, birthday: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false, noteMaker: null, noteOpen: null };
+const closed: Ui = { info: null, sheet: null, viewer: null, clearing: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, birthday: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false, noteMaker: null, noteOpen: null };
 const nobody = {
   ...closed,
   me: null,
