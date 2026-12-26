@@ -214,6 +214,8 @@ test('login ke baghair ya doosri website se kuch nahi milta', async () => {
   assert.equal((await new Client().call('me')).status, 401);
   assert.equal((await new Client().call('messages?chat=ali:sara')).status, 401);
   assert.equal((await ali.call('invite', {}, { origin: 'https://evil.example' })).error, 'bad_origin');
+  // Same host is not enough: Origin must match the request scheme as well.
+  assert.equal((await ali.call('invite', {}, { origin: base.replace('http://', 'https://') })).error, 'bad_origin');
   await assert.rejects(new Client().listen());
 });
 
@@ -874,6 +876,17 @@ test('messages muddat ke baad delete ho jate hain', async () => {
   assert.equal(app.db.prepare('SELECT COUNT(*) n FROM msgs').get().n, 0);
 });
 
+test('session expire hone par live connection close hota hai aur push rok di jati hai', async () => {
+  const expiring = new Client();
+  assert.equal((await expiring.call('login', { username: 'sara', authKey: sara.authKey })).status, 200);
+  const live = await expiring.listen();
+  const closed = new Promise((resolve) => live.ws.once('close', resolve));
+  app.db.prepare('UPDATE sessions SET expires = ? WHERE hash = ?').run(Date.now() - 1, createHash('sha256').update(expiring.cookie.match(/sid=([^;]+)/)[1]).digest());
+  app.sweep();
+  await closed;
+  assert.equal((await expiring.call('me')).status, 401);
+});
+
 test('logout aur remove se session aur live connection foran khatam', async () => {
   const live = await sara.listen();
   let closed = 0;
@@ -1063,11 +1076,19 @@ test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak
     const sid = b(32);
     const chat = `g:${b(16)}`;
     for (const u of users) own.db.prepare("INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key) VALUES (?1, ?1, 0, '', x'00', '', '')").run(u);
-    own.db.prepare('INSERT INTO sessions (hash, username, expires) VALUES (?, ?, ?)').run(createHash('sha256').update(sid).digest(), users[0], Date.now() + 1e9);
+    const sessionHashes = new Map([[users[0], createHash('sha256').update(sid).digest()]]);
+    own.db.prepare('INSERT INTO sessions (hash, username, expires) VALUES (?, ?, ?)').run(sessionHashes.get(users[0]), users[0], Date.now() + 1e9);
+    // Har mocked live socket ka apna valid database session ho.
+    for (const u of users.slice(1, -1)) {
+      const sessionId = b(32);
+      const hash = createHash('sha256').update(sessionId).digest();
+      sessionHashes.set(u, hash);
+      own.db.prepare('INSERT INTO sessions (hash, username, expires) VALUES (?, ?, ?)').run(hash, u, Date.now() + 1e9);
+    }
     own.db.prepare("INSERT INTO chats (id, kind, owner) VALUES (?, 'group', ?)").run(chat, users[0]);
     for (const u of users) own.db.prepare('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(chat, u);
     // Aakhri shakhs offline hai.
-    for (const u of users.slice(0, -1)) own.sockets.set(u, new Set([{ readyState: 1, send: (t) => heard.get(u).push(JSON.parse(t)), close() {}, sessionHash: Buffer.alloc(32) }]));
+    for (const u of users.slice(0, -1)) own.sockets.set(u, new Set([{ readyState: 1, send: (t) => heard.get(u).push(JSON.parse(t)), close() {}, sessionHash: sessionHashes.get(u) }]));
     const post = async (path, body) => {
       const res = await fetch(`${at}/api/${path}`, { method: 'POST', headers: { cookie: `sid=${sid}`, origin: at, 'content-type': 'application/json' }, body: JSON.stringify(body) });
       return { status: res.status, ...(await res.json()) };
