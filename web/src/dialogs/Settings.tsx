@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { clock, hue, sizeText } from '../lib/format';
 import { appLock, buzzing, lessData, photoQuality } from '../lib/local';
-import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
+import { MOODS, moodNow, type MoodId } from '../lib/mood';
 import { calm, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { emptyShelf, MOST, shelfSize } from '../lib/shelf';
@@ -23,6 +23,7 @@ import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
 import { canBuzz } from '../lib/haptic';
 import { AutoDownload } from './AutoDownload';
+import { birthdayText } from './Birthday';
 import { AppLock } from './Lock';
 
 const close = () => set({ settings: null });
@@ -121,13 +122,12 @@ function Profile() {
   const [changed, setChanged] = useState(false);
   const photo = picked === undefined ? me.photo : picked;
   useEffect(() => setPicked(undefined), [me.photo, JSON.stringify(me.look)]); // character abhi mehfooz hua: purani chuni hui photo us ke upar na lage
-  useEffect(() => { if (changed) document.activeElement?.closest('#profile-form :is(input, select)')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, [changed]); // Save ki patti us khaane ko na dhake jo abhi badla
+  useEffect(() => { if (changed) document.activeElement?.closest('#profile-form input')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, [changed]); // Save ki patti us khaane ko na dhake jo abhi badla
   useEffect(() => { unsaved = changed; return () => { unsaved = false; }; }, [changed]);
   const use = (p: string | null) => { setPicked(p); setChanged(true); };
-  const { busy, error, onSubmit } = useForm(async ({ name = '', about = '', day = '', month = '' }) => {
+  const { busy, error, onSubmit } = useForm(async ({ name = '', about = '' }) => {
     if (!name.trim()) throw failure('bad_name');
-    if (!day !== !month) throw failure('bad_birthday');
-    await saveProfile({ name: name.trim(), photo, about: about.trim(), birthday: readBirthday({ day: Number(day), month: Number(month) }) });
+    await saveProfile({ name: name.trim(), photo, about: about.trim() });
     unsaved = false;
     if (get().settings === 'profile') go('home');
     toast('Your profile is saved.');
@@ -143,7 +143,7 @@ function Profile() {
         <p id="my-username" className="hint">@{me.username}</p>
         <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
         <AboutMe onChange={() => setChanged(true)} />
-        <BirthdayPick />
+        <BirthdayRow />
         <div className="profile-save">{error}<button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>
       {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
@@ -178,16 +178,11 @@ function MoodPick() {
   );
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-function BirthdayPick() {
-  const me = useMe();
-  const [day, setDay] = useState(me.birthday?.day ?? 0);
-  const [month, setMonth] = useState(me.birthday?.month ?? 0);
-  const days = month ? daysIn(month) : 31;
+function BirthdayRow() {
+  const { birthday } = useMe();
   return (
     <fieldset className="birthday"><legend>Birthday</legend>
-      <select name="day" aria-label="Day" value={day || ''} onChange={(e) => setDay(Number(e.target.value))}><option value="">Day</option>{Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>
-      <select name="month" aria-label="Month" value={month || ''} onChange={(e) => { const m = Number(e.target.value); setMonth(m); if (m && day > daysIn(m)) setDay(0); }}><option value="">Month</option>{MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}</select>
+      <Button id="birthday-open" onClick={() => set({ birthday: true })}><span>{birthday ? birthdayText(birthday) : 'Add your birthday'}</span><Icon name="edit" /></Button>
       <p className="hint">Your character wears a party hat that day. Your contacts and people in your groups can see it. No year is saved.</p>
     </fieldset>
   );
