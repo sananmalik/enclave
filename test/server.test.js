@@ -1076,11 +1076,19 @@ test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak
     const sid = b(32);
     const chat = `g:${b(16)}`;
     for (const u of users) own.db.prepare("INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key) VALUES (?1, ?1, 0, '', x'00', '', '')").run(u);
-    own.db.prepare('INSERT INTO sessions (hash, username, expires) VALUES (?, ?, ?)').run(createHash('sha256').update(sid).digest(), users[0], Date.now() + 1e9);
+    const sessionHashes = new Map([[users[0], createHash('sha256').update(sid).digest()]]);
+    own.db.prepare('INSERT INTO sessions (hash, username, expires) VALUES (?, ?, ?)').run(sessionHashes.get(users[0]), users[0], Date.now() + 1e9);
+    // Har mocked live socket ka apna valid database session ho.
+    for (const u of users.slice(1, -1)) {
+      const sessionId = b(32);
+      const hash = createHash('sha256').update(sessionId).digest();
+      sessionHashes.set(u, hash);
+      own.db.prepare('INSERT INTO sessions (hash, username, expires) VALUES (?, ?, ?)').run(hash, u, Date.now() + 1e9);
+    }
     own.db.prepare("INSERT INTO chats (id, kind, owner) VALUES (?, 'group', ?)").run(chat, users[0]);
     for (const u of users) own.db.prepare('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(chat, u);
     // Aakhri shakhs offline hai.
-    for (const u of users.slice(0, -1)) own.sockets.set(u, new Set([{ readyState: 1, send: (t) => heard.get(u).push(JSON.parse(t)), close() {}, sessionHash: Buffer.alloc(32) }]));
+    for (const u of users.slice(0, -1)) own.sockets.set(u, new Set([{ readyState: 1, send: (t) => heard.get(u).push(JSON.parse(t)), close() {}, sessionHash: sessionHashes.get(u) }]));
     const post = async (path, body) => {
       const res = await fetch(`${at}/api/${path}`, { method: 'POST', headers: { cookie: `sid=${sid}`, origin: at, 'content-type': 'application/json' }, body: JSON.stringify(body) });
       return { status: res.status, ...(await res.json()) };
