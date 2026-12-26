@@ -68,17 +68,36 @@ export type Piece = string | { style: Style; inside: Piece[] };
 const STYLED = /(^|[\s([{"'“‘.,!?:;*_~-])([*_~`])(\S|\S[^\n]*?\S)\2(?=$|[\s)\]}"'”’.,!?:;*_~-])/;
 // ||yeh|| chhupa hua (spoiler): dabane par khulta hai.
 const SPOILER = /\|\|(\S|\S[^\n]*?\S)\|\|/;
-export function styled(text: string): Piece[] {
-  const m = STYLED.exec(text);
-  const hid = SPOILER.exec(text);
-  if (hid && (!m || hid.index < m.index + m[1]!.length)) {
-    const before = text.slice(0, hid.index);
-    return [...(before ? styled(before) : []), { style: '|', inside: styled(hid[1]!) }, ...styled(text.slice(hid.index + hid[0].length))];
+// Doosre ki badli hui app kuch bhi bhej sakti hai: likhne ka khana 8,000 par rukta hai, us se kaafi aage aur itni tehon ke baad nishan sirf likhai hain.
+const MOST = 12_000;
+const DEEPEST = 8;
+/** Loop hai, khud ko dobara bulana nahi: warna hazaron nishan wala aik message poori app band kar deta tha. */
+export function styled(text: string, depth = 0): Piece[] {
+  if (depth >= DEEPEST) return text ? [text] : [];
+  const out: Piece[] = [];
+  const end = Math.min(text.length, MOST);
+  let at = 0;
+  let hid: RegExpExecArray | null = null;
+  let hidAt = -1; // chhupi baat kahan hai; Infinity: aage koi nahi, dobara mat dhoondo
+  while (at < end) {
+    const rest = text.slice(at, end);
+    if (hidAt < at) { hid = SPOILER.exec(rest); hidAt = hid ? at + hid.index : Infinity; }
+    const m = STYLED.exec(rest);
+    if (hid && hidAt < Infinity && (!m || hidAt < at + m.index + m[1]!.length)) {
+      if (hidAt > at) out.push(...styled(text.slice(at, hidAt), depth));
+      out.push({ style: '|', inside: styled(hid[1]!, depth + 1) });
+      at = hidAt + hid[0].length;
+      continue;
+    }
+    if (!m) { out.push(rest); break; }
+    const [all, lead, sign, inside] = m as unknown as [string, string, Style, string];
+    const before = rest.slice(0, m.index) + lead;
+    if (before) out.push(before);
+    out.push({ style: sign, inside: sign === '`' ? [inside] : styled(inside, depth + 1) });
+    at += m.index + all.length;
   }
-  if (!m) return text ? [text] : [];
-  const [all, lead, sign, inside] = m as unknown as [string, string, Style, string];
-  const before = text.slice(0, m.index) + lead;
-  return [...(before ? [before] : []), { style: sign, inside: sign === '`' ? [inside] : styled(inside) }, ...styled(text.slice(m.index + all.length))];
+  if (text.length > end) out.push(text.slice(end));
+  return out;
 }
 export const plain = (text: string): string => {
   // Chhupi baat notification aur list mein bhi nahi dikhti.

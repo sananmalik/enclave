@@ -1,7 +1,7 @@
 // Games ki haalat aur chaal bhejna. Chaal poll ke vote ke raste se jati hai: har khiladi ka aik hissa, sab ke liye lock.
 import { create } from 'zustand';
 import * as crypt from '../lib/crypto';
-import { cornersOf, GAME_NAMES, NO_PLAY, ownChain, playLudo, playTtt, stamp, type Game, type GameType, type Ludo, type Play, type Plays, type Ttt } from '../lib/games';
+import { cornersOf, GAME_NAMES, NO_PLAY, ownChain, playLudo, playOf, playTtt, stamp, type Game, type GameType, type Ludo, type Play, type Plays, type Ttt } from '../lib/games';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText } from '../lib/net';
 import type { Item } from '../types';
@@ -18,7 +18,7 @@ const useAhead = create<Readonly<Record<string, Play>>>()(() => ({}));
 const merged = (item: Item, ahead: Play | undefined): Plays => {
   const plays = item.plays ?? {};
   const me = get().me?.username;
-  return me && ahead && ahead.rev > (plays[me]?.rev ?? -1) ? { ...plays, [me]: ahead } : plays;
+  return me && ahead && ahead.rev > (playOf(plays, me)?.rev ?? -1) ? { ...plays, [me]: ahead } : plays;
 };
 const keyOf = (plays: Plays) => Object.keys(plays).sort().map((u) => `${u}:${plays[u]!.rev}:${plays[u]!.t}:${plays[u]!.m.length}:${plays[u]!.m.at(-1)}:${plays[u]!.h.at(-1) ?? ''}`).join('|');
 const done = new Map<string, { key: string; state: Ttt | Ludo }>(); // wohi chaalein: dobara nahi khelte
@@ -54,7 +54,7 @@ function put(item: Item, change: (mine: Play) => Partial<Play>) {
   const now = chat?.items.get(item.cid);
   if (!chat || !now?.id || !now.content?.game || blockedBy(s, chat)) return;
   const me = myself().username;
-  const mine = merged(now, useAhead.getState()[item.cid])[me] ?? NO_PLAY;
+  const mine = playOf(merged(now, useAhead.getState()[item.cid]), me) ?? NO_PLAY;
   const next: Play = { ...mine, ...change(mine), rev: mine.rev + 1, t: Date.now() };
   useAhead.setState({ [item.cid]: next });
   const { id } = now;

@@ -12,10 +12,13 @@ export const session = {
   clear: () => localStorage.removeItem(KEY),
 };
 
+/** Khaali khana jis mein sach much kuch nahi: aam {} mein "constructor" jaisa naam pehle se maujood hota hai, aur koi yehi username rakh le to app toot jati thi. */
+export const blank = <T,>(from: Readonly<Record<string, T>> = {}): Record<string, T> => Object.assign(Object.create(null), from);
+
 function perUser<T>(name: string) {
   const key = (user: string) => `baithak.${name}.${user}`;
   return {
-    all: (user: string) => read<Record<string, T>>(key(user), {}),
+    all: (user: string) => blank(read<Record<string, T>>(key(user), {})),
     set(user: string, id: string, value: T | undefined) {
       const all = this.all(user);
       if (value === undefined) delete all[id]; else all[id] = value;
