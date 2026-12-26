@@ -56,10 +56,11 @@ let shown = 0; // sab se nayi list jo lag chuki; der se aane wala purana jawab u
 const outdated = new Map<string, number>();
 async function refresh(early?: Promise<FreshList>) {
   const turn = ++asked;
+  const before = saves;
   // Wapas aane par server sirf badli hui cheezein deta hai. Milana mumkin na ho to poori list.
   const { data, changed } = wholeList(await (early ?? api<FreshList>(listPath()))) ?? wholeList(await api<FreshList>('me?gone=1'))!;
   if (turn < shown) return;
-  apply(data);
+  apply(data, unsaved > 0 || saves !== before);
   shown = turn;
   if (!get().me) return;
   if (data.renew) fetch('/api/me?brief=1').catch(() => {}); // login ki muddat sirf aam request barha sakti hai
@@ -70,7 +71,8 @@ async function refresh(early?: Promise<FreshList>) {
   // Khuli chat resync() foran dobara mangwata hai; baqi tab jab koi unhein khole.
   set((s) => ({ chats: new Map([...s.chats].map(([id, c]) => [id, c.id === s.current || !changed.has(id) ? c : { ...c, loaded: false }])) }));
 }
-function apply(data: MeResponse) {
+/** mineNewer: is jawab ke dauran apni profile badli hai, us mein purani ho sakti hai. */
+function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
   const saved = session.get();
   if (!saved || saved.username !== data.me.username || crypt.publicKeyOf(saved.secretKey) !== data.me.publicKey) throw failure('signed_out');
   const s = get();
@@ -84,6 +86,11 @@ function apply(data: MeResponse) {
   const mine = keptProfile(data.me.profile, data.me.username, self);
   const { username, name, isAdmin, publicKey } = data.me;
   const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, mood: mine?.mood ?? null, birthday: mine?.birthday ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
+
+  if (mineNewer && s.me?.username === username) {
+    const { name, photo, about, look, mood, birthday } = s.me;
+    Object.assign(me, { name, photo, about, look, mood, birthday });
+  }
 
   let known = pins.all(username);
   const nick = nicknames.all(username);
@@ -141,7 +148,7 @@ function apply(data: MeResponse) {
   if (asked) toast(`${personName(see, asked[1])} wants to join ${chats.get(asked[0])!.title}`);
 
   // Naya dost aaye to meri photo aur status us ke liye bhi lock kar dein.
-  if (mine && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
+  if (mine && !fromDevice && !mineNewer && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
     saveProfile({}, true).catch(() => {});
   }
 }
@@ -153,23 +160,37 @@ function profileReaders() {
   return [...people.values()].filter((p) => !p.keyChanged && !hidden.has(p.username))
     .sort((a, b) => Number(b.friend) - Number(a.friend)).slice(0, 900).map((p) => p.username);
 }
-/** Sirf jo badla woh dein: baqi apni haalat se aata hai, taake aik cheez mehfooz karte hue doosri na mite. */
+let saving: Promise<unknown> = Promise.resolve();
+let unsaved = 0; // kitni tabdeeliyan abhi raste mein hain
+let saves = 0;
+/**
+ * Sirf jo badla woh dein: baqi apni haalat se aata hai, taake aik cheez mehfooz karte hue doosri na mite.
+ * Profile poori aik sath jati hai, is liye aik ke baad aik, aur har dafa kaam hote hi nayi haalat yahin likh di jati hai:
+ * warna list aane se pehle ka agla save (jaise Save ke foran baad mood) purani cheezein wapas likh deta tha.
+ */
 export function saveProfile(change: Partial<Pick<Me, 'name' | 'photo' | 'about' | 'look' | 'mood' | 'birthday'>>, quiet = false) {
-  const { username, name, photo, about, look, mood, birthday } = { ...myself(), ...change };
-  return api('profile', {
-    name, quiet,
-    ...crypt.seal({ kind: 'profile', photo, about, ...(look && { look }), ...(mood && { mood }), ...(birthday && { birthday }) }, { from: username, chat: 'profile', cid: crypt.randomId() }, lockFor(eyes(), [username, ...profileReaders()])),
-  });
+  unsaved++;
+  const job = saving.then(async () => {
+    const { username, name, photo, about, look, mood, birthday } = { ...myself(), ...change };
+    await api('profile', {
+      name, quiet,
+      ...crypt.seal({ kind: 'profile', photo, about, ...(look && { look }), ...(mood && { mood }), ...(birthday && { birthday }) }, { from: username, chat: 'profile', cid: crypt.randomId() }, lockFor(eyes(), [username, ...profileReaders()])),
+    });
+    set((s) => ({ me: s.me && { ...s.me, ...change } }));
+  }).finally(() => { unsaved--; saves++; });
+  saving = job.catch(() => {});
+  return job;
 }
 
-let moods: Promise<unknown> = Promise.resolve();
-/** Mood foran badalta hai, mehfooz peeche hota hai. Aik ke baad aik bhejte hain: jaldi jaldi badlein to aakhri hi rehta hai. */
+let lastMood: Mood | null | undefined;
+/** Mood foran badalta hai, mehfooz peeche hota hai. Jaldi jaldi badlein to aakhri hi rehta hai. */
 export function setMood(mood: Mood | null) {
   const was = myself().mood;
   const wear = (m: Mood | null) => set((s) => ({ me: s.me && { ...s.me, mood: m } }));
   wear(mood);
-  const job = moods.then(() => saveProfile({ mood }));
-  moods = job.catch(() => { if (get().me?.mood === mood) wear(was); });
+  lastMood = mood;
+  const job = saveProfile({ mood });
+  job.then(() => { if (lastMood !== mood && lastMood !== undefined) wear(lastMood); }, () => { if (lastMood === mood) wear(was); });
   return job;
 }
 
@@ -293,7 +314,7 @@ export function openFromOutside(id: string, message: string | null = null) {
 export async function start(early?: Promise<FreshList>) {
   const kept = early && await keptList(session.get()?.username ?? '');
   let quick = false;
-  if (kept) try { apply(kept); quick = true; } catch { /* kisi aur account ki list */ }
+  if (kept) try { apply(kept, false, true); quick = true; } catch { /* kisi aur account ki list */ }
   if (quick) refresh(early).catch((e: unknown) => { if (codeOf(e) === 'signed_out') signOut(); });
   else await refresh(early);
   if (!get().me) return;

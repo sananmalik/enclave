@@ -64,7 +64,7 @@ body {
 }
 ::selection { background: var(--lamp); color: var(--on-lamp); }
 /* Naam, buttons aur menu drag karne se peele nahi hote. Sirf woh likhai khuli hai jo log copy karte hain. */
-body { -webkit-user-select: none; user-select: none; }
+body, dialog { -webkit-user-select: none; user-select: none; } /* dialog: Chrome khule dabbe mein ijazat khud on kar deta hai */
 input, textarea, .about, .safety, .info-id, #own-username, #my-username, .bd-letter, .bd-view .paper p { -webkit-user-select: text; user-select: text; }
 @media (hover: hover) { .bubble .body, .poll-q { -webkit-user-select: text; user-select: text; } } /* phone par message dabane se menu khulta hai */
 h1, h2, h3, p, ol, fieldset { margin: 0; }
@@ -743,7 +743,7 @@ label.person, button.person { cursor: pointer; } label.person:hover, button.pers
 .page-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; height: calc(66px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 14px 0; background: var(--panel); } .page-head h2 { margin: 0; padding-top: 3px; }
 .profile { padding: 14px 26px 22px; }
 .profile .photo-pick { justify-self: start; } .profile .hint { margin: -6px 0 2px; font-size: calc(17px * var(--text)); }
-.profile .primary { display: none; } .profile.changed .primary, .profile .primary:disabled { display: block; animation: rise .18s var(--glide); }
+.profile-save { display: none; } .profile.changed { padding-bottom: 0; } #settings:has(.profile.changed) { padding-bottom: 0; } .profile :is(input, select) { scroll-margin-bottom: 104px; } .profile.changed .profile-save { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; margin: -4px -26px 0; padding: 12px 26px max(16px, env(safe-area-inset-bottom)); background: var(--panel); box-shadow: 0 -1px 0 var(--line); animation: rise .18s var(--glide); } /* hamesha nazar mein: neeche chhupa hua Save log dekhte hi nahi the */
 .info-head { position: relative; display: grid; justify-items: start; padding: 26px 26px 20px; }
 .info-name { font-size: calc(33px * var(--text)); font-weight: 700; line-height: 1.1; letter-spacing: -.015em; margin-top: 18px; overflow-wrap: anywhere; } .info-head p { color: var(--soft); font-size: calc(18px * var(--text)); }
 .lines { padding: 8px 0; } .lines + .lines, .profile + .lines { border-top: 2px solid var(--line); }

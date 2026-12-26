@@ -3,7 +3,7 @@ import * as crypt from '../lib/crypto';
 import { clock, hue, sizeText } from '../lib/format';
 import { appLock, buzzing, lessData, photoQuality } from '../lib/local';
 import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
-import { toast } from '../lib/motion';
+import { calm, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { isWinter } from '../lib/snow';
 import { choosePhoto, takePhoto, setBuzz, setCompact, setSnow, setStars } from '../state/actions';
@@ -26,13 +26,21 @@ import { AppLock } from './Lock';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
+let unsaved = false; // Profile badli hai aur Save nahi dabaya
+/** Safha chhorne se pehle: likha hua khamoshi se zaya na ho. */
+const leave = async (then: () => void) => {
+  if (unsaved && document.querySelector<HTMLDialogElement>('#settings')?.open && !await ask('Your changes are not saved yet. Leave without saving?', 'Leave')) return;
+  unsaved = false;
+  then();
+};
+const home = () => go('home');
 const TITLES: Record<SettingsPage, string> = { home: 'Settings', profile: 'Profile', look: 'Appearance', privacy: 'Privacy', storage: 'Storage and data', about: 'About' };
 
 /** Pehle fehrist, phir har hissa apne safhe par. Escape aur phone ka back button safhe se fehrist par, aur wahan se bahar. */
 export function Settings() {
   const page = useApp((s) => s.settings);
   return (
-    <Dialog id="settings" className="page left" labelledby="settings-title" open={!!page} onClose={close} onBack={() => (get().settings === 'home' ? close() : go('home'))}>
+    <Dialog id="settings" className="page left" labelledby="settings-title" open={!!page} onClose={() => void leave(close)} onBack={() => void leave(get().settings === 'home' ? close : home)}>
       {page && <Pages page={page} />}
     </Dialog>
   );
@@ -48,12 +56,12 @@ function Pages({ page }: { page: SettingsPage }) {
     top.current!.closest('dialog')!.scrollTop = 0;
     (from ?? top.current!).focus({ preventScroll: !from });
   }, [page]);
-  const home = page === 'home';
+  const first = page === 'home';
   return (
     <>
-      <header className="page-head"><Button ref={top} className="icon" aria-label={home ? 'Close' : 'Back to settings'} data-close onClick={() => (home ? close() : go('home'))}><Icon name="back" /></Button><h2 id="settings-title">{TITLES[page]}</h2></header>
-      <div key={page} className={`settings-page${home ? '' : ' inner'}`}>
-        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <AboutPage />}
+      <header className="page-head"><Button ref={top} className="icon" aria-label={first ? 'Close' : 'Back to settings'} data-close onClick={() => void leave(first ? close : home)}><Icon name="back" /></Button><h2 id="settings-title">{TITLES[page]}</h2></header>
+      <div key={page} className={`settings-page${first ? '' : ' inner'}`}>
+        {first ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <AboutPage />}
       </div>
     </>
   );
@@ -112,12 +120,16 @@ function Profile() {
   const [changed, setChanged] = useState(false);
   const photo = picked === undefined ? me.photo : picked;
   useEffect(() => setPicked(undefined), [me.photo, JSON.stringify(me.look)]); // character abhi mehfooz hua: purani chuni hui photo us ke upar na lage
+  useEffect(() => { if (changed) document.activeElement?.closest('#profile-form :is(input, select)')?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }, [changed]); // Save ki patti us khaane ko na dhake jo abhi badla
+  useEffect(() => { unsaved = changed; return () => { unsaved = false; }; }, [changed]);
   const use = (p: string | null) => { setPicked(p); setChanged(true); };
   const { busy, error, onSubmit } = useForm(async ({ name = '', about = '', day = '', month = '' }) => {
     if (!name.trim()) throw failure('bad_name');
     if (!day !== !month) throw failure('bad_birthday');
     await saveProfile({ name: name.trim(), photo, about: about.trim(), birthday: readBirthday({ day: Number(day), month: Number(month) }) });
-    go('home');
+    unsaved = false;
+    if (get().settings === 'profile') go('home');
+    toast('Your profile is saved.');
     await resync();
   });
   return (
@@ -131,8 +143,7 @@ function Profile() {
         <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
         <AboutMe onChange={() => setChanged(true)} />
         <BirthdayPick />
-        {error}
-        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+        <div className="profile-save">{error}<button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>
       {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
     </>
