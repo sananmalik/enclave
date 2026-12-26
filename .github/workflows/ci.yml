@@ -21,6 +21,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker compose config --quiet
+        env:
+          DOMAIN: chat.example.com
+      - run: docker build --tag enclave-ci .
+      - run: docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -v "$PWD/test:/app/test:ro" enclave-ci node --test test/server.test.js test/injection.test.js
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
