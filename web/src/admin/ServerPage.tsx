@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { About } from '../types';
-import { count, dateText, DAY, GB, sizeText, spanText, timeText } from './facts';
+import { count, dateText, DAY, GB, number, sizeText, spanText, timeText } from './facts';
 import { api } from './server';
 import { Button, Card, Icon, Meter, useDesk } from './ui';
 
@@ -10,9 +10,12 @@ export function useAbout() {
   useEffect(() => { let on = true; api<About>('about').then((a) => { known = a; if (on) setAbout(a); }, () => {}); return () => { on = false; }; }, []);
   return about;
 }
+const Used = ({ name, n, most }: { name: string; n: number; most: number }) => (most
+  ? <div className="space"><span>{name}</span><b>{number(n)} <small>of {number(most)}</small></b><Meter part={n / most} label={`Emails used: ${name}`} /></div>
+  : <div className="line"><span>{name}</span><b>{number(n)}</b></div>);
 export function ServerPage() {
   const { data, run } = useDesk();
-  const { backup, backupDays, backingUp, backupFailed, started, memory, node } = data.server!;
+  const { backup, backupDays, backingUp, backupFailed, started, memory, node, mail } = data.server!;
   const about = useAbout();
   const wrong = !backingUp && (backupFailed || (backup !== null && backup < Date.now() - 2 * DAY));
   const low = data.free !== null && data.free < GB;
@@ -32,6 +35,13 @@ export function ServerPage() {
       <Card title="Space">{bar('Files', data.files)}{bar('Messages', data.text)}{data.free !== null && <div className="line"><span>Free on the disk</span><b className={low ? 'bad' : ''}>{sizeText(data.free)}</b></div>}</Card>
       <Card title="Version"><p className="big-line">{data.version}</p>
         {newer ? <p id="newer">Version {newer.version} came out on {dateText(newer.date)}. <a href={`${about!.repo}/releases`} target="_blank" rel="noopener noreferrer">See what changed</a></p> : <p className="soft">{!about ? 'Checking for a newer version…' : about.update === false ? 'This is the latest version.' : about.checking ? 'Could not check for a newer version.' : 'Checking for newer versions is turned off.'}</p>}
+      </Card>
+      <Card title="Email" note={mail ? 'Codes for new accounts and forgotten passwords. The last 20 of a day are kept for forgotten passwords.' : undefined}>
+        {!mail ? <p className="soft">Email is turned off. Set RESEND_API_KEY and MAIL_FROM on the server to turn it on. Until then nobody can reset a password.</p> : <>
+          {mail.failed && <p id="mail-failed" className="big-line bad"><Icon name="warn" />The last email was not sent</p>}
+          {mail.failed && <p className="bad">Resend said {mail.failed.why}, {timeText(mail.failed.at)}. Check the key, the domain and the limits on resend.com.</p>}
+          <Used name="Today" n={mail.today} most={mail.daily} /><Used name="This month" n={mail.month} most={mail.monthly} />
+          <p className="soft foot">A day ends at midnight UTC, as Resend counts it.</p></>}
       </Card>
       <Card title="Running"><dl id="running" className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Card>
     </div>

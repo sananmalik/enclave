@@ -44,6 +44,7 @@ export interface Ui {
   gameMaker: string | null; // nayi game kis chat ke liye
   poll: string | null; // naya poll kis chat ke liye
   password: boolean;
+  email: boolean; // apni email lagana ya badalna
   folder: { id: string | null; chat?: string } | null; // null id = naya folder
   filing: string | null; // kis chat ke folders
   schedule: string | null; // kis chat ke liye baad mein bhejna
@@ -61,6 +62,7 @@ export interface State extends Ui {
   waiting: string;
   inviteCode: string;
   joinOpen: boolean;
+  mailOn: boolean; // server email bhej sakta hai: naya account code ke sath, aur password dobara ban sakta hai
   me: Me | null;
   server: Settings;
   people: ReadonlyMap<string, Person>;
@@ -104,7 +106,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, clearing: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, birthday: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false, noteMaker: null, noteOpen: null };
+const closed: Ui = { info: null, sheet: null, viewer: null, clearing: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, birthday: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, email: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false, noteMaker: null, noteOpen: null };
 const nobody = {
   ...closed,
   me: null,
@@ -112,7 +114,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, shared: null, said: '', phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, shared: null, said: '', phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, mailOn: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

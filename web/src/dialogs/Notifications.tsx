@@ -3,7 +3,7 @@ import { native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import { health, keepPush, markTest, pushReady, useNew, type Health } from '../state/notify';
-import { useApp } from '../state/store';
+import { set, useApp } from '../state/store';
 import { Button, Icon, IconButton, Toned } from '../ui/basics';
 
 /** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
@@ -120,6 +120,20 @@ export function AnnouncementStrip() {
     <div id="announcement" className="notify-strip announcement" role="status">
       <Toned icon="horn" tone={262} /><span dir="auto">{now.text}</span>
       <IconButton icon="close" label="Hide this announcement" title="Hide" onClick={() => { localStorage.setItem(HEARD, now.id); setHeard(now.id); }} />
+    </div>
+  );
+}
+const EMAIL_LATER = 'baithak.email-later';
+/** Jin ka account email se pehle ka hai: aik chhoti yaad dihani, mahine mein aik dafa. */
+export function EmailStrip() {
+  const missing = useApp((s) => s.me?.email === null);
+  const [later, setLater] = useState(() => Number(localStorage.getItem(EMAIL_LATER)) > Date.now());
+  if (!missing || later) return null;
+  return (
+    <div id="email-strip" className="notify-strip">
+      <Toned icon="letter" tone={262} /><span>Add your email, in case you forget your password</span>
+      <Button className="primary small-act" onClick={() => set({ email: true })}>Add</Button>
+      <IconButton icon="close" label="Not now" title="Not now" onClick={() => { localStorage.setItem(EMAIL_LATER, String(Date.now() + 30 * 86_400_000)); setLater(true); }} />
     </div>
   );
 }

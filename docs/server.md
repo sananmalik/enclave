@@ -8,6 +8,7 @@
 - [Install on a VPS with a domain](#install-on-a-vps-with-a-domain)
 - [Backups](#backups)
 - [Settings](#settings)
+- [Email](#email)
 - [When something is wrong](#when-something-is-wrong)
 - [Good to know](#good-to-know)
 
@@ -137,7 +138,7 @@ sudo MESSAGE_DAYS=30 bash update.sh
 > [!IMPORTANT]
 > **Behind a proxy with HTTPS, `TRUST_PROXY=1` is required.** Without it nobody can log in or send, because the server does not know that the page was opened over HTTPS. Your proxy must pass on `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`. Tailscale Funnel and Caddy do this by themselves.
 
-With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS` and `UPDATE_CHECK` go in `.env`. The others go under `environment` in `docker-compose.yml`.
+With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS`, `UPDATE_CHECK` and the four email settings go in `.env`. The others go under `environment` in `docker-compose.yml`.
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -151,7 +152,48 @@ With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS` and `UPDATE_CHECK` go in `.en
 | `MAX_USER_MB` | Space for each person's files, and the same again for their text | 500 |
 | `MAX_USERS` | Most accounts allowed | 2000 |
 | `UPDATE_CHECK` | Ask GitHub which version is the newest, for Settings > About. `0` = never | 1 |
+| `RESEND_API_KEY` | The key that lets the server send [email](#email) through Resend. Keep it secret | not set |
+| `MAIL_FROM` | Who the emails come from, for example `Enclave <no-reply@example.com>` | not set |
+| `MAIL_PER_DAY` | Most emails in a day. `0` = no limit | 100 |
+| `MAIL_PER_MONTH` | Most emails in a month. `0` = no limit | 3000 |
 | `TRUST_PROXY` | `1` when Enclave is behind Tailscale Funnel, Caddy or nginx, and only then. `update.sh` and Docker Compose set it | off |
+
+## Email
+
+With email, a new account is confirmed with a code, and someone who forgets their password can set a new one. Without it everything else works, and the app does not show these parts.
+
+Enclave sends through [Resend](https://resend.com). You need a domain of your own.
+
+1. In Resend, open **Domains**, add your domain, and copy the DNS records it shows to where your domain's DNS is managed, for example Cloudflare. If the domain has records that say it never sends email (`v=spf1 -all`, or a DMARC record with `p=reject`), they can usually stay, but never keep two SPF records or two DKIM records with the same name.
+2. Wait until Resend shows the domain as **Verified**.
+3. Open **API Keys** and create a key that may only send, and only for this domain.
+4. On the server, in the main folder of the project:
+
+```bash
+read -rsp "Resend key: " RESEND_API_KEY; echo; export RESEND_API_KEY
+export MAIL_FROM="Enclave <no-reply@example.com>"
+sudo --preserve-env=RESEND_API_KEY,MAIL_FROM bash update.sh
+```
+
+The key does not show while you paste it, and it does not stay in the command history. Later updates keep both settings. With Docker Compose, put them in `.env` instead.
+
+> [!IMPORTANT]
+> **Never put the key on GitHub or in a message.** Anyone who has it can send email in your domain's name. If it gets out, delete it in Resend, create a new one, and run the commands again.
+
+After that:
+
+- People who already have an account keep using it as before. The app offers them to add an email address, and until they do, they cannot reset a forgotten password.
+- Everyone on the team should add an address, and turn on two-step verification for that mailbox. Whoever can read an admin's email can set a new password for the admin's account.
+- An email arrives in spam at first? Mark it as "not spam". It gets better as people open them.
+
+### How many emails
+
+Resend's free plan allows 100 a day and 3,000 a month. The server counts them and stops before that:
+
+- An account can get 3 codes in an hour and 5 in a day, with a minute between two codes. Each internet address is limited too.
+- The last 20 emails of a day are kept for forgotten passwords, so new accounts cannot use them all.
+- When the day's emails are used up, the app says to try again tomorrow. Logging in and chatting go on as usual.
+- The portal shows how many were sent. A day ends at midnight UTC, as Resend counts it.
 
 ## When something is wrong
 
@@ -168,6 +210,7 @@ sudo bash check.sh
 | Someone gets no notifications | Send them [these steps](devices.md#notifications-do-not-arrive) |
 | The page opens, but nobody can log in or send | Set `TRUST_PROXY=1`, see [Settings](#settings) |
 | "The server is out of storage" | Less than 100 MB of disk is free, or a limit in [Settings](#settings) is reached. Reading, logging in and deleting still work |
+| Codes do not arrive | Look in the spam folder, then at **Email** on the portal's Server page. The reason is in `sudo docker logs baithak`: usually the domain is not verified in Resend, or the key is wrong |
 | No new backup | The reason is in `sudo docker logs baithak` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
 
@@ -184,7 +227,7 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Team | Who helps you run the server, and what each role can do |
 | Announcement | A short message above everyone's chats, for some hours or until you remove it |
 | Activity log | Who did what in the portal in the last 180 days |
-| Server | The last backup and **Back up now**, space used, free disk space, the version, and how long the server has been running |
+| Server | The last backup and **Back up now**, space used, free disk space, the version, emails sent, and how long the server has been running |
 
 ### Roles
 
@@ -217,8 +260,8 @@ The first account is the owner of the server. On a computer, open **Settings > A
 
 ## Good to know
 
-- **Passwords cannot be reset.** The password unlocks the encryption key. If someone forgets it, the admin can remove the account and send a new invite, but old messages are lost.
+- **A forgotten password.** With [email](#email) set up, people set a new one themselves, and old messages open again on a device they have used before. Without email, or for an account without an address, the admin can only remove the account and send a new invite, and the old messages are lost. The admin cannot reset a password in either case.
 - **Verify your contacts.** Tap the name at the top of a chat, open "Verify security code" and compare the code in person or on a call. If it matches, tap "mark as verified". A lock appears next to their name, and it disappears if their key ever changes.
 - **See where you are logged in.** Settings > Privacy > Logged-in devices lists every login, and can log out one device or all the others. Logins made before this version show "Logged in earlier".
-- **Log out** on computers that are not yours. The key stays in the browser while you are logged in, and so does the last list of chats (names, and the newest message of each chat, still encrypted), so that Enclave opens at once. Logging out removes both.
+- **Log out** on computers that are not yours, and tick "This is not my device" when you log in there. The key stays in the browser while you are logged in, and so does the last list of chats (names, and the newest message of each chat, still encrypted), so that Enclave opens at once. Logging out removes both.
 - When updating from version 2, everyone who was already a member stays in everyone else's contacts.

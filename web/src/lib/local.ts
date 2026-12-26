@@ -4,7 +4,8 @@ export const native = typeof window === 'undefined' ? undefined : window.Baithak
 const read = <T,>(key: string, fallback: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
 
-export interface Session { username: string; secretKey: string }
+/** guest: login par kaha ke yeh mera device nahi, log out par kuch nahi rakhna. kept: is login mein chabi yahan rakhi ja chuki (mine.ts). */
+export interface Session { username: string; secretKey: string; guest?: true; kept?: true }
 const KEY = 'baithak.session';
 export const session = {
   get: () => read<Session | null>(KEY, null),
@@ -32,6 +33,8 @@ function perUser<T>(name: string) {
 }
 export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[]; admins?: string[]; about?: string }
 export const pins = perUser<string>('pins');        // har dost ki pehli dafa dekhi hui key
+/** Dost ki pehle wali keys, aur kab tak chalin: nayi key maanne ke baad bhi us ke purane messages khulte rahein. */
+export const pastKeys = perUser<{ key: string; until: number }[]>('pastKeys');
 export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
 export const muted = perUser<boolean>('muted');
 export const front = perUser<number>('front');      // list ke shuru mein lagayi hui chats, aur kab lagayin

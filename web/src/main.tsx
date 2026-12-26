@@ -97,7 +97,7 @@ addEventListener('hashchange', () => {
   if (get().me) linkWhileSignedIn(code);
   else if (code) set({ inviteCode: code, auth: 'signup' });
 });
-api<{ join: string }>('info').then(({ join }) => set({ joinOpen: join === 'open' }), () => {});
+api<{ join: string; mail?: boolean }>('info').then(({ join, mail }) => set({ joinOpen: join === 'open', mailOn: !!mail }), () => {});
 
 if (!session.get()) {
   set({ phase: 'auth', auth: invite ? 'signup' : 'login', inviteCode: invite });

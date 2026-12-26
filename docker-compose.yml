@@ -14,6 +14,10 @@ services:
       BACKUP_PATH: /backup
       UPDATE_CHECK: ${UPDATE_CHECK:-1}
       BACKUP_DAYS: ${BACKUP_DAYS:-3}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_PER_DAY: ${MAIL_PER_DAY:-100}
+      MAIL_PER_MONTH: ${MAIL_PER_MONTH:-3000}
     volumes:
       - chat:/data
       - backups:/backup

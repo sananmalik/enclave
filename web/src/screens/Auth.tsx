@@ -1,38 +1,26 @@
-import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
 import { buzz } from '../lib/haptic';
 import { lookAt } from '../lib/life';
-import { session } from '../lib/local';
+import { session, type Session } from '../lib/local';
+import { mine } from '../lib/mine';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
 import { Avatar, Button, Icon, Wordmark } from '../ui/basics';
+import { CodeStep } from '../ui/Code';
+import { MIN, Password, Row, type Field } from '../ui/fields';
 import { useForm } from '../ui/form';
 import { GetApp, inApp } from '../ui/Install';
+import { Recover } from '../ui/Recover';
 import { Crowd, Keeper, type Feel } from './Crowd';
 
-/** Ghalti kis khane ki hai: usi ke neeche likhi jati hai aur wahin le jaya jata hai. */
-type Field = 'name' | 'username' | 'password' | 'invite';
 class Wrong extends Error { constructor(readonly field: Field, message: string) { super(message); } }
-const FIELD_OF: Record<string, Field> = { bad_name: 'name', bad_username: 'username', username_taken: 'username', bad_login: 'password', bad_invite: 'invite' };
-const MIN = 10;
+const FIELD_OF: Record<string, Field> = { bad_name: 'name', bad_username: 'username', username_taken: 'username', bad_login: 'password', bad_invite: 'invite', bad_email: 'email', mail_failed: 'email' };
 
-/** Aik khana: naam, input, aur neeche ya ghalti ya mashwara. */
-function Row({ name, label, wrong, hint, side, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'name'> & { name: Field; label: string; wrong?: string; hint?: ReactNode; side?: ReactNode }) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <span className="secret">
-        <input id={id} name={name} aria-invalid={!!wrong} aria-describedby={`${id}h`} required autoCapitalize="none" spellCheck={false} {...rest} />{side}
-      </span>
-      <p id={`${id}h`} className={wrong ? 'error' : 'hint'} role={wrong ? 'alert' : undefined}>{wrong || hint}</p>
-    </div>
-  );
-}
 function Username({ wrong, fresh, value, onValue }: { wrong?: string; fresh?: boolean; value: string; onValue(v: string): void }) {
   const ok = isUsername(value);
   return (
@@ -41,22 +29,6 @@ function Username({ wrong, fresh, value, onValue }: { wrong?: string; fresh?: bo
       onChange={(e) => onValue(e.target.value.toLowerCase().replace(/\s/g, ''))}
       hint={fresh && (ok ? <>Friends add you as <b>{value}</b></> : /[^a-z0-9_]/.test(value) ? 'Use only a-z, 0-9 and _' : '3 to 20 characters: a-z, 0-9 and _')}
       side={fresh && value && <Avatar key={ok ? value : 'nap'} seed={value} asleep={!ok} className="tiny mine-to-be" />} />
-  );
-}
-function Password({ wrong, fresh }: { wrong?: string; fresh?: boolean }) {
-  const [shown, setShown] = useState(false);
-  const [caps, setCaps] = useState(false);
-  const [size, setSize] = useState(0);
-  const left = MIN - size;
-  const watch = (e: KeyboardEvent) => setCaps(e.getModifierState('CapsLock'));
-  return (
-    <Row name="password" label="Password" wrong={wrong} type={shown ? 'text' : 'password'} autoComplete={fresh ? 'new-password' : 'current-password'} enterKeyHint={fresh ? 'done' : 'go'}
-      onChange={(e) => setSize(e.target.value.length)} onKeyUp={watch} onKeyDown={watch} onBlur={() => setCaps(false)}
-      hint={caps ? 'Caps Lock is on' : fresh && <>
-        <span className="long" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, size / MIN)})` }} /></span>
-        {left <= 0 ? 'Long enough' : size ? `${left} more ${left === 1 ? 'character' : 'characters'}` : `At least ${MIN} characters`}
-      </>}
-      side={<Button className="icon peek" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} onMouseDown={(e) => e.preventDefault()} onClick={() => setShown(!shown)}><Icon name="eye" /></Button>} />
   );
 }
 /** Link se aaye to code dikhane ki zaroorat nahi; khula server ho to khana sirf maangne par. */
@@ -77,11 +49,11 @@ function Invite({ wrong }: { wrong?: string }) {
 type Wrongs = Partial<Record<Field, string>>;
 const mouse = () => matchMedia('(pointer: fine)').matches;
 /** Dono forms saath rehte hain taake ek se doosre par jane se likha hua na mite. */
-function AuthForm({ id, title, label, busyLabel, children, action, onFeel }: {
-  id: 'login' | 'signup'; title: string; label: string; busyLabel: string; children(wrongs: Wrongs): ReactNode;
+function AuthForm({ id, away, title, label, busyLabel, children, action, onFeel }: {
+  id: 'login' | 'signup'; away: boolean; title: string; label: string; busyLabel: string; children(wrongs: Wrongs): ReactNode;
   action(values: Record<string, string>): Promise<void>; onFeel(feel: Feel): void;
 }) {
-  const shown = useApp((s) => s.auth === id);
+  const shown = useApp((s) => s.auth === id) && !away;
   const form = useRef<HTMLFormElement>(null);
   const [wrongs, setWrongs] = useState<Wrongs>({});
   const { busy, error, onSubmit } = useForm(async (values) => {
@@ -116,8 +88,9 @@ function AuthForm({ id, title, label, busyLabel, children, action, onFeel }: {
     </form>
   );
 }
-function Forgot() {
+function Forgot({ onOpen }: { onOpen(): void }) {
   const [open, setOpen] = useState(false);
+  if (useApp((s) => s.mailOn)) return <div className="forgot"><Button id="forgot" className="link" onClick={onOpen}>Forgot your password?</Button></div>;
   return (
     <div className="forgot">
       <Button id="forgot" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>Forgot your password?</Button>
@@ -126,7 +99,7 @@ function Forgot() {
   );
 }
 
-async function login({ username = '', password = '' }) {
+async function login({ username = '', password = '', guest = '' }) {
   username = username.trim().toLowerCase();
   if (!username) throw new Wrong('username', 'Enter your username.');
   if (!password) throw new Wrong('password', 'Enter your password.');
@@ -137,25 +110,37 @@ async function login({ username = '', password = '' }) {
   const { publicKey, wrappedKey } = await api<{ publicKey: string; wrappedKey: string }>('login', { username, authKey });
   const secretKey = crypt.unwrapSecretKey(wrappedKey, wrapKey);
   if (crypt.publicKeyOf(secretKey) !== publicKey) throw failure('local', 'This account’s key is not valid. Contact the admin.');
-  session.set({ username, secretKey });
+  if (guest) mine.drop(secretKey);
+  session.set({ username, secretKey, ...(guest && { guest: true }) });
   await start();
 }
-async function signup({ invite = '', name = '', username = '', password = '' }) {
-  username = username.trim().toLowerCase();
-  if (!name.trim()) throw new Wrong('name', 'Enter your name.');
-  if (!isUsername(username)) throw failure('bad_username');
+interface Joining { invite: string; name: string; username: string; email: string; password: string }
+/** Form theek hai? Khane ki ghalti usi ke neeche. */
+function readForm({ invite = '', name = '', username = '', email = '', password = '' }): Joining {
+  const form = { invite: codeFrom(invite), name: name.trim(), username: username.trim().toLowerCase(), email: email.trim().toLowerCase(), password };
+  if (!form.name) throw new Wrong('name', 'Enter your name.');
+  if (!isUsername(form.username)) throw failure('bad_username');
+  if (get().mailOn && !/^\S+@\S+\.\S+$/.test(form.email)) throw failure('bad_email');
   if (password.length < MIN) throw new Wrong('password', `Use a password of at least ${MIN} characters.`);
   if (!invite.trim() && !get().joinOpen) throw new Wrong('invite', 'An invite is needed to join this server.');
+  return form;
+}
+async function signup({ invite, name, username, password }: Joining, proof?: { ticket: string; code: string }) {
   await crypt.ready;
   const { secretKey, upload: keys } = crypt.createAccount(password);
-  const code = codeFrom(invite);
-  await api('signup', { invite: code, name, username, ...keys });
+  await api('signup', { invite, name, username, ...keys, ...proof });
   session.set({ username, secretKey });
   history.replaceState(null, '', '/');
   set({ inviteCode: '' });
   await start();
   const s = get();
-  if (code && s.me && !contacts(s).length && s.me.role !== 'owner') toast('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
+  if (invite && s.me && !contacts(s).length && s.me.role !== 'owner') toast('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
+}
+/** Naye password ke baad seedha andar. */
+async function enter(who: Session) {
+  session.set(who);
+  await start();
+  toast('Your new password is saved.');
 }
 
 const VIEWS = [['login', 'Log in'], ['signup', 'Create account']] as const;
@@ -165,6 +150,23 @@ export function Auth() {
   const [feel, setFeel] = useState<Feel>(null);
   const [plain] = useState(inApp); // installed app: ghar aur bheer ke baghair, saada safha
   const [username, setUsername] = useState(''); // dono forms ka aik hi: dobara na likhna pare
+  const mailOn = useApp((s) => s.mailOn);
+  // Form ke baad ka qadam: naye account ka code, ya bhoola hua password. Form peeche waise hi bhara rehta hai.
+  const [step, setStep] = useState<null | 'forgot' | { form: Joining; ticket: string }>(null);
+  const [asked, setAsked] = useState({ email: '', ticket: '', at: 0 });
+  useEffect(() => setStep(null), [auth]);
+  const askCode = async (form: Joining) => {
+    const { ticket } = await api<{ ticket: string }>('signup-code', { invite: form.invite, username: form.username, email: form.email });
+    setAsked({ email: form.email, ticket, at: Date.now() });
+    setStep({ form, ticket });
+  };
+  const join = async (values: Record<string, string>) => {
+    const form = readForm(values);
+    if (!mailOn) return signup(form);
+    // Peeche ja kar sirf naam badla: wohi code ab bhi chalta hai, doosri email zaya na ho.
+    if (asked.email === form.email && Date.now() - asked.at < 8 * 60_000) return setStep({ form, ticket: asked.ticket });
+    return askCode(form);
+  };
   return (
     <main id="auth" className={`auth${plain ? ' plain' : ''}`} onInput={(e) => { // jahan likha ja raha hai sab wahin dekhte hain
       const r = (e.target as Element).getBoundingClientRect();
@@ -174,27 +176,36 @@ export function Auth() {
       <div id="door" className="door"><div className="auth-card">
         <Keeper username={username} feel={feel} />
         <h1 className="brand"><Wordmark /></h1>
-        {auth === 'wait' ? <p id="wait" className="hint" role="status">{waiting}</p> : !plain && (
+        {step ? null : auth === 'wait' ? <p id="wait" className="hint" role="status">{waiting}</p> : !plain && (
           <div className="views" role="group" aria-label="Log in or create an account">
             {VIEWS.map(([id, label]) => <Button key={id} data-show={id} aria-pressed={auth === id} onClick={() => set({ auth: id })}>{label}</Button>)}
           </div>
         )}
-        <AuthForm id="login" title="Log in" label="Log in" busyLabel="Logging in…" action={login} onFeel={setFeel}>{(wrongs) => <>
+        <AuthForm id="login" away={!!step} title="Log in" label="Log in" busyLabel="Logging in…" action={login} onFeel={setFeel}>{(wrongs) => <>
           <Username wrong={wrongs.username} value={username} onValue={setUsername} />
           <Password wrong={wrongs.password} />
+          {mailOn && <label className="guest"><input type="checkbox" name="guest" value="1" /><span>This is not my device<small>Nothing stays here after you log out</small></span></label>}
         </>}</AuthForm>
-        {auth === 'login' && <Forgot />}
-        <AuthForm id="signup" title="Create your account" label="Create account" busyLabel="Creating account…" action={signup} onFeel={setFeel}>{(wrongs) => <>
+        {auth === 'login' && !step && <Forgot onOpen={() => setStep('forgot')} />}
+        {step === 'forgot' && <Recover start={username} onDone={enter} onBack={() => setStep(null)} />}
+        {step && step !== 'forgot' && (
+          <CodeStep title="Check your email" back="Change something" onBack={() => setStep(null)} onAgain={() => askCode(step.form)}
+            onCode={async (code) => { try { await signup(step.form, { ticket: step.ticket, code }); } catch (e) { if (codeOf(e) === 'code_over') setAsked({ email: '', ticket: '', at: 0 }); throw e; } }}>
+            We sent a 6-digit code to <b dir="ltr">{step.form.email}</b>
+          </CodeStep>
+        )}
+        <AuthForm id="signup" away={!!step} title="Create your account" label={mailOn ? 'Continue' : 'Create account'} busyLabel={mailOn ? 'Sending a code…' : 'Creating account…'} action={join} onFeel={setFeel}>{(wrongs) => <>
           <Row name="name" label="Your name" wrong={wrongs.name} autoComplete="name" autoCapitalize="words" maxLength={40} enterKeyHint="next" dir="auto" />
           <Username fresh wrong={wrongs.username} value={username} onValue={setUsername} />
+          {mailOn && <Row name="email" label="Email" type="email" inputMode="email" wrong={wrongs.email} autoComplete="email" maxLength={254} enterKeyHint="next" hint="Only for codes. Others do not see it" />}
           <Password fresh wrong={wrongs.password} />
           <Invite wrong={wrongs.invite} />
         </>}</AuthForm>
-        <p className="hint promise">{auth === 'signup'
-          ? 'Keep your password somewhere safe. If you forget it, nobody can recover it or your messages.'
-          : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</p>
-        <GetApp />
-        {plain && auth !== 'wait' && <p className="swap">{auth === 'signup' ? 'Already have an account?' : 'New to Enclave?'} <Button className="link" data-show={auth === 'signup' ? 'login' : 'signup'} onClick={() => set({ auth: auth === 'signup' ? 'login' : 'signup' })}>{auth === 'signup' ? 'Log in' : 'Create account'}</Button></p>}
+        {!step && <p className="hint promise">{auth === 'signup'
+          ? mailOn ? 'Forgot your password later? Your email lets you set a new one, and your old messages open on a device you have used before.' : 'Keep your password somewhere safe. If you forget it, nobody can recover it or your messages.'
+          : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</p>}
+        {!step && <GetApp />}
+        {plain && !step && auth !== 'wait' && <p className="swap">{auth === 'signup' ? 'Already have an account?' : 'New to Enclave?'} <Button className="link" data-show={auth === 'signup' ? 'login' : 'signup'} onClick={() => set({ auth: auth === 'signup' ? 'login' : 'signup' })}>{auth === 'signup' ? 'Log in' : 'Create account'}</Button></p>}
       </div></div>
     </main>
   );

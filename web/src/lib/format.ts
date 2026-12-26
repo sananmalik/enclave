@@ -188,3 +188,6 @@ export function wordsOf({ title, text, url }: { title: string; text: string; url
   const words = parts[1] && parts[0]!.includes(parts[1]) ? parts[0]! : parts.join('\n');
   return (words || title.trim()).slice(0, 8000);
 }
+
+/** Sirf hindse, Urdu aur Arabic keyboard wale bhi: ۱۲۳ aur 123 aik hi hain. */
+export const digitsOf = (text: string) => [...text.normalize('NFKC')].map((c) => (/[\u0660-\u0669]/.test(c) ? String(c.charCodeAt(0) - 0x660) : /[\u06f0-\u06f9]/.test(c) ? String(c.charCodeAt(0) - 0x6f0) : c)).join('').replace(/[^0-9]/g, '');

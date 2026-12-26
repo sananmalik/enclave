@@ -24,6 +24,9 @@ setting() {
 }
 MESSAGE_DAYS=$(setting MESSAGE_DAYS 7) MAX_USERS=$(setting MAX_USERS 2000) MAX_STORAGE_MB=$(setting MAX_STORAGE_MB 5000)
 MAX_USER_MB=$(setting MAX_USER_MB 500) BACKUP_DAYS=$(setting BACKUP_DAYS 3) UPDATE_CHECK=$(setting UPDATE_CHECK 1)
+# Email (codes for new accounts and forgotten passwords). Without both of the first two it stays off.
+RESEND_API_KEY=$(setting RESEND_API_KEY "") MAIL_FROM=$(setting MAIL_FROM "") MAIL_PER_DAY=$(setting MAIL_PER_DAY 100) MAIL_PER_MONTH=$(setting MAIL_PER_MONTH 3000)
+export RESEND_API_KEY # given to Docker by name, so that the key is not in the list of running commands
 # The app runs as user 1000 inside the container and writes its daily backup here.
 install -d -m 700 -o 1000 -g 1000 "$BACKUPS"
 
@@ -54,6 +57,7 @@ docker run -d --name "$NAME" --restart unless-stopped --read-only --cap-drop ALL
   -e TRUST_PROXY=1 -e MESSAGE_DAYS="$MESSAGE_DAYS" -e MAX_USERS="$MAX_USERS" \
   -e MAX_STORAGE_MB="$MAX_STORAGE_MB" -e MAX_USER_MB="$MAX_USER_MB" -v "$NAME:/data" \
   -e BACKUP_PATH=/backup -e BACKUP_DAYS="$BACKUP_DAYS" -e UPDATE_CHECK="$UPDATE_CHECK" -e TZ="$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)" \
+  -e RESEND_API_KEY -e MAIL_FROM="$MAIL_FROM" -e MAIL_PER_DAY="$MAIL_PER_DAY" -e MAIL_PER_MONTH="$MAIL_PER_MONTH" \
   -v "$BACKUPS:/backup" "$NAME" >/dev/null || true
 for _ in $(seq 60); do
   if docker exec "$NAME" wget -q -O /dev/null http://127.0.0.1:3000/ 2>/dev/null; then

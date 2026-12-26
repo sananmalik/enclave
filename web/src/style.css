@@ -182,6 +182,21 @@ label input { color: var(--ink); font-weight: 500; }
 @keyframes get-hop { 40% { transform: translateY(-9px) rotate(5deg); } }
 .auth .promise { margin-top: 16px; }
 
+/* email ka code: dikhte chhe khane, asal input un ke upar */
+.code-step, #recover, #new-password { display: grid; gap: 14px; } :is(.code-step, #recover, #new-password) h2 { margin: 0; font-size: calc(23px * var(--text)); line-height: 1.2; } .code-step > .hint b { color: var(--ink); overflow-wrap: anywhere; }
+.code { position: relative; } .code input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; font-size: 30px; cursor: text; }
+.code > span { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; } .code i { display: grid; place-items: center; height: 60px; padding-top: 5px; border-radius: 16px; background: var(--field); font: inherit; font-size: 29px; font-weight: 700; font-variant-numeric: tabular-nums; transition: box-shadow .15s, transform .25s var(--hop); }
+.code i:nth-child(4) { margin-inline-start: 0; } .code i:not(:empty) { transform: translateY(-2px); } .code input:focus ~ span .at { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.code.wrong { animation: no .4s ease-in-out; } .code.wrong i { box-shadow: inset 0 0 0 2px var(--bad); }
+#code-says { min-height: 2.7em; margin: 0; font-size: calc(15px * var(--text)); line-height: 1.35; }
+.code-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; } .auth .code-more .primary { margin: 0; padding: 9px 14px 7px; font-size: inherit; } .code-more button { font-variant-numeric: tabular-nums; }
+.link[data-back] { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; font-weight: 600; } .link[data-back] svg { width: 18px; height: 18px; }
+.safe { display: flex; gap: 8px; align-items: center; color: var(--firoza) !important; font-weight: 600; } .safe svg { flex: none; width: 20px; height: 20px; }
+.guest { display: flex; align-items: center; gap: 11px; cursor: pointer; } .guest input { flex: none; width: 21px; height: 21px; margin: 0; accent-color: var(--lapis); } .guest span { display: grid; line-height: 1.3; } .guest small { color: var(--soft); font-size: calc(14.5px * var(--text)); }
+.lost { display: grid; gap: 11px; font-size: calc(16px * var(--text)); line-height: 1.4; animation: rise .3s var(--glide); } .lost > * { margin: 0; } .lost h2 { display: flex; gap: 10px; align-items: flex-start; font-size: calc(21px * var(--text)); line-height: 1.25; } .lost h2 svg { flex: none; color: var(--bad); }
+.lost-tip { padding: 12px 15px 10px; border-radius: 16px; background: var(--warn); } .lost ul { display: grid; gap: 4px; padding-inline-start: 20px; } .lost .quiet { text-align: center; color: var(--bad); }
+#notify-strip + #email-strip { display: none; } /* aik waqt mein aik hi yaad dihani */
+
 /* imarat */
 .app { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); }
 .app.in-chat { grid-template-columns: clamp(330px, 31vw, 430px) minmax(0, 1fr); }
@@ -904,6 +919,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .door::before { left: -26px; right: -26px; top: -27px; height: calc((var(--p) + 52px) * .951); }
   .door .brand { margin: 0 0 24px; } .keeper { width: 100px; height: 95px; margin-left: -50px; bottom: calc(100% + 9px); }
   .auth:has(.forgot p) { --p: 780px; } /* lamba jawab ghar se bahar na nikle */
+  .auth:has(.lost) .keeper { display: none; } .auth:has(.lost) .brand { display: none; } .auth:has(.lost) .auth-card { width: 520px; margin-left: -82px; }
   /* naya account: khane do do, taake wohi ghar kaafi ho */
   #signup:not([hidden]) { grid-template-columns: 1fr 1fr; align-items: start; width: 500px; margin-left: -72px; } #signup > :not(.field, .invited), #signup > .field:nth-child(odd):not(:has(+ :is(.field, .invited))) { grid-column: 1 / -1; } #signup > .invited { margin-top: calc(26px * var(--text)); } #signup .primary { width: 356px; justify-self: center; }
   /* install ka card ghar ke andar nahi samata: chaurri screen par kone mein, warna ghar ke neeche */
@@ -912,6 +928,17 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 }
 @media (min-width: 1240px) and (min-height: 640px) { .get-app { position: fixed; top: auto; left: auto; right: 18px; bottom: 18px; width: 272px; margin: 0; } }
 @media (min-width: 880px) and (min-height: 640px) and (max-height: 760px) { .auth .promise { display: none; } .door .brand { margin-bottom: 14px; } .door .wordmark { font-size: 36px; } .views { margin-bottom: 12px; } .keeper { width: 62px; height: 59px; margin-left: -31px; bottom: calc(100% + 2px); } }
+@media (min-width: 880px) and (min-height: 840px) { .auth #signup:not([hidden]):has([name=email]) ~ .promise { display: none; } } /* paanch khanon ke neeche jagah nahi bachti */
+/* email wala naya account paanch khane ka hai: neechi khirki mein paanch-kona chhota parta hai, is liye chaurra ghar */
+@media (min-width: 880px) and (min-height: 640px) and (max-height: 839px) {
+  .auth:has(#signup:not([hidden]) [name=email]) { --roof: 120px; --wall: 12px; padding: calc(var(--roof) + 24px) 0 26px;
+    .door { width: 620px; height: auto; padding: 0 44px 24px; border-radius: 0 0 26px 26px; background: var(--sheet); box-shadow: 0 0 0 var(--wall) var(--lapis); }
+    .door::before, .door::after { top: auto; left: 0; right: 0; bottom: calc(100% - 1px); height: var(--roof); -webkit-mask: var(--cap); mask: var(--cap); }
+    .door::before { left: calc(-1 * var(--wall)); right: calc(-1 * var(--wall)); bottom: calc(100% + var(--wall) - 1px); height: calc(var(--roof) + 3px); }
+    .door .brand { margin: -42px 0 12px; } .door .wordmark { font-size: 34px; } .keeper { width: 50px; height: 48px; margin-left: -25px; bottom: calc(100% + 38px); }
+    #signup { width: auto; margin-left: 0; gap: 10px 14px; }
+  }
+}
 @media (max-width: 760px) {
   .chat.waiting { left: 0; } .opening .row-last { display: none; }
   .app.in-chat { grid-template-columns: minmax(0, 1fr); }

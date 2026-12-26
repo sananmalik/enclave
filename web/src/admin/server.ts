@@ -3,7 +3,7 @@ import * as crypt from '../lib/crypto';
 import { pins, session } from '../lib/local';
 import type { Announcement, Role, Sealed } from '../types';
 
-export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean; until: number | null; why: string | null }
+export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean; until: number | null; why: string | null; mail?: boolean }
 export interface Report { id: number; username: string; name: string; reporter: string; reason: string; ts: number; taken: string | null }
 export interface StaffNote { id: number; username: string; who: string; text: string; ts: number }
 export interface Invite { id: string; by: string | null; expires: number }
@@ -14,6 +14,7 @@ export interface ServerState {
   backup: number | null; // null: band. 0: abhi tak koi nahi bana
   backupDays: number; backingUp: boolean; backupFailed: boolean; logDays: number; log: LogLine[];
   started: number; memory: number; node: string;
+  mail?: { today: number; month: number; daily: number; monthly: number; failed: { at: number; why: string } | null } | null; // null: email band
 }
 export interface Data {
   role: Role; users: number; maxUsers: number; version: string; accounts: Account[]; reports: Report[]; days: Day[]; today: string;

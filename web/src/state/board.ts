@@ -7,21 +7,20 @@ import { move, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { track } from '../lib/transfers';
 import type { FileInfo, RawNote } from '../types';
-import { recipients, sharedWith, type Eyes } from './read';
+import { openFrom, recipients, type Eyes } from './read';
 import { ask, get, myself, set } from './store';
 import { eyes, signedOut } from './sync';
 
 export function readNote(see: Eyes, raw: RawNote): Note | null {
-  const shared = sharedWith(see, raw.from);
-  const body = readBody(shared && crypt.unseal(raw, { from: raw.from, chat: raw.chat }, shared));
+  const body = openFrom(see, raw.from, raw.ts, (shared) => readBody(crypt.unseal(raw, { from: raw.from, chat: raw.chat }, shared)));
   if (!body) return null;
   const marks = blank<Mark>();
   for (const m of raw.marks) {
-    const with_ = sharedWith(see, m.from);
-    const mark = with_ && readMark(crypt.unseal(m, { from: m.from, chat: raw.chat }, with_), raw.cid);
+    const mark = openFrom(see, m.from, raw.ts, (shared) => readMark(crypt.unseal(m, { from: m.from, chat: raw.chat }, shared), raw.cid));
     if (mark) marks[m.from] = mark;
   }
-  const letter = raw.letter && readLetter(crypt.unseal(raw.letter, { from: raw.from, chat: raw.chat }, shared!), raw.cid);
+  const sealed = raw.letter;
+  const letter = sealed && openFrom(see, raw.from, raw.ts, (shared) => readLetter(crypt.unseal(sealed, { from: raw.from, chat: raw.chat }, shared), raw.cid));
   return { ...(letter && { letter }), id: raw.id, cid: raw.cid, chat: raw.chat, from: raw.from, ts: raw.ts, edited: raw.edited, body, marks };
 }
 

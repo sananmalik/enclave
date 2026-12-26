@@ -88,7 +88,7 @@ export function Drawer({ username, close }: { username: string; close(): void })
   const log = data.server?.log.filter((l) => l.target === username).slice(0, 5) ?? [];
   const facts: [string, React.ReactNode][] = [
     ['Status', <Status key="s" suspended={a.suspended} />], ['Created', a.joined ? dateText(a.joined) : 'Not recorded'], ['Last active', a.activity ? ACTIVE[a.activity] : 'Not known'],
-    ['Files', sizeText(a.bytes)], ['Reports', number(reports.length)],
+    ['Files', sizeText(a.bytes)], ['Reports', number(reports.length)], ...(a.mail === undefined ? [] : [['Email for a new password', a.mail ? 'Added' : 'Not added'] as [string, string]]),
   ];
   return (
     <dialog ref={box} id="drawer" className="drawer" aria-labelledby="drawer-name" onCancel={(e) => { e.preventDefault(); close(); }} onPointerDown={(e) => { if (e.target === box.current && e.clientX < box.current.getBoundingClientRect().left) close(); }}>

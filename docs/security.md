@@ -7,7 +7,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - [In short](#in-short)
 - [How it is protected](#how-it-is-protected)
 - [Who sees whom](#who-sees-whom)
-- [In detail](#in-detail): [messages](#messages), [stories](#stories), [walls](#walls), [groups, polls and games](#groups-polls-and-games), [photos and videos you send](#photos-and-videos-you-send), [profile and account](#profile-and-account), [kept on your device](#kept-on-your-device), [visible to the server](#visible-to-the-server)
+- [In detail](#in-detail): [messages](#messages), [stories](#stories), [walls](#walls), [groups, polls and games](#groups-polls-and-games), [photos and videos you send](#photos-and-videos-you-send), [profile and account](#profile-and-account), [a forgotten password](#a-forgotten-password), [kept on your device](#kept-on-your-device), [visible to the server](#visible-to-the-server)
 - [SQL injection](#sql-injection)
 - [Known limits](#known-limits)
 
@@ -21,7 +21,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
 | Photos, videos, voice notes and files | Who is in which group, and its admins | Reminders, archived chats and unread marks |
 | Stories, and everything on a wall | Contacts, requests, blocks and reports | Who you hide stories from |
-| Group names, profile photos, mood and birthday | Names, usernames, last seen and file sizes | Which contacts you verified |
+| Group names, profile photos, mood and birthday | Names, usernames, email addresses, last seen and file sizes | Which contacts you verified |
 
 ## How it is protected
 
@@ -31,7 +31,8 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Files | Each has its own key, which travels inside the message |
 | Password | Argon2id, on your device, turns it into two separate keys. One proves who you are, the other unlocks your private key. The server stores a hash of the first, and your private key only in locked form, so that you can log in on another device. Choose a long password: whoever copies the database could try to guess it |
 | Login | A random cookie that lasts 30 days. The page's own code cannot read it, other websites cannot use it, and the server stores only its hash. Over HTTPS it is never sent without encryption |
-| Guessing | Logins, sign-ups, invites and searches for a person are limited in number. Only wrong passwords count. A device that has logged in before is counted on its own, so someone else's wrong guesses cannot keep you out of your account |
+| Codes by email | Six digits that work for 10 minutes, once, and stop working after 5 wrong tries. The server keeps only a keyed hash, and a code works only in the browser that asked for it |
+| Guessing | Logins, sign-ups, codes, invites and searches for a person are limited in number. Only wrong passwords count. A device that has logged in before is counted on its own, so someone else's wrong guesses cannot keep you out of your account |
 | The page | A strict content security policy: code, styles and connections only from your own server, and no other website can put Enclave in a frame |
 | Requests | Requests that change something are refused if they come from another website |
 | Transport | After a browser connects over HTTPS, HSTS makes future visits use HTTPS for a year |
@@ -45,7 +46,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
 - Reports reach the owner, admins and moderators with the text the reporter wrote. A report about one of them is shown only to someone with a higher role, and the owner sees every report.
-- The admin portal lists every account: name, username, when it was created, how much space its files take, and roughly when it was last active (this week, this month, or longer ago). For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts, groups, devices or an exact last seen.
+- The admin portal lists every account: name, username, when it was created, how much space its files take, roughly when it was last active (this week, this month, or longer ago), and whether it has an email address, but not the address. For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts, groups, devices or an exact last seen.
 - Profile photos in the portal are only of people whose photo the viewer can already see in their own chats. They arrive encrypted and are opened in the viewer's browser. Everyone else is shown with initials.
 - The graphs in the portal are counts for a whole day: how many people were active, how many messages were sent, and how much space was used. The server does not write down who they were. People who hide their last seen are in the count, without a name.
 - An announcement is not encrypted. The server stores its text and sends it to everyone who is logged in.
@@ -113,9 +114,29 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | App lock PIN | A hash of the PIN and its length are kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Unlocking with a fingerprint or face | Optional, on top of the PIN. The device does the check (WebAuthn) and only answers yes or no. Enclave never gets the fingerprint, and the server is not told. The device may also accept its own screen lock instead. It needs HTTPS |
 
+### A forgotten password
+
+Your messages are locked with a key that the server does not have. A new password alone cannot bring them back, so the email code does two separate things:
+
+| Where you are | What a code from your email gives you |
+|---|---|
+| A phone or browser where you have logged in before | Your account and your old messages |
+| Anywhere else | Your account, with empty chats. The app says so before you choose the new password |
+
+| Part | How |
+|---|---|
+| "My device" | After you log in, the browser keeps your key locked, also after you log out. The other half needed to open it is on the server, which gives it out only after a correct code from your email. The browser alone cannot open it, and neither can the server alone. Ticking "This is not my device" keeps nothing there |
+| Lost device | Settings > Privacy > Logged-in devices: logging it out also deletes the server's half for it, so an email code does not open anything there any more. Changing your password does this for all your other devices |
+| After a new password | All other devices are logged out, and an email says that the password changed |
+| When the old messages cannot come back | The account gets a new key. Your contacts see that your key changed and should check with you before they accept it, and groups let you back in once someone in charge approves it. Contacts keep their own copy of the old chat |
+| Asking for a code | The answer is the same whether or not the account exists or has an address |
+| What the emails contain | The code or the news, and your username. No name, no messages, and no links to click, so an email that asks you to click is not from Enclave |
+
+**Your email account protects your Enclave account.** Whoever can read your email can set a new password and take over the account. They cannot read old messages without one of your devices, but they can write as you until your contacts notice the changed key. Turn on two-step verification for your email, above all if you help to run the server.
+
 ### Kept on your device
 
-When you log out, everything in this table that belongs to your account is either removed or locked with your own key, so the next person at that browser cannot read your nicknames, folders or reminders. They come back when you log in there again. Deleting your account from that device removes them. Settings of the browser itself, such as the theme, what downloads automatically and your recent emoji, stay, and so do chats you exported. An account that logged out before this was added is locked the next time it logs in and out there.
+When you log out, everything in this table that belongs to your account is either removed or locked with your own key, so the next person at that browser cannot read your nicknames, folders or reminders. They come back when you log in there again. Deleting your account from that device removes them. Your key also stays, locked, unless you ticked "This is not my device": see [a forgotten password](#a-forgotten-password). Settings of the browser itself, such as the theme, what downloads automatically and your recent emoji, stay, and so do chats you exported. An account that logged out before this was added is locked the next time it logs in and out there.
 
 | Data | Where it is |
 |---|---|
@@ -145,6 +166,8 @@ When you log out, everything in this table that belongs to your account is eithe
 | Daily numbers for the graphs | **Visible to the server**: people active, messages sent and space used on each day, without names. Kept for 400 days |
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server**. It also knows which message a file belongs to, and adds up the sizes for the "Photos and files" page. It does not know a file's name or whether it is a photo |
 | Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
+| Email addresses | **Visible to the server**, not to your contacts or in the admin portal. An address typed for an account that was never finished is deleted after a day. Backups contain addresses too |
+| Emails | [Resend](https://resend.com) delivers them, so it sees the address, the code and the username in each one. It gets nothing else from Enclave. The server counts how many it sent each day, without addresses, for 40 days |
 | IP addresses | Not saved by the app; network and hosting providers may have them |
 | Version check | When someone opens Settings > About, your server asks GitHub for the list of versions, at most about once an hour. GitHub sees your server's internet address, and nothing about the people who use it. `UPDATE_CHECK=0` turns it off |
 

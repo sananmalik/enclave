@@ -9,7 +9,7 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack, slideBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, groupTints, readTints, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, groupTints, readTints, isLit, newKeyIn, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton } from '../ui/basics';
@@ -27,6 +27,7 @@ export function ChatView({ chat }: { chat: Chat }) {
   const [seeking, setSeeking] = useState(false);
   const [dropping, setDropping] = useState(false);
   const changed = useApp((s) => blockedBy(s, chat));
+  const doubt = useApp((s) => blockedBy(s, chat) ?? newKeyIn(s, chat));
   const lit = useApp((s) => isLit(s, chat));
   const room = useRef<HTMLDivElement>(null);
   const skin = useApp((s) => s.skin);
@@ -56,10 +57,10 @@ export function ChatView({ chat }: { chat: Chat }) {
       <Head chat={chat} onSeek={() => setSeeking(true)} />
       {dropping && <DropHere chat={chat} />}
       {seeking && <Seek id={chat.id} onClose={() => setSeeking(false)} />}
-      {changed && (
+      {doubt && (
         <div id="warning" className="warning" role="alert">
-          <p><strong id="warning-who">{changed.name} has a new security key.</strong> {changed.wasVerified ? 'You had verified this contact, so this is unusual. ' : ''}Check with them by phone or in person that they created a new account.</p>
-          <Button id="accept-key" className="quiet" onClick={() => acceptKey(changed)}>I checked, accept the new key</Button>
+          <p><strong id="warning-who">{doubt.name} has a new security key.</strong> {doubt.wasVerified ? 'You had verified this contact, so this is unusual. ' : ''}This happens when someone forgets their password and starts again on a new device. Check with them by phone or in person that it was them.{changed ? '' : ' Until you accept it, you two cannot read each other’s new messages here.'}</p>
+          <Button id="accept-key" className="quiet" onClick={() => acceptKey(doubt)}>I checked, accept the new key</Button>
         </div>
       )}
       {chat.asking.length > 0 && <AskBar chat={chat} />}

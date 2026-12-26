@@ -1,12 +1,13 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
 import { dropFinger } from '../lib/finger';
-import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
+import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pastKeys, pins, saved as savedFiles, session, stars, type Session } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { dropMessages, dropMissing, onlyChats, openShelf } from '../lib/shelf';
 import { laugh } from '../lib/life';
 import { hasLaugh } from '../lib/format';
 import type { Mood } from '../lib/mood';
+import { mine } from '../lib/mine';
 import { putAway, takeBack, throwAway } from '../lib/putaway';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
@@ -68,6 +69,7 @@ async function refresh(early?: Promise<FreshList>) {
   apply(data, unsaved > 0 || saves !== before);
   shown = turn;
   if (!get().me) return;
+  void keepMine();
   onlyChats(new Set(data.chats.map((c) => c.id)));
   if (data.renew) fetch('/api/me?brief=1').catch(() => {}); // login ki muddat sirf aam request barha sakti hai
   void loadStories();
@@ -92,7 +94,7 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
   const self = same && s.me?.publicKey === data.me.publicKey ? s.me.self : crypt.sharedKey(data.me.publicKey, saved.secretKey);
   const mine = keptProfile(data.me.profile, data.me.username, self);
   const { username, name, role = null, publicKey } = data.me;
-  const me: Me = { username, name, role, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, mood: mine?.mood ?? null, birthday: mine?.birthday ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
+  const me: Me = { username, name, role, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, mood: mine?.mood ?? null, birthday: mine?.birthday ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping, email: data.me.email };
 
   if (mineNewer && s.me?.username === username) {
     const { name, photo, about, look, mood, birthday } = s.me;
@@ -100,6 +102,7 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
   }
 
   let known = pins.all(username);
+  const oldKeys = pastKeys.all(username);
   const nick = nicknames.all(username);
   const checkedBy = checkedKeys.all(username);
   const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {
@@ -109,9 +112,12 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
     const verified = milaya && !keyChanged && checkedBy[p.username] === p.publicKey;
     const was = same ? s.people.get(p.username) : undefined;
     const shared = was?.publicKey === p.publicKey ? was.shared : crypt.sharedKey(p.publicKey, me.secretKey);
+    // Nayi key abhi maani nahi: us ke pichhle messages purani se khulte hain.
+    const before = [...(keyChanged ? [{ key: known[p.username]!, until: Infinity }] : []), ...(oldKeys[p.username] ?? [])];
+    const past = before.map(({ key, until }) => ({ until, shared: crypt.sharedKey(key, me.secretKey) }));
     const seen = keyChanged ? null : keptProfile(profile, p.username, shared);
     const own = nick[p.username];
-    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, verified, wasVerified: milaya && !verified, shared, photo: seen?.photo ?? null, about: seen?.about ?? '', look: seen?.look ?? null, mood: seen?.mood ?? null, birthday: seen?.birthday ?? null }];
+    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, verified, wasVerified: milaya && !verified, shared, ...(past.length && { past }), photo: seen?.photo ?? null, about: seen?.about ?? '', look: seen?.look ?? null, mood: seen?.mood ?? null, birthday: seen?.birthday ?? null }];
   }));
 
   const see: Eyes = { me, people };
@@ -688,11 +694,27 @@ export function markRead() {
   api('read', { chat: chat.id, id: last.id }).catch(() => {});
 }
 
+// ---------- mera device ----------
+let keeping = false;
+/** Har login par aik dafa: chabi is device par band kar ke rakho, taake password bhoolne par email ke code se purane messages yahin khul jayein. */
+export async function keepMine() {
+  const who = session.get();
+  const me = get().me;
+  if (keeping || !who || who.guest || who.kept || !me?.email || me.username !== who.username) return;
+  keeping = true;
+  try {
+    const { id, share } = await api<{ id: string; share?: string }>('my-device', { id: mine.idFor(who.secretKey) });
+    if (session.get()?.secretKey !== who.secretKey) return; // is dauran log out
+    if (share) mine.keep(who, id, share);
+    session.set({ ...who, kept: true });
+  } catch { /* agli dafa */ } finally { keeping = false; }
+}
+
 // ---------- bahar nikalna ----------
 /** gone: account hi mit gaya, is device par bhi kuch nahi rakhna. */
 export function signOut(gone = false) {
   const s = get();
-  const who = session.get() ?? (s.me && { username: s.me.username, secretKey: s.me.secretKey }); // doosri tab pehle nikal chuki ho to session khaali
+  const who: Session | null = session.get() ?? (s.me && { username: s.me.username, secretKey: s.me.secretKey }); // doosri tab pehle nikal chuki ho to session khaali
   native?.signedOut();
   clearInterval(reminding);
   dropFinger(appLock.get()?.finger);
@@ -718,7 +740,7 @@ export function signOut(gone = false) {
   forgetPlace();
   forgetEveryone(); // pehle me = null, taake socket band hone par dobara connect na ho
   if (who) {
-    const tidy = () => { try { (gone ? throwAway : putAway)(who); } catch (e) { console.error(e); } };
+    const tidy = () => { try { if (gone || who.guest) { throwAway(who); mine.drop(who.secretKey); } else putAway(who); } catch (e) { console.error(e); } };
     if (crypt.isReady()) tidy(); else void crypt.ready.then(tidy);
   }
   set({ phase: 'auth', auth: 'login' });

@@ -18,7 +18,7 @@ import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
 import { StoryMaker, StoryViewer } from './dialogs/Story';
 import { LockScreen, PinDialog } from './dialogs/Lock';
-import { ChangePassword, DeleteAccount, Settings } from './dialogs/Settings';
+import { ChangePassword, DeleteAccount, EmailAddress, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
@@ -90,6 +90,7 @@ function Main() {
       <AddContact />
       <DeleteAccount />
       <ChangePassword />
+      <EmailAddress />
       <PinDialog />
       <LockScreen />
       {inputs}

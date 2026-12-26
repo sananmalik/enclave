@@ -97,6 +97,7 @@ export interface Person {
   verified: boolean;    // maine number milaya aur key wahi hai
   wasVerified: boolean; // milaya tha, magar ab key badal gayi
   shared: Uint8Array;
+  past?: { shared: Uint8Array; until: number }[]; // pehle wali keys, us waqt tak ki cheezon ke liye
   photo: string | null;
   about: string;
   look: Look | null; // apna chuna hua character; null: username wala
@@ -111,6 +112,7 @@ export interface Me {
   publicKey: string;
   secretKey: string;
   self: Uint8Array;
+  email?: string | null; // na ho: is server par email hai hi nahi. null: abhi lagayi nahi
   photo: string | null;
   about: string;
   look: Look | null;
@@ -161,8 +163,8 @@ export interface Settings {
 }
 export interface MeResponse extends Settings {
   renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
-  me: { username: string; name: string; role?: Role | null; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
-  members: (Omit<Person, 'keyChanged' | 'verified' | 'wasVerified' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
+  me: { username: string; name: string; role?: Role | null; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean; email?: string | null };
+  members: (Omit<Person, 'past' | 'keyChanged' | 'verified' | 'wasVerified' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
   things?: number; // apni cheezein kitni dafa badlin; purana server nahi deta
   token?: string; // yeh list kis lamhe ki hai; purana server nahi deta

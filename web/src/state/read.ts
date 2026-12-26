@@ -21,6 +21,18 @@ export function sharedWith({ me, people }: Eyes, username: string): Uint8Array |
   return p && !p.keyChanged ? p.shared : null;
 }
 
+/** Bhejne wale ki key se kholo; na khule to us key se jo us waqt us ki thi. Baad ki cheez purani key se nahi khulti: chori hui key se koi naya message na bana sake. */
+export function openFrom<T>(eyes: Eyes, username: string, ts: number, open: (shared: Uint8Array) => T | null): T | null {
+  const shared = sharedWith(eyes, username);
+  const now = shared && open(shared);
+  if (now) return now;
+  for (const old of eyes.people.get(username)?.past ?? []) {
+    const then = ts <= old.until ? open(old.shared) : null;
+    if (then) return then;
+  }
+  return null;
+}
+
 export const MAX_OPTIONS = 10;
 export const MAX_STORY = 300; // harf
 export function checked(c: unknown, from = ''): Content | null {
@@ -67,16 +79,13 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
   let content: unknown = null;
   if (raw.v1) {
     const peer = raw.chat.split(':').find((u) => u !== me)!;
-    const shared = sharedWith(eyes, peer);
-    content = shared && crypt.decryptV1(shared, raw, raw.from === me ? peer : me);
+    content = openFrom(eyes, peer, raw.ts, (shared) => crypt.decryptV1(shared, raw, raw.from === me ? peer : me));
   } else {
-    const shared = sharedWith(eyes, raw.from);
-    content = shared && crypt.unseal(raw, raw, shared);
+    content = openFrom(eyes, raw.from, raw.ts, (shared) => crypt.unseal(raw, raw, shared));
   }
   const reactions: Reaction[] = [];
   for (const r of raw.reactions) {
-    const shared = sharedWith(eyes, r.from);
-    const c = shared && crypt.unseal(r, { from: r.from, chat: raw.chat }, shared);
+    const c = openFrom(eyes, r.from, raw.ts, (shared) => crypt.unseal(r, { from: r.from, chat: raw.chat }, shared));
     if (c?.kind === 'react' && c.target === raw.cid && typeof c.emoji === 'string') reactions.push({ from: r.from, emoji: c.emoji.slice(0, 16) });
   }
   const good = checked(content, raw.from);
@@ -84,8 +93,7 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
   const plays = blank<Play>();
   const votes: Vote[] = [];
   for (const v of raw.votes ?? []) {
-    const shared = sharedWith(eyes, v.from);
-    const c = shared && crypt.unseal(v, { from: v.from, chat: raw.chat }, shared);
+    const c = openFrom(eyes, v.from, raw.ts, (shared) => crypt.unseal(v, { from: v.from, chat: raw.chat }, shared));
     if (good?.game && c?.kind === 'play' && c.target === raw.cid && good.game.players.includes(v.from)) {
       const play = readPlay(c);
       if (play) plays[v.from] = play;
