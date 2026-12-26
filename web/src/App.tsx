@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Camera } from './dialogs/Camera';
+import { BirthdayPicker } from './dialogs/Birthday';
 import { CharacterMaker } from './dialogs/Character';
 import { Confirm } from './dialogs/Confirm';
 import { FolderEditor, FolderPicker } from './dialogs/Folders';
@@ -83,6 +84,7 @@ function Main() {
       <NoteMaker />
       <Settings />
       <CharacterMaker />
+      <BirthdayPicker />
       <AddContact />
       <DeleteAccount />
       <ChangePassword />

@@ -30,6 +30,7 @@ export interface Ui {
   confirm: { text: string; yes: string; danger: boolean } | null;
   settings: SettingsPage | null;
   character: boolean; // apna character banana
+  birthday: boolean; // apni saalgirah chunna
   go: boolean;
   add: boolean;
   deleting: boolean;
@@ -96,7 +97,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false, noteMaker: null, noteOpen: null };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, birthday: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false, noteMaker: null, noteOpen: null };
 const nobody = {
   ...closed,
   me: null,

@@ -505,7 +505,7 @@ export function toast(text: string, act?: () => void) {
   el.setAttribute('role', 'alert');
   front().append(el);
   const leave = () => Promise.resolve(settled(move(el, [{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%, 16px) scale(.96)' }], { duration: 180 }))).then(() => el.remove());
-  el.addEventListener('click', () => { void leave(); act?.(); });
+  if (act) el.addEventListener('click', () => { void leave(); act(); });
   setTimeout(leave, Math.max(3500, text.length * 75));
 }
 
