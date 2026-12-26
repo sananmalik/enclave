@@ -124,11 +124,16 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 ## For whoever runs the server
 
-- A separate admin page for computers at `/admin`, which asks for the password again and locks itself when it is not used
-- Every account in a table to search and sort, plus reports, space on the server and the last backup
+- A separate admin portal for computers at `/admin`, which asks for the password again and locks itself when it is not used
+- Graphs of active people, messages, new accounts and space, for the last 7 days up to 12 months
+- Every account in a table to search, filter and sort, with the profile photos you can already see in your chats
+- Three roles: the owner, admins and moderators. Nobody can act on someone with the same role or a higher one
+- Reports, with the choices next to them
+- An announcement above everyone's chats, for a few hours or until you remove it
+- An activity log of who did what in the portal
 - Suspend accounts or log them out everywhere, several at a time, or delete one
 - Open or invite-only sign-up, and one button that cancels every unused invite link
-- Daily backups with restore, and automatic message deletion
+- Daily backups with restore, a button to back up now, and automatic message deletion
 - One command to install and update, or automatic updates from GitHub
 
 [Running a server](server.md) explains each of these.

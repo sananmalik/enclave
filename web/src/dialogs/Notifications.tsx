@@ -3,6 +3,7 @@ import { native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import { health, keepPush, markTest, pushReady, useNew, type Health } from '../state/notify';
+import { useApp } from '../state/store';
 import { Button, Icon, IconButton, Toned } from '../ui/basics';
 
 /** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
@@ -101,6 +102,27 @@ export function NotifyStrip({ open }: { open: () => void }) {
   );
 }
 /** Naya version utar chuka hai: jab chaho aik dabao. Na dabao to app peeche jate hi khud badal jati hai. */
+const HEARD = 'baithak.heard';
+/** Server chalane wale ka paigham, home par. Dabaya to is device par yeh wala dobara nahi aata, naya aata hai. */
+export function AnnouncementStrip() {
+  const now = useApp((s) => s.server.announcement);
+  const [heard, setHeard] = useState(() => localStorage.getItem(HEARD));
+  const [, tick] = useState(0);
+  const until = now?.until ?? null;
+  useEffect(() => {
+    const left = until === null ? 0 : until - Date.now();
+    if (left <= 0) return;
+    const t = setTimeout(() => tick((n) => n + 1), Math.min(left, 2 ** 31 - 1) + 50);
+    return () => clearTimeout(t);
+  }, [until]);
+  if (!now || now.id === heard || (until !== null && until <= Date.now())) return null;
+  return (
+    <div id="announcement" className="notify-strip announcement" role="status">
+      <Toned icon="horn" tone={262} /><span dir="auto">{now.text}</span>
+      <IconButton icon="close" label="Hide this announcement" title="Hide" onClick={() => { localStorage.setItem(HEARD, now.id); setHeard(now.id); }} />
+    </div>
+  );
+}
 export const NewStrip = () => (
   <div id="new-strip" className="notify-strip" role="status">
     <Toned icon="save" tone={262} /><span>New version ready</span>

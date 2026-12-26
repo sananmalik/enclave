@@ -50,7 +50,7 @@ async function signup(username, invite) {
 }
 const look = (sql, ...args) => { const db = new DatabaseSync(dbPath, { readOnly: true }); try { return db.prepare(sql).all(...args); } finally { db.close(); } };
 // Khula signup jaiz naye accounts bana sakta hai: purane wohi rahein aur koi naya admin na bane.
-const accounts = () => look(`SELECT username, is_admin, salt, hex(auth_hash) hash, wrapped_key FROM users WHERE is_admin OR username IN ('ali', 'omar', 'sara') ORDER BY username`);
+const accounts = () => look(`SELECT username, role, is_admin, salt, hex(auth_hash) hash, wrapped_key FROM users WHERE role IS NOT NULL OR username IN ('ali', 'omar', 'sara') ORDER BY username`);
 const tables = () => look("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
 
 const group = `g:${b(16)}`;
@@ -130,8 +130,12 @@ const VALID = {
   suspend: () => ({ username: 'laila', on: false }),
   'log-out-user': () => ({ username: 'laila' }),
   'cancel-invites': () => ({ x: 1 }),
+  announce: () => ({ text: 'Aaj raat band', hours: 1 }),
+  'backup-now': () => ({ x: 1 }),
+  role: () => ({ username: 'laila', role: null }),
+  'hand-over': () => ({ username: 'laila', authKey: people.ali.authKey }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites']);
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */

@@ -149,7 +149,7 @@ test('koi bhi account bana sakta hai; admin yeh band kar sakta hai; account khud
   await (await fetch(`${base}/api/file?chat=sara:zoya`, { method: 'POST', body: 'x', headers: { cookie: sara.cookie, origin: base } })).json();
   assert.equal(readdirSync(join(dir, 'files')).length, 1);
   assert.equal((await zoya.call('delete-account', { authKey: b(32) })).error, 'bad_password');
-  assert.equal((await ali.call('delete-account', { authKey: ali.authKey })).error, 'admin_stays');
+  assert.equal((await ali.call('delete-account', { authKey: ali.authKey })).error, 'owner_stays');
   assert.equal((await zoya.call('delete-account', { authKey: zoya.authKey })).status, 200);
   assert.equal((await zoya.call('me')).status, 401);
   assert.deepEqual(await names(sara), ['ali']);
@@ -163,8 +163,8 @@ test('admin: accounts ki list mein sirf zaroori baatein, aur rokna, log out, inv
   for (const [x, n] of [[c, 'kamran'], [d, 'danish']]) assert.equal((await x.signup(n)).status, 200);
   const row = async (n) => (await boss.call('admin')).accounts.find((a) => a.username === n);
   const mine = await row('kamran');
-  assert.deepEqual(Object.keys(mine).sort(), ['activity', 'bytes', 'isAdmin', 'joined', 'name', 'suspended', 'username']); // is se zyada kuch nahi: na dost, na group, na device, na asal last seen
-  assert.deepEqual([mine.activity, mine.bytes, mine.isAdmin, mine.suspended], ['week', 0, false, false]);
+  assert.deepEqual(Object.keys(mine).sort(), ['activity', 'bytes', 'joined', 'name', 'role', 'suspended', 'username']); // is se zyada kuch nahi: na dost, na group, na device, na asal last seen
+  assert.deepEqual([mine.activity, mine.bytes, mine.role, mine.suspended], ['week', 0, null, false]);
   assert.ok(Date.now() - mine.joined < 60_000);
 
   // Mota andaza, aur jis ne last seen chhupai us ka bilkul nahi
@@ -208,13 +208,13 @@ test('admin: accounts ki list mein sirf zaroori baatein, aur rokna, log out, inv
 
   // Khule invite links
   const one = (await boss.call('invite', {})).code;
-  assert.ok((await boss.call('admin')).invites >= 1);
+  assert.ok((await boss.call('admin')).server.invites >= 1);
   assert.equal((await boss.call('cancel-invites', {})).status, 200);
-  assert.equal((await boss.call('admin')).invites, 0);
+  assert.equal((await boss.call('admin')).server.invites, 0);
   assert.equal((await c.call('connect', { code: one })).error, 'bad_invite');
 
-  const { files, text, most, backup, free } = await boss.call('admin');
-  assert.ok(text > 0 && files >= 0 && most === 5000 * 1024 * 1024 && backup === null && (free === null || free > 0));
+  const { files, text, most, server, free } = await boss.call('admin');
+  assert.ok(text > 0 && files >= 0 && most === 5000 * 1024 * 1024 && server.backup === null && (free === null || free > 0));
   for (const u of ['kamran', 'danish']) assert.equal((await boss.call('remove', { username: u })).status, 200);
 });
 test('admin ka portal: har login ko apna password, muddat, aur band karna', async () => {
@@ -314,6 +314,174 @@ test('push: khali ishara, sirf band device ko, sirf asli push services par', asy
   const key = await crypto.subtle.importKey('raw', raw, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
   assert.equal(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(sig, 'base64url'), Buffer.from(`${h}.${c}`)), true);
   assert.equal(JSON.parse(Buffer.from(c, 'base64url')).aud, 'https://web.push.apple.com');
+});
+
+/** Naya account, apne pate se. role diya ho to ali deta hai, aur portal bhi khul jata hai. */
+async function staff(username, role, ip = '203.0.113.60') {
+  const c = new Client();
+  c.ip = ip;
+  assert.equal((await c.signup(username)).status, 200);
+  if (role) {
+    assert.equal((await ali.call('role', { username, role })).status, 200);
+    assert.equal((await c.call('admin-open', { authKey: c.authKey })).status, 200);
+  }
+  return c;
+}
+test('roles: moderator, admin aur owner, har aik sirf apni hadd tak', async () => {
+  await ali.call('admin-open', { authKey: ali.authKey });
+  const [mod, mod2, adm, adm2, aam] = [await staff('mod_a', 'moderator'), await staff('mod_b', 'moderator'), await staff('adm_a', 'admin'), await staff('adm_b', 'admin'), await staff('aam_a')];
+  const roles = async () => Object.fromEntries((await ali.call('admin')).accounts.filter((a) => a.role).map((a) => [a.username, a.role]));
+  assert.deepEqual(await roles(), { ali: 'owner', mod_a: 'moderator', mod_b: 'moderator', adm_a: 'admin', adm_b: 'admin' });
+  assert.deepEqual([(await mod.call('me')).me.role, (await aam.call('me')).me.role, (await ali.call('me')).me.role], ['moderator', null, 'owner']);
+
+  // Moderator: accounts aur reports. Server ki baatein aur log us ke jawab mein hain hi nahi
+  const seen = await mod.call('admin');
+  assert.deepEqual([seen.status, seen.server, seen.accounts.length > 4], [200, null, true]);
+  for (const [path, body] of [['remove', { username: 'aam_a' }], ['cancel-invites', {}], ['join-mode', { join: 'invite' }], ['announce', { text: 'x', hours: 1 }], ['backup-now', {}], ['role', { username: 'aam_a', role: 'admin' }], ['hand-over', { username: 'mod_a', authKey: mod.authKey }]]) {
+    assert.equal((await mod.call(path, body)).error, 'not_allowed', path);
+  }
+  // Admin role nahi de sakta, apne aap ko bhi nahi
+  for (const username of ['aam_a', 'mod_a', 'adm_a']) assert.equal((await adm.call('role', { username, role: 'admin' })).error, 'not_allowed');
+  assert.equal((await adm.call('hand-over', { username: 'adm_a', authKey: adm.authKey })).error, 'not_allowed');
+
+  // Barabar wale ya upar wale par koi hukm nahi
+  for (const [who, on] of [[mod, 'mod_b'], [mod, 'adm_a'], [mod, 'ali'], [adm, 'adm_b'], [adm, 'ali']]) {
+    for (const [path, body] of [['suspend', { on: true }], ['log-out-user', {}], ...(who === adm ? [['remove', {}]] : [])]) assert.equal((await who.call(path, { username: on, ...body })).error, 'higher_role', `${path} ${on}`);
+  }
+  assert.equal((await mod.call('suspend', { username: 'aam_a', on: true })).status, 200);
+  assert.equal((await ali.call('role', { username: 'aam_a', role: 'admin' })).error, 'is_suspended');
+  assert.equal((await ali.call('hand-over', { username: 'aam_a', authKey: ali.authKey })).error, 'is_suspended');
+  assert.equal((await mod.call('suspend', { username: 'aam_a', on: false })).status, 200);
+  assert.equal((await adm.call('log-out-user', { username: 'mod_b' })).status, 200);
+  assert.equal((await mod2.call('admin')).status, 401);
+  for (const role of ['owner', 'Admin', 'constructor', 1, undefined]) assert.equal((await ali.call('role', { username: 'aam_a', role })).error, 'bad_request', String(role));
+  assert.equal((await ali.call('role', { username: 'ali', role: null })).error, 'bad_username');
+
+  await aam.call('login', { username: 'aam_a', authKey: aam.authKey }); // rokne par har jagah se bahar ho gaya tha
+
+  // Shikayat: apni khud nahi dikhti aur na hatti hai; owner ko sab dikhti hain
+  const live = await mod.listen();
+  for (const [x, a, y, z] of [[aam, 'aam_a', mod, 'mod_a'], [aam, 'aam_a', adm, 'adm_a']]) await befriended(x, a, y, z);
+  live.events.length = 0;
+  assert.equal((await aam.call('report', { username: 'mod_a', reason: 'pehli' })).status, 200);
+  assert.equal((await adm.call('report', { username: 'aam_a', reason: 'doosri' })).status, 200);
+  const about = async (c) => (await c.call('admin')).reports.map((r) => r.username).sort();
+  assert.deepEqual([await about(mod), await about(adm), await about(ali)], [['aam_a'], ['aam_a', 'mod_a'], ['aam_a', 'mod_a']]);
+  assert.deepEqual([(await mod.call('me')).reports, (await adm.call('me')).reports, (await aam.call('me')).reports], [1, 2, 0]);
+  await until(() => live.events.length > 0);
+  assert.equal(live.events.filter((e) => e.type === 'members').length, 1); // sirf us shikayat ki khabar jo us ke dekhne ki hai
+  live.ws.close();
+  const mine = (await ali.call('admin')).reports.find((r) => r.username === 'mod_a');
+  assert.equal((await mod.call('dismiss', { id: mine.id })).error, 'higher_role');
+  assert.equal((await adm.call('dismiss', { id: mine.id })).status, 200);
+  assert.deepEqual(await about(ali), ['aam_a']);
+
+  // Role wapas: khula hua portal usi waqt band
+  assert.equal((await ali.call('role', { username: 'mod_a', role: null })).status, 200);
+  assert.equal((await mod.call('admin')).error, 'not_admin');
+
+  // Log: kis ne kya kiya. Mana kiya hua kaam us mein nahi
+  const { log } = (await adm.call('admin')).server;
+  assert.deepEqual(log.slice(0, 5).map((l) => [l.who, l.what, l.target, l.more]), [['ali', 'role', 'mod_a', null], ['adm_a', 'dismiss', 'mod_a', null], ['adm_a', 'log-out', 'mod_b', null], ['mod_a', 'allow', 'aam_a', null], ['mod_a', 'suspend', 'aam_a', null]]);
+
+  // Server hawale karna: password zaroori, aur owner hamesha aik
+  assert.equal((await ali.call('hand-over', { username: 'adm_a', authKey: b(32) })).error, 'bad_password');
+  assert.equal((await ali.call('hand-over', { username: 'adm_a', authKey: ali.authKey })).status, 200);
+  assert.deepEqual(await roles(), { ali: 'admin', mod_b: 'moderator', adm_a: 'owner', adm_b: 'admin' });
+  assert.deepEqual(app.db.prepare('SELECT username FROM users WHERE is_admin').all().map((u) => u.username), ['adm_a']);
+  assert.equal((await ali.call('role', { username: 'mod_a', role: 'admin' })).error, 'not_allowed');
+  assert.equal((await adm.call('delete-account', { authKey: adm.authKey })).error, 'owner_stays');
+  assert.equal((await adm.call('hand-over', { username: 'ali', authKey: adm.authKey })).status, 200);
+  assert.equal((await adm2.call('delete-account', { authKey: adm2.authKey })).status, 200); // admin khud ja sakta hai
+  for (const username of ['mod_a', 'mod_b', 'adm_a', 'aam_a']) assert.equal((await ali.call('remove', { username })).status, 200, username);
+  assert.deepEqual(await roles(), { ali: 'owner' });
+});
+test('admin ki tasveerein: sirf apne jaanne walon ki, lock shuda', async () => {
+  const [mod, dost, ajnabi] = [await staff('mod_c', 'moderator', '203.0.113.61'), await staff('dost_c', null, '203.0.113.61'), await staff('ajnabi_c', null, '203.0.113.61')];
+  await befriended(mod, 'mod_c', dost, 'dost_c');
+  for (const [c, n] of [[mod, 'mod_c'], [dost, 'dost_c'], [ajnabi, 'ajnabi_c']]) assert.equal((await c.call('profile', { name: n, ...sealed('mod_c', 'dost_c', 'ajnabi_c') })).status, 200);
+  const { people } = await mod.call('admin-photos');
+  assert.deepEqual(people.map((p) => p.username).sort(), ['dost_c', 'mod_c']);
+  assert.deepEqual(Object.keys(people[0].profile).sort(), ['box', 'cid', 'key']);
+  await mod.call('block', { username: 'dost_c' });
+  assert.deepEqual((await mod.call('admin-photos')).people.map((p) => p.username), ['mod_c']);
+  assert.equal((await dost.call('admin-photos')).error, 'not_admin');
+  await mod.call('admin-close', {});
+  assert.equal((await mod.call('admin-photos')).error, 'admin_locked');
+  for (const username of ['mod_c', 'dost_c', 'ajnabi_c']) await ali.call('remove', { username });
+});
+test('announcement: sab ko foran, waqt par khatam, aur hatana', async () => {
+  const live = await sara.listen();
+  assert.equal((await ali.call('announce', { text: '  Aaj raat\n\n 10 baje   band ', hours: 2 })).status, 200);
+  await until(() => live.events.some((e) => e.type === 'announcement'));
+  const { announcement: a } = live.events.find((e) => e.type === 'announcement');
+  assert.deepEqual([a.text, Object.keys(a).sort()], ['Aaj raat 10 baje band', ['id', 'text', 'ts', 'until'].sort()]); // likhne wale ka naam nahi
+  assert.deepEqual((await sara.call('me')).announcement, a);
+  assert.equal((await sara.call('me?brief=1')).announcement, null);
+  const real = Date.now;
+  try { Date.now = () => real() + 2 * 3_600_000 + 1000; assert.equal((await sara.call('me')).announcement, null); } finally { Date.now = real; }
+  for (const [body, error] of [[{ text: 'x'.repeat(241), hours: 1 }, 'too_long'], [{ text: 'x', hours: 0 }, 'bad_request'], [{ text: 'x', hours: 721 }, 'bad_request'], [{ text: 'x', hours: 1.5 }, 'bad_request'], [{ text: 'x' }, 'bad_request']]) assert.equal((await ali.call('announce', body)).error, error);
+  assert.equal((await ali.call('announce', { text: 'Rehne wala', hours: null })).status, 200);
+  assert.equal((await sara.call('me')).announcement.until, null);
+  assert.equal((await ali.call('announce', { text: '', hours: null })).status, 200);
+  assert.equal((await sara.call('me')).announcement, null);
+  await until(() => live.events.at(-1).type === 'announcement' && live.events.at(-1).announcement === null);
+  assert.equal((await sara.call('announce', { text: 'x', hours: 1 })).error, 'not_admin');
+  live.ws.close();
+});
+test('graphs: har din ki sirf ginti, kisi ka naam nahi', async () => {
+  const today = async () => { const { days, today } = await ali.call('admin'); return days.find((d) => d.day === today); };
+  const before = await today();
+  assert.deepEqual(Object.keys(before).sort(), ['active', 'day', 'messages', 'space']);
+  const [x, y] = [await staff('ginti_x', null, '203.0.113.62'), await staff('ginti_y', null, '203.0.113.62')];
+  await befriended(x, 'ginti_x', y, 'ginti_y');
+  const live = await x.listen();
+  const again = sealed('ginti_x', 'ginti_y');
+  for (const body of [sealed('ginti_x', 'ginti_y'), again, again]) assert.equal((await x.call('send', { chat: 'ginti_x:ginti_y', ...body })).status, 200);
+  const now = await today();
+  assert.equal(now.messages - before.messages, 2); // dobara aayi hui request aik hi message hai
+  assert.ok(now.active >= 1 && now.space > 0);
+  assert.equal((await today()).messages, now.messages); // dekhne se ginti nahi barhti
+  live.ws.close();
+  await until(() => !app.sockets.has('ginti_x'));
+  assert.equal((await today()).active, now.active); // ja chuka, magar aaj aaya tha
+  for (const username of ['ginti_x', 'ginti_y']) await ali.call('remove', { username });
+  // Purane din aur purana log khud mitte hain
+  app.db.prepare("INSERT INTO days VALUES ('2020-01-01', 1, 1, 1)").run();
+  app.db.prepare("INSERT INTO admin_log (ts, who, what) VALUES (1, 'ali', 'backup')").run();
+  app.sweep();
+  assert.equal(app.db.prepare("SELECT COUNT(*) n FROM days WHERE day = '2020-01-01'").get().n + app.db.prepare('SELECT COUNT(*) n FROM admin_log WHERE ts = 1').get().n, 0);
+});
+test('Back up now: band ho to saaf jawab; na ban sake to portal ko pata chalta hai', async () => {
+  assert.equal((await ali.call('backup-now', {})).error, 'no_backup');
+  const root = join(dir, 'bknow');
+  mkdirSync(join(root, 'files'), { recursive: true });
+  writeFileSync(join(root, 'backups'), 'folder ki jagah file');
+  const other = createApp({ dbPath: join(root, 'a.db'), filesPath: join(root, 'files'), backupPath: join(root, 'backups'), log: () => {} });
+  await new Promise((r) => other.server.listen(0, '127.0.0.1', r));
+  const old = base;
+  base = `http://127.0.0.1:${other.server.address().port}`;
+  try {
+    const boss = new Client();
+    await boss.signup('boss', other.firstInvite);
+    await boss.call('admin-open', { authKey: boss.authKey });
+    const state = async () => { const { server } = await boss.call('admin'); return [server.backingUp, server.backupFailed, server.backup]; };
+    assert.equal((await boss.call('backup-now', {})).status, 200);
+    let now;
+    for (let i = 0; i < 100 && (now = await state())[0]; i++) await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(now, [false, true, 0]);
+    assert.equal((await boss.call('admin')).server.log[0].what, 'backup');
+  } finally { base = old; await other.close(); }
+});
+test('roles ka pehla din: pehla admin owner banta hai, baqi admin rehte hain', () => {
+  const path = join(dir, 'v19.db');
+  const old = openDb(path);
+  for (const [u, admin] of [['zed', 1], ['aam', 0], ['bee', 1]]) old.prepare("INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key) VALUES (?1, ?1, ?2, '', x'00', '', '')").run(u, admin);
+  old.exec('ALTER TABLE users DROP COLUMN role; DROP TABLE admin_log; DROP TABLE days; PRAGMA user_version = 19');
+  old.close();
+  const now = openDb(path);
+  assert.deepEqual(now.prepare('SELECT username, role, is_admin FROM users ORDER BY rowid').all().map((r) => ({ ...r })), [{ username: 'zed', role: 'owner', is_admin: 1 }, { username: 'aam', role: null, is_admin: 0 }, { username: 'bee', role: 'admin', is_admin: 0 }]);
+  now.close();
 });
 
 test('sirf admin remove kar sakta hai', async () => {
@@ -524,7 +692,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 19);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 20);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -964,7 +1132,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 19);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 20);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -979,7 +1147,7 @@ test('version 12 ya 13 ki har shakal version 15 par poori hoti hai', () => {
     db.exec(`${drop}; PRAGMA user_version = ${from}`);
     db.close();
     const again = openDb(path);
-    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 19);
+    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 20);
     assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'gone'), name);
     assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('stories', 'story_views')").get().n, 2, name);
     again.close();
@@ -1140,9 +1308,16 @@ test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti',
   assert.equal(readFileSync(join(o.dir, second, 'files', 'one'), 'utf8'), 'pehli');
   assert.ok(existsSync(join(o.dir, '2020-01-01_000000_before-update'))); // hamara folder nahi, haath nahi lagaya
 
+  // Aik hi din mein dobara (admin ne "Back up now" dabaya): aaj wale ki jagah leta hai, kal wala nahi jata
+  const noon = new Date(t0 + 4 * DAY).setHours(12, 0, 0, 0);
+  const day3 = makeBackup({ ...o, now: noon });
+  const again = makeBackup({ ...o, now: noon + 3_600_000 });
+  assert.notEqual(day3, again);
+  assert.deepEqual(listBackups(o.dir), [third, again]);
+
   // Jagah kam ho to purane backup waise hi rehte hain aur adhoora kuch nahi bachta.
   assert.throws(() => makeBackup({ ...o, reserve: 1e18 }), /free disk space/);
-  assert.deepEqual(listBackups(o.dir), [second, third]);
+  assert.deepEqual(listBackups(o.dir), [third, again]);
   assert.equal(existsSync(join(o.dir, '.unfinished')), false);
   db.close();
 });
@@ -1166,7 +1341,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', notWindows
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 19);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 20);
   await b2.close();
 });
 

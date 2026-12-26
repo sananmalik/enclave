@@ -34,9 +34,15 @@ const MAX_OWN_GROUPS = 50;
 const MAX_REACTION = 4000; // aik emoji hai
 const DEVICE_MS = 365 * DAY;
 const PORTAL_MS = 15 * 60_000; // admin ka portal bina kisi kaam ke itni der khula
+const RANK = { moderator: 1, admin: 2, owner: 3 };
+const LOG_DAYS = 180; // portal mein kis ne kya kiya, itne din yaad rehta hai
+const GRAPH_DAYS = 400;
+const MAX_ANNOUNCEMENT = 240;
 
 const sha256 = (s) => createHash('sha256').update(s).digest();
 const token = (bytes) => randomBytes(bytes).toString('base64url');
+/** Server ki ghari ke hisaab se din: 2026-12-27. */
+const dayOf = (ts) => { const d = new Date(ts); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
 
 class HttpError extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
@@ -176,6 +182,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     closeExpiredSessions(expiredSessions);
     q('DELETE FROM invites WHERE expires < ?').run(now);
     q('DELETE FROM group_links WHERE expires < ?').run(now);
+    q('DELETE FROM admin_log WHERE ts < ?').run(now - LOG_DAYS * DAY);
+    q('DELETE FROM days WHERE day < ?').run(dayOf(now - GRAPH_DAYS * DAY));
     tidyLog(db);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
     for (const [k, until] of portals) if (until < now) portals.delete(k);
@@ -277,25 +285,31 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // ---------- roz ka backup ----------
   let backup = null;
   let retryAt = 0;
-  const backupIfDue = async () => {
-    const now = Date.now();
-    if (!backupPath || !backupDays || backup || now < retryAt) return;
+  let backupFailed = false;
+  /** now: admin ne khud kaha hai, chahe aaj ka ban chuka ho. */
+  const backUp = async (now = false) => {
+    if (!backupPath || !backupDays || backup || (!now && Date.now() < retryAt)) return;
     try {
-      if (now - lastBackup(backupPath) < DAY) return;
+      if (!now && Date.now() - lastBackup(backupPath) < DAY) return;
       backup = startBackup({ dbPath, filesPath, dir: backupPath, keep: backupDays });
       await backup.done;
+      backupFailed = false;
       log('Backup done.');
     } catch (e) {
       retryAt = Date.now() + 60 * 60_000;
+      backupFailed = true;
       if (!closing) log(`BACKUP FAILED: ${e.message}. Trying again in an hour.`);
     } finally { backup = null; }
   };
+  const backupIfDue = () => backUp();
   let closing = false;
   backupIfDue();
   const sweeper = setInterval(() => { safely(sweep); backupIfDue(); }, SWEEP_MS);
   sweeper.unref();
   const releaser = setInterval(() => safely(releaseDue), 15_000); // scheduled messages zyada se zyada 15 second der se
   releaser.unref();
+  const counter = setInterval(() => safely(countDay), 5 * 60_000);
+  counter.unref();
 
   // ---------- live connections ----------
   const sockets = new Map(); // username -> Set<WebSocket>
@@ -351,6 +365,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (hidesPresence(name)) return;
     pushAll(friendsOf(name).filter((f) => !hidesPresence(f)), data);
   };
+
+  // ---------- portal ke graphs ----------
+  let sent = 0; // pichhli ginti ke baad kitne messages gaye
+  /** Aaj ki ginti: kitne log aaye, kitne messages gaye, kitni jagah lagi. Kaun aaya ya kis ne bheja, yeh nahi likhte. */
+  const countDay = () => {
+    const now = Date.now();
+    const online = [...sockets.keys()].filter(isOnline);
+    const { active } = q('SELECT COUNT(*) active FROM users WHERE last_seen >= ? OR username IN (SELECT value FROM json_each(?))').get(new Date(now).setHours(0, 0, 0, 0), JSON.stringify(online));
+    const space = q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n + written();
+    q(`INSERT INTO days (day, active, messages, space) VALUES (?, ?, ?, ?)
+       ON CONFLICT (day) DO UPDATE SET active = MAX(active, excluded.active), messages = messages + excluded.messages, space = excluded.space`).run(dayOf(now), active, sent, space);
+    sent = 0;
+  };
+
   const befriend = (x, y) => {
     for (const u of [x, y]) if (friendsOf(u).length >= MAX_CONTACTS) fail(400, 'too_many_contacts');
     setLink(x, y, 'friends', x);
@@ -585,7 +613,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const users = changes ? usersIn(chat.id) : [];
       return { m, users, arrived: users.filter((u) => sockets.has(u) && setDelivered(chat.id, u, m.id)) };
     });
-    if (users.length) pushMessage('message', m);
+    if (users.length) { sent++; pushMessage('message', m); }
     for (const u of arrived) tellDelivered(chat.id, u, m.id);
     if (!silent) for (const u of users) if (u !== sender) wake(u, chat.id); // khamosh message: notification nahi
     return m;
@@ -640,11 +668,31 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const checkNote = (me, chat, body) => (typeof body.box === 'string' && body.box.length > MAX_NOTE_BOX ? fail(400, 'note_too_long') : sealedIn(me, chat, body));
   const thingsAt = (username) => q('SELECT n FROM things WHERE username = ?').get(username)?.n ?? 0;
-  const mustBeAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
+  // ---------- roles ----------
+  // owner sab kuch, aur wohi role deta hai. admin: baqi sab. moderator: reports, suspend aur log out.
+  const rankOf = (u) => RANK[u.role] ?? 0;
+  const mustBe = (me, role) => {
+    if (!rankOf(me)) fail(403, 'not_admin');
+    if (rankOf(me) < RANK[role]) fail(403, 'not_allowed');
+  };
+  /** Apne barabar ya apne se upar wale par koi hukm nahi chalta. */
+  const under = (me, u) => { if (rankOf(u) >= rankOf(me)) fail(403, 'higher_role'); return u; };
+  const setRole = (username, role) => q('UPDATE users SET role = ?, is_admin = ? WHERE username = ?').run(role, Number(role === 'owner'), username);
+  /** Portal mein kiya hua har kaam: kis ne, kya, kis ke sath. */
+  const noteDown = (me, what, target = null, more = null) => { q('INSERT INTO admin_log (ts, who, what, target, more) VALUES (?, ?, ?, ?, ?)').run(Date.now(), me.username, what, target, more); };
+  /** Apni (ya apne barabar wale ki) shikayat khud dekh kar hatayi na ja sake: woh sirf owner ko jati hai. */
+  const mayJudge = (me, u) => me.role === 'owner' || rankOf(me) > rankOf(u);
+  const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role FROM reports r JOIN users u USING (username) ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  /** Sab users ke liye admin ka paigham. null: koi nahi, ya waqt guzar gaya. */
+  const announcement = () => {
+    const kept = q("SELECT value FROM meta WHERE key = 'announcement'").get();
+    const a = kept && JSON.parse(kept.value);
+    return a && (a.until === null || a.until > Date.now()) ? a : null;
+  };
   /** Admin ke portal ke liye login kaafi nahi, password dobara (admin-open). Har kaam se muddat aage barhti hai; chhora hua computer khud band ho jata hai. */
   const portalOf = (req) => sessionHash(req).toString('hex');
-  const requireAdmin = (me, req) => {
-    mustBeAdmin(me);
+  const requireStaff = (me, req, role = 'moderator') => {
+    mustBe(me, role);
     const id = portalOf(req);
     if (!(portals.get(id) > Date.now())) fail(403, 'admin_locked');
     portals.set(id, Date.now() + PORTAL_MS);
@@ -719,7 +767,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       limit(`signup|${clientIp(req)}`, 30);
       const { invite, username, salt, authKey, publicKey, wrappedKey } = body;
       const name = typeof body.name === 'string' ? body.name.trim() : '';
-      const isFirst = !q('SELECT 1 FROM users LIMIT 1').get(); // pehla account admin hai, is liye code hamesha zaroori
+      const isFirst = !q('SELECT 1 FROM users LIMIT 1').get(); // pehla account owner hai, is liye code hamesha zaroori
       const found = findInvite(invite);
       if (!found && (isFirst || setting('join') !== 'open')) fail(403, 'bad_invite');
       if (!isUsername(username)) fail(400, 'bad_username');
@@ -731,9 +779,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
       limit(`new|${clientIp(req)}`, 10, 3_600_000);
       limit('new', 300, 3_600_000);
-      q(`INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key, joined)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(username, name, isFirst ? 1 : 0, salt, sha256(authKey), publicKey, wrappedKey, Date.now());
+      q(`INSERT INTO users (username, name, is_admin, role, salt, auth_hash, public_key, wrapped_key, joined)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(username, name, isFirst ? 1 : 0, isFirst ? 'owner' : null, salt, sha256(authKey), publicKey, wrappedKey, Date.now());
       startSession(req, res, username);
       if (found) q('DELETE FROM invites WHERE hash = ?').run(found.hash);
       if (found?.inviter && friendsOf(found.inviter).length < MAX_CONTACTS) befriend(username, found.inviter);
@@ -812,14 +860,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return {
         ...(!brief && { token: events.token() }), ...(since !== null && { base }),
         me: {
-          username: me.username, name: me.name, isAdmin: !!me.is_admin, publicKey: me.public_key,
+          username: me.username, name: me.name, role: me.role, publicKey: me.public_key,
           ...(sameMe ? { same: true } : { profile: brief ? null : sealedFor(me.username, profile) }), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
           hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts, hideTyping: !!me.no_typing,
         },
         ...(renew && !res && { renew }),
         ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
-        canInvite: !!me.is_admin || setting('join') === 'open',
-        reports: me.is_admin ? q('SELECT COUNT(*) n FROM reports').get().n : 0,
+        canInvite: rankOf(me) >= RANK.admin || setting('join') === 'open',
+        reports: reportsFor(me).length, announcement: brief ? null : announcement(),
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
           username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
           ...(same(`user ${u.username}`) ? { same: true } : { profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)) }),
@@ -1372,7 +1420,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     // ---------- contacts ----------
     'POST /api/invite'({ me }) {
-      if (setting('join') !== 'open') mustBeAdmin(me);
+      if (setting('join') !== 'open' && rankOf(me) < RANK.admin) fail(403, 'not_admin');
       limit(`invite|${me.username}`, 30, 3_600_000);
       return { code: newInvite(me.username), days: INVITE_MS / DAY };
     },
@@ -1444,12 +1492,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     'POST /api/report'({ me, body }) {
       limit(`report|${me.username}`, 10, DAY);
-      const { username } = requireOther(me, body.username);
+      const about = requireOther(me, body.username);
+      const { username } = about;
       const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
       if (!reason) fail(400, 'no_reason');
       if (!linkOf(me.username, username) && !visibleTo(me.username).has(username)) fail(404, 'no_user');
       q('INSERT INTO reports (reporter, username, reason, ts) VALUES (?, ?, ?, ?)').run(me.username, username, reason, Date.now());
-      pushAll(q('SELECT username FROM users WHERE is_admin = 1').all().map((u) => u.username), { type: 'members' });
+      pushAll(q('SELECT username, role FROM users WHERE role IS NOT NULL').all().filter((u) => mayJudge(u, about)).map((u) => u.username), { type: 'members' });
       return { ok: true };
     },
 
@@ -1476,82 +1525,154 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     'POST /api/delete-account'({ me, body }) {
       confirmPassword(me, body.authKey);
-      if (me.is_admin) fail(400, 'admin_stays');
+      if (me.role === 'owner') fail(400, 'owner_stays'); // pehle kisi aur ko owner banaye
       eraseUser(me.username);
       return { ok: true };
     },
 
-    // ---------- admin ----------
+    // ---------- admin ka portal ----------
     'POST /api/admin-open'({ me, req, body }) {
-      mustBeAdmin(me);
+      mustBe(me, 'moderator');
       confirmPassword(me, body.authKey);
       portals.set(portalOf(req), Date.now() + PORTAL_MS);
       return { ok: true };
     },
     'POST /api/admin-close'({ me, req }) {
-      mustBeAdmin(me);
+      mustBe(me, 'moderator');
       portals.delete(portalOf(req));
       return { ok: true };
     },
     // Sirf jo server chalane ke liye chahiye. Kis ke kaun dost hain, kis group mein hai, kis device se aata hai: yeh yahan jaan boojh kar nahi.
     'GET /api/admin'({ me, req }) {
-      requireAdmin(me, req);
-      const accounts = q(`SELECT u.username, u.name, u.is_admin, u.joined, u.last_seen, u.hide_presence, u.suspended, COALESCE(f.n, 0) AS bytes
+      requireStaff(me, req);
+      safely(countDay); // taake graph mein aaj abhi tak ka ho
+      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, COALESCE(f.n, 0) AS bytes
                           FROM users u LEFT JOIN (SELECT owner, SUM(size) AS n FROM files GROUP BY owner) f ON f.owner = u.username`).all();
       const free = diskFree() + minFreeMb * MB;
-      let backup = null; // null: backup band hai. 0: abhi tak koi nahi bana
-      if (backupPath && backupDays) try { backup = lastBackup(backupPath); } catch { backup = 0; }
+      let last = null; // null: backup band hai. 0: abhi tak koi nahi bana
+      if (backupPath && backupDays) try { last = lastBackup(backupPath); } catch { last = 0; }
       return {
-        join: setting('join'), users: accounts.length, maxUsers, version,
+        role: me.role, users: accounts.length, maxUsers, version,
         accounts: accounts.map((u) => ({
-          username: u.username, name: u.name, isAdmin: !!u.is_admin, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended,
+          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended,
         })),
-        invites: q('SELECT COUNT(*) n FROM invites WHERE expires > ?').get(Date.now()).n,
+        reports: reportsFor(me).slice(0, 100).map(({ role, ...r }) => r),
+        days: q('SELECT * FROM days ORDER BY day').all(), today: dayOf(Date.now()),
         files: accounts.reduce((n, u) => n + u.bytes, 0), text: written(), most: maxStorageMb * MB,
-        free: Number.isFinite(free) ? free : null, backup,
-        reports: q('SELECT r.*, u.name FROM reports r JOIN users u USING (username) ORDER BY r.id DESC LIMIT 100').all(),
+        free: Number.isFinite(free) ? free : null,
+        // Server ki baatein aur kis ne kya kiya: moderator ko nahi.
+        server: rankOf(me) < RANK.admin ? null : {
+          join: setting('join'), invites: q('SELECT COUNT(*) n FROM invites WHERE expires > ?').get(Date.now()).n, announcement: announcement(),
+          backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS,
+          log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500').all(),
+        },
+      };
+    },
+    /** Tasveerein: sirf un ki jo is shakhs ko apni chat app mein bhi dikhti hain, aur waisi hi lock. Server in mein se koi nahi khol sakta. */
+    'GET /api/admin-photos'({ me, req }) {
+      requireStaff(me, req);
+      const blocked = new Set(linksOf(me.username).filter((l) => l.state === 'blocked').map((l) => l.peer));
+      return {
+        people: [me.username, ...visibleTo(me.username)].filter((u) => !blocked.has(u)).map((u) => q('SELECT username, public_key, profile FROM users WHERE username = ?').get(u))
+          .filter((u) => u?.profile).map((u) => ({ username: u.username, publicKey: u.public_key, profile: sealedFor(me.username, JSON.parse(u.profile)) })),
       };
     },
     /** Rokna: account aur us ka sab kuch waisa hi rehta hai, bas wapas ijazat milne tak login nahi. */
     'POST /api/suspend'({ me, req, body }) {
-      requireAdmin(me, req);
-      const u = requireOther(me, body.username);
+      requireStaff(me, req);
+      const u = under(me, requireOther(me, body.username));
       if (typeof body.on !== 'boolean') fail(400, 'bad_request');
-      if (u.is_admin) fail(400, 'admin_stays');
-      q('UPDATE users SET suspended = ? WHERE username = ?').run(body.on ? u.suspended ?? Date.now() : null, u.username);
+      if (body.on === !!u.suspended) return { ok: true };
+      q('UPDATE users SET suspended = ? WHERE username = ?').run(body.on ? Date.now() : null, u.username);
       if (body.on) {
         q('DELETE FROM invites WHERE inviter = ?').run(u.username);
         endAll(u.username);
       }
+      noteDown(me, body.on ? 'suspend' : 'allow', u.username);
       return { ok: true };
     },
     'POST /api/log-out-user'({ me, req, body }) {
-      requireAdmin(me, req);
-      endAll(requireOther(me, body.username).username);
-      return { ok: true };
-    },
-    'POST /api/cancel-invites'({ me, req }) {
-      requireAdmin(me, req);
-      q('DELETE FROM invites').run();
-      return { ok: true };
-    },
-    'POST /api/join-mode'({ me, req, body }) {
-      requireAdmin(me, req);
-      if (!['open', 'invite'].includes(body.join)) fail(400, 'bad_request');
-      q("UPDATE meta SET value = ? WHERE key = 'join'").run(body.join);
-      push(me.username, { type: 'members' }); // khuli hui app ko bhi pata chale
+      requireStaff(me, req);
+      const { username } = under(me, requireOther(me, body.username));
+      endAll(username);
+      noteDown(me, 'log-out', username);
       return { ok: true };
     },
     'POST /api/dismiss'({ me, req, body }) {
-      requireAdmin(me, req);
-      q('DELETE FROM reports WHERE id = ?').run(Number(body.id) || 0);
+      requireStaff(me, req);
+      const r = q('SELECT r.id, r.username, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ?').get(Number(body.id) || 0);
+      if (!r) return { ok: true };
+      if (!mayJudge(me, r)) fail(403, 'higher_role');
+      q('DELETE FROM reports WHERE id = ?').run(r.id);
+      noteDown(me, 'dismiss', r.username);
+      push(me.username, { type: 'members' }); // khuli hui app ko bhi pata chale
+      return { ok: true };
+    },
+    'POST /api/remove'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const { username } = under(me, requireOther(me, body.username));
+      eraseUser(username);
+      noteDown(me, 'remove', username);
+      return { ok: true };
+    },
+    'POST /api/cancel-invites'({ me, req }) {
+      requireStaff(me, req, 'admin');
+      q('DELETE FROM invites').run();
+      noteDown(me, 'cancel-invites');
+      return { ok: true };
+    },
+    'POST /api/join-mode'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      if (!['open', 'invite'].includes(body.join)) fail(400, 'bad_request');
+      if (body.join === setting('join')) return { ok: true };
+      q("UPDATE meta SET value = ? WHERE key = 'join'").run(body.join);
+      noteDown(me, 'join-mode', null, body.join);
       push(me.username, { type: 'members' });
       return { ok: true };
     },
-
-    'POST /api/remove'({ me, req, body }) {
-      requireAdmin(me, req);
-      eraseUser(requireOther(me, body.username).username);
+    /** Sab ko aik paigham. Yeh lock shuda nahi: server ka apna elaan hai. text khaali ho to hata do. hours null: jab tak hataya na jaye. */
+    'POST /api/announce'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const text = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
+      if (text.length > MAX_ANNOUNCEMENT) fail(400, 'too_long');
+      if (body.hours !== null && !(Number.isSafeInteger(body.hours) && body.hours > 0 && body.hours <= 24 * 30)) fail(400, 'bad_request');
+      const now = Date.now();
+      if (text) q("INSERT OR REPLACE INTO meta VALUES ('announcement', ?)").run(JSON.stringify({ id: token(6), text, ts: now, until: body.hours && now + body.hours * 3_600_000 }));
+      else q("DELETE FROM meta WHERE key = 'announcement'").run();
+      noteDown(me, text ? 'announce' : 'announce-end', null, text || null);
+      pushAll([...sockets.keys()], { type: 'announcement', announcement: announcement() });
+      return { ok: true };
+    },
+    /** Jawab foran; banne mein der lag sakti hai, us ka haal GET /api/admin batata hai. */
+    'POST /api/backup-now'({ me, req }) {
+      requireStaff(me, req, 'admin');
+      if (!backupPath || !backupDays) fail(400, 'no_backup');
+      if (backup) return { ok: true };
+      limit('backup', 6, 3_600_000);
+      void backUp(true);
+      noteDown(me, 'backup');
+      return { ok: true };
+    },
+    'POST /api/role'({ me, req, body }) {
+      requireStaff(me, req, 'owner');
+      const u = under(me, requireOther(me, body.username));
+      if (![null, 'admin', 'moderator'].includes(body.role)) fail(400, 'bad_request');
+      if (u.role === body.role) return { ok: true };
+      if (body.role && u.suspended) fail(400, 'is_suspended');
+      setRole(u.username, body.role);
+      noteDown(me, 'role', u.username, body.role);
+      push(u.username, { type: 'members' });
+      return { ok: true };
+    },
+    /** Server kisi aur ke hawale. Password dobara, kyunke yeh wapas sirf naya owner kar sakta hai. Dene wala admin rehta hai. */
+    'POST /api/hand-over'({ me, req, body }) {
+      requireStaff(me, req, 'owner');
+      confirmPassword(me, body.authKey);
+      const u = requireOther(me, body.username);
+      if (u.suspended) fail(400, 'is_suspended');
+      together(() => { setRole(me.username, 'admin'); setRole(u.username, 'owner'); });
+      noteDown(me, 'hand-over', u.username);
+      pushAll([me.username, u.username], { type: 'members' });
       return { ok: true };
     },
   };
@@ -1828,6 +1949,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     clearInterval(sweeper);
     clearTimeout(expiring);
     clearInterval(releaser);
+    clearInterval(counter);
+    safely(countDay);
     clearInterval(heartbeat);
     for (const ws of wss.clients) ws.terminate();
     server.close(() => setTimeout(async () => { await stopped; db.close(); resolve(); }, 50));

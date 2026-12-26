@@ -219,6 +219,16 @@ function fillGaps(db) {
   // Version 19. Admin ke safhe ke liye: account kab bana (purane accounts ka pata nahi), aur roka hua hai to kab se.
   add('users', 'joined', 'INTEGER');
   add('users', 'suspended', 'INTEGER');
+  // Version 20. role: owner (aik hi), admin, moderator, ya khaali. is_admin ab sirf owner par: purana version kabhi wapas chale to wohi admin ho.
+  // Pehla admin owner banta hai. admin_log: portal mein kis ne kab kya kiya. days: har din ki sirf ginti, kisi ka naam nahi.
+  add('users', 'role', 'TEXT');
+  db.exec(`
+    UPDATE users SET role = CASE WHEN rowid = (SELECT MIN(rowid) FROM users WHERE is_admin) THEN 'owner' ELSE 'admin' END WHERE is_admin AND role IS NULL;
+    UPDATE users SET is_admin = 0 WHERE role = 'admin';
+    CREATE TABLE IF NOT EXISTS admin_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL, target TEXT, more TEXT);
+    CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, active INTEGER NOT NULL, messages INTEGER NOT NULL, space INTEGER NOT NULL);
+  `);
 }
 
 export function openDb(path) {
@@ -229,7 +239,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 19) upgrade(db, version);
+    if (version < 20) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -248,7 +258,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 19'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 20'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

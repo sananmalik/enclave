@@ -8,7 +8,7 @@ import { directId, type Status } from '../state/select';
 import { useApp, useMe } from '../state/store';
 import { Character } from './Character';
 
-export type IconName = 'snow' | 'expand' | 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
+export type IconName = 'horn' | 'snow' | 'expand' | 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
   | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'video'
   | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'finger' | 'erase' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll' | 'dots' | 'folder' | 'once' | 'book' | 'list' | 'grid' | 'info' | 'flip' | 'bolt' | 'dice' | 'note' | 'days' | 'letter' | 'crop' | 'rotate' | 'undo' | 'text' | 'brush' | 'redo' | 'mirror' | 'marker' | 'arrow' | 'hide' | 'plate' | 'link';
 

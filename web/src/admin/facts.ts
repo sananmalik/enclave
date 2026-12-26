@@ -1,0 +1,132 @@
+// Ginti, tareekh aur graph ke khane. Koi DOM nahi: test/admin.test.ts isay seedha jaanchta hai.
+import type { Role } from '../types';
+import type { Account, Day, LogLine } from './server';
+
+export const DAY = 86_400_000;
+const MB = 1_048_576;
+export const GB = 1000 * MB; // MAX_STORAGE_MB=5000 yahan 5 GB
+export const dateText = (ts: number) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+export const clockText = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const timeText = (ts: number) => `${dateText(ts)}, ${clockText(ts)}`;
+export const number = (n: number) => n.toLocaleString('en');
+export const count = (n: number, one: string) => `${number(n)} ${one}${n === 1 ? '' : 's'}`;
+export function sizeText(n: number) {
+  if (!n) return '0 MB';
+  if (n < MB) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return n < GB ? `${(n / MB).toFixed(n < 10 * MB ? 1 : 0).replace('.0', '')} MB` : `${(n / GB).toFixed(1).replace('.0', '')} GB`;
+}
+export function agoText(ts: number, now = Date.now()) {
+  const min = Math.floor((now - ts) / 60_000);
+  if (min < 1) return 'Just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 24 * 60) return `${count(Math.floor(min / 60), 'hour')} ago`;
+  return min < 7 * 24 * 60 ? `${count(Math.floor(min / 1440), 'day')} ago` : dateText(ts);
+}
+
+// ---------- roles ----------
+export const RANK: Record<Role, number> = { moderator: 1, admin: 2, owner: 3 };
+export const ROLES: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator' };
+export const rank = (role: Role | null) => (role ? RANK[role] : 0);
+/** Kya main is account par kuch kar sakta hoon? Server bhi yehi jaanchta hai. */
+export const canTouch = (mine: Role, me: string, a: Account) => a.username !== me && rank(a.role) < RANK[mine];
+
+// ---------- accounts ----------
+export const ACTIVE = { week: 'This week', month: 'This month', old: 'Over a month ago', hidden: 'Hidden by them' };
+const ORDER = ['week', 'month', 'old', null, 'hidden'];
+export type Sort = 'name' | 'role' | 'joined' | 'activity' | 'bytes' | 'status';
+export const FILTERS = {
+  all: ['All', () => true], staff: ['With a role', (a) => !!a.role], fresh: ['New', (a, now) => (a.joined ?? 0) > now - 30 * DAY],
+  quiet: ['Not active', (a) => a.activity === 'old'], suspended: ['Suspended', (a) => a.suspended],
+} satisfies Record<string, [string, (a: Account, now: number) => boolean]>;
+export type Filter = keyof typeof FILTERS;
+const KEY: Record<Sort, (a: Account) => string | number> = {
+  name: (a) => a.name, role: (a) => -rank(a.role), joined: (a) => a.joined ?? 0, activity: (a) => ORDER.indexOf(a.activity), bytes: (a) => a.bytes, status: (a) => Number(!a.suspended),
+};
+export function pickAccounts(all: Account[], { word, show, sort, down }: { word: string; show: Filter; sort: Sort; down: boolean }, now = Date.now()) {
+  const w = word.trim().toLowerCase().replace(/^@/, '');
+  const key = KEY[sort];
+  return all.filter((a) => (!w || a.username.includes(w) || a.name.toLowerCase().includes(w)) && FILTERS[show][1](a, now)).sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    return (typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number)) * (down ? -1 : 1) || (a.username < b.username ? -1 : 1);
+  });
+}
+
+// ---------- graphs ----------
+export const RANGES = { week: '7 days', month: '30 days', quarter: '3 months', year: '12 months' };
+export type Range = keyof typeof RANGES;
+export interface Slot { from: string; to: string; label: string; short: string }
+// Din likhai ki shakal mein (2026-12-27), aur hisaab UTC mein: ghari aage peeche hone se koi din na chhoote na dohraye.
+const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
+const dayAt = (ts: number) => new Date(ts).toISOString().slice(0, 10);
+const say = (day: string, how: Intl.DateTimeFormatOptions) => new Date(at(day)).toLocaleDateString('en-GB', { timeZone: 'UTC', ...how });
+const dm = (day: string) => say(day, { day: 'numeric', month: 'short' });
+export function slotsFor(range: Range, today: string): Slot[] {
+  if (range === 'year') {
+    const [y, m] = today.split('-').map(Number) as [number, number];
+    return Array.from({ length: 12 }, (_, i) => {
+      const from = dayAt(Date.UTC(y, m - 12 + i, 1));
+      return { from, to: dayAt(Date.UTC(y, m - 11 + i, 0)), label: say(from, { month: 'long', year: 'numeric' }), short: say(from, { month: 'short' }) };
+    });
+  }
+  const [slots, days] = range === 'week' ? [7, 1] : range === 'month' ? [30, 1] : [13, 7];
+  return Array.from({ length: slots }, (_, i) => {
+    const to = dayAt(at(today) - (slots - 1 - i) * days * DAY);
+    const from = dayAt(at(to) - (days - 1) * DAY);
+    return { from, to, label: days === 1 ? (to === today ? 'Today so far' : say(to, { weekday: 'short', day: 'numeric', month: 'short' })) : `${dm(from)} to ${dm(to)}`, short: dm(from) };
+  });
+}
+export type How = 'sum' | 'average' | 'last';
+/** Har khane ka number. null: tab ginti hoti hi nahi thi. Beech ke jin dinon ka kuch nahi likha, server band tha: sifar. */
+export function valuesFor(slots: Slot[], days: Day[], key: 'active' | 'messages' | 'space', how: How, today: string): (number | null)[] {
+  const first = days[0]?.day;
+  return slots.map(({ from, to }) => {
+    if (!first || to < first) return null;
+    if (how === 'last') return days.findLast((d) => d.day <= to)?.[key] ?? null;
+    const sum = days.reduce((n, d) => (d.day >= from && d.day <= to ? n + d[key] : n), 0);
+    if (how === 'sum') return sum;
+    const [a, z] = [from < first ? first : from, to > today ? today : to];
+    return Math.round((sum / ((at(z) - at(a)) / DAY + 1)) * 10) / 10;
+  });
+}
+const localDay = (ts: number) => { const d = new Date(ts); return dayAt(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
+/** Naye accounts: yeh pehle se maloom hai (joined), is liye purane dinon ka bhi dikhta hai. */
+export function joinedIn(slots: Slot[], accounts: Account[], today: string): number[] {
+  const out = slots.map(() => 0);
+  for (const { joined } of accounts) {
+    if (!joined) continue;
+    const day = localDay(joined) > today ? today : localDay(joined); // is browser ki ghari server se aage ho sakti hai
+    const i = slots.findIndex((s) => day >= s.from && day <= s.to);
+    if (i >= 0) out[i]!++;
+  }
+  return out;
+}
+/** Graph ke kinare par saaf number: 0, 5, 10. Jagah ho to poore MB ya GB. */
+export function ticksFor(most: number, whole: boolean): number[] {
+  if (!whole && most >= 1024) { const unit = most >= GB ? GB : most >= MB ? MB : 1024; return ticksFor(most / unit, false).map((t) => t * unit); }
+  if (most <= 0) return whole ? [0, 1] : [0];
+  const rough = most / 4;
+  const ten = 10 ** Math.floor(Math.log10(rough));
+  let step = [1, 2, 2.5, 5, 10].map((n) => n * ten).find((n) => n >= rough)!;
+  if (whole) step = Math.max(1, Math.ceil(step));
+  const ticks = [0];
+  while (ticks.at(-1)! < most) ticks.push(ticks.length * step);
+  return ticks;
+}
+
+// ---------- kis ne kya kiya ----------
+const DID: Record<string, (l: LogLine) => string> = {
+  suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about', remove: () => 'deleted the account',
+  'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
+  announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup',
+  role: (l) => (l.more === 'admin' || l.more === 'moderator' ? `gave the ${ROLES[l.more]} role to` : 'took away the role of'), 'hand-over': () => 'handed the server over to',
+};
+export const didText = (l: LogLine) => (Object.hasOwn(DID, l.what) ? DID[l.what]!(l) : l.what);
+export const KINDS: Record<string, [string, string[]]> = {
+  all: ['Everything', []], accounts: ['Accounts', ['suspend', 'allow', 'log-out', 'remove']], reports: ['Reports', ['dismiss']],
+  roles: ['Roles', ['role', 'hand-over']], server: ['Server', ['cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup']],
+};
+export const initials = (name: string, username: string) => {
+  const words = name.split(/\s+/).map((w) => /[\p{L}\p{N}]/u.exec(w)?.[0]).filter((c): c is string => !!c);
+  const [a = username[0]!, z] = [words[0], words.length > 1 ? words.at(-1) : undefined];
+  return `${a}${z ?? ''}`.toUpperCase();
+};

@@ -155,7 +155,7 @@ async function signup({ invite = '', name = '', username = '', password = '' }) 
   set({ inviteCode: '' });
   await start();
   const s = get();
-  if (code && s.me && !contacts(s).length && !s.me.isAdmin) toast('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
+  if (code && s.me && !contacts(s).length && s.me.role !== 'owner') toast('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
 }
 
 const VIEWS = [['login', 'Log in'], ['signup', 'Create account']] as const;

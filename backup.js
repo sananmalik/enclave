@@ -74,8 +74,11 @@ export function makeBackup({ dbPath, filesPath, dir, keep, now = Date.now(), res
     const name = nameFor(now);
     rmSync(join(dir, name), { recursive: true, force: true });
     renameSync(part, join(dir, name)); // adhoora backup kabhi poora nazar nahi aata
-    // Purane sirf naya ban jane ke baad hatte hain.
-    for (const n of listBackups(dir).slice(0, -keep)) rmSync(join(dir, n), { recursive: true, force: true });
+    // Purane sirf naya ban jane ke baad hatte hain. Har din ka aik: admin baar baar "Back up now" dabaye to pichhle dinon wale na nikal jayein.
+    const day = (n) => n.slice(0, 10);
+    const all = listBackups(dir);
+    const last = all.filter((n, i) => day(n) !== day(all[i + 1] ?? '')).slice(-keep);
+    for (const n of all) if (!last.includes(n)) rmSync(join(dir, n), { recursive: true, force: true });
     return name;
   } catch (e) {
     rmSync(part, { recursive: true, force: true });

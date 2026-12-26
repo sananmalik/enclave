@@ -108,7 +108,7 @@ function Home() {
       </div>
       <div className="lines group">
         <Line id="starred" icon="star" tone={80} note={starred || ''} onClick={() => set({ settings: null, info: { view: 'starred' } })}>Starred messages</Line>
-        {me.isAdmin && <AdminLine reports={server.reports} />}
+        {me.role && <AdminLine reports={server.reports} />}
         <Line id="settings-about" icon="info" tone={220} note={__VERSION__} onClick={() => go('about')}>About</Line>
         <Line id="logout" icon="exit" tone={25} danger onClick={() => void logout()}>Log out</Line>
       </div>
@@ -117,7 +117,7 @@ function Home() {
   );
 }
 
-/** Admin ka portal alag safha hai (public/admin.html), nayi tab mein aur sirf computer par. */
+/** Admin ka portal alag safha hai (src/admin), nayi tab mein aur sirf computer par. */
 function AdminLine({ reports }: { reports: number }) {
   const note = reports ? <b className="alert">{reports} new {reports === 1 ? 'report' : 'reports'}</b> : null;
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return <Line id="admin" icon="shield" tone={350} note={note ?? 'On a computer'} onClick={() => toast('Open Enclave on a computer to use the admin page.')}>Admin</Line>;
@@ -154,7 +154,7 @@ function Profile() {
         <BirthdayRow />
         <div className="profile-save">{error}<button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>
-      {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
+      {me.role !== 'owner' && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
     </>
   );
 }
