@@ -24,6 +24,8 @@ import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted,
 import { gameNews } from './games';
 import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
+import { forgetThings, thingsAt } from './things';
+import { forgetDrafts, restoreDrafts } from './drafts';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
 let ws: WebSocket | null = null;
@@ -70,6 +72,7 @@ async function refresh(early?: Promise<FreshList>) {
   if (data.renew) fetch('/api/me?brief=1').catch(() => {}); // login ki muddat sirf aam request barha sakti hai
   void loadStories();
   void loadWalls();
+  thingsAt(data.things);
   keepList(data, changed);
   for (const id of changed) outdated.set(id, (outdated.get(id) ?? 0) + 1);
   // Khuli chat resync() foran dobara mangwata hai; baqi tab jab koi unhein khole.
@@ -336,6 +339,7 @@ export async function start(early?: Promise<FreshList>) {
   if (door) await passage('into', 'plain', new DOMRect(0, 0, innerWidth, innerHeight), () => door, enter); else enter();
   openWanted();
   restoreUnsent();
+  restoreDrafts();
   connect();
   void keepPush();
   native?.signedIn();
@@ -554,6 +558,7 @@ function onEvent(e: ServerEvent) {
   const s = get();
   if (!s.me) return;
   if (e.type === 'stories') return void loadStories();
+  if (e.type === 'things') return thingsAt(e.n);
   if (e.type === 'note') return noteCame(e.note);
   if (e.type === 'note-gone') return noteGone(e.chat, e.id);
   if (e.type === 'message' || e.type === 'members' || e.type === 'chats') seen();
@@ -698,6 +703,8 @@ export function signOut(gone = false) {
   dropRecording();
   stopPlayer();
   forgetList();
+  forgetThings();
+  forgetDrafts();
   forgetFiles();
   forgetUsage();
   forgetProfiles();

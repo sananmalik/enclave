@@ -97,7 +97,7 @@ erDiagram
 | Groups | `group_links`, `group_requests` |
 | Stories | `stories`, `story_views` |
 | Walls | `notes`, `note_marks` |
-| Sync and push | `events`, `runs`, `push_subs` |
+| Sync and push | `events`, `runs`, `push_subs`, `things` (each person's nicknames, folders and wallpapers, locked with their own key, with a version number) |
 
 ## API
 
@@ -105,7 +105,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, 
 
 | Area | Requests |
 |---|---|
-| Account | `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `privacy`, `devices`, `device-end`, `delete-account` |
+| Account | `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `things`, `privacy`, `devices`, `device-end`, `delete-account` |
 | Messages | `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote` |
 | Files | `file`, `files` (one chat's files, 50 at a time, by date or size), `storage` (how much each chat uses) |
 | Groups | `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave` |
@@ -116,13 +116,14 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, 
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 
-The WebSocket carries these events to the client: `hello`, `chats`, `members`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`.
+The WebSocket carries these events to the client: `hello`, `chats`, `members`, `things`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`.
 
 ## Sync and offline
 
 - The server keeps a change log (`events`), a number for the latest change to each chat and account. A device that comes back asks for changes after the number it has, and gets only those.
 - The device keeps the last 50 messages of up to 40 chats, still encrypted, and the messages not yet sent. Logging out deletes both.
 - Files that were opened or sent stay on the device too (`lib/shelf.ts`, up to 200 MB, oldest out first), as the same encrypted bytes the server has. They are written when the browser is idle, and files over 400 KB are decrypted in a worker (`file-worker.js`), so scrolling stays smooth. A damaged copy is downloaded again.
+- Nicknames, folders and wallpapers are merged on the device (`lib/things.ts`): each entry carries the time it changed, and the later one wins. The server refuses a write that is not based on its newest version, so the device reads, merges and tries again.
 - A message has a client-made `cid`. Sending it twice stores it once.
 - The service worker (`sw.js`) keeps the app's own files on the device, so Enclave opens at once. The app looks for a new version when it reconnects or comes back to the front, at most once a minute. It changes over by itself only when nothing unsent would be lost, and shows a strip otherwise.
 

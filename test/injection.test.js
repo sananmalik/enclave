@@ -82,6 +82,7 @@ const VALID = {
   'test-notification': null,
   send: () => ({ chat, ...sealed('ali', 'sara'), file: null, once: false, closes: null, silent: false }),
   story: () => ({ ...sealed('sara', 'ali'), file: null }),
+  things: () => ({ base: look("SELECT n FROM things WHERE username = 'sara'")[0]?.n ?? 0, ...sealed('sara') }),
   'story-seen': () => ({ id: story }),
   'story-delete': () => ({ id: story }),
   note: () => ({ chat, ...sealed('ali', 'sara'), file: null, opens: Date.now() + 60_000, letter: sealed('ali', 'sara'), edit: false }),

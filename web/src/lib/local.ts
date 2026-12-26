@@ -51,6 +51,10 @@ export const storyHidden = perUser<true>('storyHidden'); // jin contacts ko meri
 export interface Reminder { chat: string; at: number; text: string }
 export const reminders = perUser<Reminder>('reminders'); // cid ke hisaab se
 
+/** Jo teen cheezein sab devices par aik jaisi rehti hain (state/things.ts). touched: kaun si kab badli, mitane samet. synced.n: server ka kaun sa number yahan lag chuka; synced.due: yahan ki koi tabdeeli abhi nahi gayi. */
+export const touched = perUser<number>('touched');
+export const synced = perUser<number>('synced');
+
 /** App ka taala: PIN ka hash, is device par. Yeh parda hai, encryption nahi. */
 export interface Lock {
   salt: string;

@@ -634,6 +634,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return chat && Object.hasOwn(JSON.parse(n.keys), me.username) ? { n, chat } : fail(404, 'no_note');
   };
   const checkNote = (me, chat, body) => (typeof body.box === 'string' && body.box.length > MAX_NOTE_BOX ? fail(400, 'note_too_long') : sealedIn(me, chat, body));
+  const thingsAt = (username) => q('SELECT n FROM things WHERE username = ?').get(username)?.n ?? 0;
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
   const requireOther = (me, username) => {
     if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
@@ -791,7 +792,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts, hideTyping: !!me.no_typing,
         },
         ...(renew && !res && { renew }),
-        ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey,
+        ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
         canInvite: !!me.is_admin || setting('join') === 'open',
         reports: me.is_admin ? q('SELECT COUNT(*) n FROM reports').get().n : 0,
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
@@ -1327,6 +1328,23 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
 
+    // ---------- apni cheezein, sab devices par ----------
+    'GET /api/things'({ me }) {
+      return q('SELECT n, cid, box, key FROM things WHERE username = ?').get(me.username) ?? { n: 0 };
+    },
+    /** base: likhne wale device ne kis number tak dekha hai. Is dauran doosre device ne likha ho to pehle woh dekhe, phir apna milaye: koi kisi ka likha na mitaye. */
+    'POST /api/things'({ me, body }) {
+      limit(`things|${me.username}`, 300);
+      const { cid, box, keys } = checkSealed(body);
+      const key = keyFor(JSON.parse(keys), me.username);
+      if (!key || !Number.isSafeInteger(body.base)) fail(400, 'bad_request');
+      if (body.base !== thingsAt(me.username)) fail(409, 'changed');
+      const n = body.base + 1;
+      q('INSERT INTO things (username, n, cid, box, key) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (username) DO UPDATE SET n = ?2, cid = ?3, box = ?4, key = ?5').run(me.username, n, cid, box, key);
+      push(me.username, { type: 'things', n });
+      return { n };
+    },
+
     // ---------- contacts ----------
     'POST /api/invite'({ me }) {
       if (setting('join') !== 'open') requireAdmin(me);
@@ -1618,6 +1636,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return res.writeHead(status, { ...headers, 'Content-Length': body.length }).end(body);
     }
 
+    // Doosri app ne kuch share kiya magar service worker (sw.js) abhi is device par nahi: file yahan nahi rakhte, bas app khol dete hain.
+    if (url.pathname === '/share') return res.writeHead(303, { Location: '/#shared=lost', Connection: 'close' }).end();
     const f = files.get(url.pathname);
     if (!f || !['GET', 'HEAD'].includes(req.method)) return res.writeHead(404).end();
     const headers = { 'Content-Type': f.type, 'Cache-Control': url.searchParams.get('v') === f.v ? 'public, max-age=31536000, immutable' : 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
@@ -1638,7 +1658,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // ---------- WebSocket: server -> app, foran khabar ----------
   // Chhoti requests bhi isi khule raste se: phone ke internet par har naya connection 3, 4 chakkar (kabhi poora second) leta hai.
   const LIVE = ['me', 'messages', 'files', 'storage', 'send', 'read', 'react', 'vote', 'edit', 'edits', 'delete', 'hide', 'clear', 'pin', 'open', 'timer', 'schedule', 'scheduled', 'unschedule',
-    'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete', 'walls', 'wall', 'note', 'note-mark', 'note-delete'];
+    'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'things', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete', 'walls', 'wall', 'note', 'note-mark', 'note-delete'];
   const HELLO = JSON.stringify({ type: 'hello', calls: LIVE });
   const answer = async (ws, req, m) => {
     let status = 200, data;

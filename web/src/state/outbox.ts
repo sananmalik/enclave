@@ -289,13 +289,13 @@ export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: numb
 }
 
 /** Chunne se pehle jaanch: bari files yahin ruk jati hain. */
-export function offerFiles(list: Iterable<File>) {
+export function offerFiles(list: Iterable<File>, said = '') {
   const files = [...list];
   if (!files.length || !canWrite()) return;
   const { maxFile } = get().server;
   const small = files.filter((f) => f.type.startsWith('image/') || f.size <= (VIDEO.test(f.type) ? LARGEST_VIDEO : maxFile)); // photos aur videos chhoti ho kar jati hain
   if (small.length < files.length) toast(`Files can be up to ${Math.floor(maxFile / 1048576)} MB.`);
-  if (small.length) set((s) => ({ preview: [...s.preview ?? [], ...small] })); // dabba khula ho to usi mein aur
+  if (small.length) set((s) => ({ said, preview: [...s.preview ?? [], ...small] })); // dabba khula ho to usi mein aur
 }
 
 export async function forward(item: Item, chat: string) {

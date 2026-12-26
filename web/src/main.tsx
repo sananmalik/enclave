@@ -14,6 +14,8 @@ import { watchTouch } from './lib/haptic';
 import { watchBack, watchKeys } from './state/keys';
 import { closeChat, goBack } from './state/open';
 import { listPath } from './state/keep';
+import { takeShared, watchShared } from './state/share';
+import { keepDrafts } from './state/drafts';
 import { finishRecording } from './state/recorder';
 import { get, set } from './state/store';
 import type { FreshList } from './types';
@@ -51,6 +53,8 @@ watchWorker();
 watchKeys();
 watchBack();
 watchTouch();
+watchShared();
+addEventListener('pagehide', keepDrafts);
 // Drop ki jagah se bahar chhori hui file app ko band karke khud na khul jaye.
 for (const kind of ['dragover', 'drop'] as const) addEventListener(kind, (e) => e.preventDefault());
 // Jis jagah likhai select nahi hoti, wahan click par browser purana selection khud nahi hatata. Likhne ke khaane ka selection apna hai, use na chherein.
@@ -80,6 +84,8 @@ function linkWhileSignedIn(code: string) {
 // Group ka link: login ke baad darkhwast jati hai.
 const groupAtStart = fromLink('group');
 if (groupAtStart) sessionStorage.setItem('baithak.group', groupAtStart);
+const shared = fromLink('shared');
+if (shared) { history.replaceState(null, '', '/'); void takeShared(shared); }
 const invite = fromLink('invite');
 setWanted(fromLink('open') || null, readMessageLink(location.href, location.origin)?.cid ?? null);
 addEventListener('hashchange', () => {

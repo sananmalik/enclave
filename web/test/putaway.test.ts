@@ -81,5 +81,5 @@ test('account mita diya: kuch nahi bachta. Kharab dabba login nahi rokta', () =>
   throwAway(ali);
   expect(disk.size).toBe(0);
   for (const junk of ['', '{', 'null', '{"cid":"a","box":"b","key":"c"}']) { disk.set(name!, junk); takeBack(ali); }
-  expect(NAMES).toHaveLength(16);
+  expect(NAMES).toHaveLength(18);
 });

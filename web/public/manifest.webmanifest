@@ -6,6 +6,15 @@
   "scope": "/",
   "start_url": "/",
   "display": "standalone",
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title", "text": "text", "url": "url",
+      "files": [{ "name": "files", "accept": ["image/*", "video/*", "audio/*", "text/*", "application/*"] }]
+    }
+  },
   "background_color": "#3056d3",
   "theme_color": "#3056d3",
   "icons": [

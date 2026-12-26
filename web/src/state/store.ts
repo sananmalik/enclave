@@ -5,6 +5,7 @@ import type { Filed } from '../lib/library';
 import { dropMessages } from '../lib/shelf';
 import { appLock, compactList, lessData, snowfall, starry, type Folder, type Reminder, type Star } from '../lib/local';
 import type { Note, NoteBody, WallNews } from '../lib/board';
+import type { Shared } from './share';
 import type { Skin } from './theme';
 import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
 
@@ -16,6 +17,7 @@ export type InfoView =
   | { view: 'person'; person: Person }
   | { view: 'report'; person: Stub }
   | { view: 'forward'; item: Item }
+  | { view: 'share'; shared: Shared }
   | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'devices' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
@@ -52,6 +54,8 @@ export interface Ui {
 }
 
 export interface State extends Ui {
+  shared: Shared | null; // doosri app se aayi cheez, jab tak login ya app lock baqi hai
+  said: string;          // us ke sath aayi likhai: bhejne wale dabbe ka shuru ka caption
   phase: 'boot' | 'auth' | 'app';
   auth: 'login' | 'signup' | 'wait';
   waiting: string;
@@ -108,7 +112,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, shared: null, said: '', phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

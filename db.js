@@ -209,6 +209,13 @@ function fillGaps(db) {
   `);
   // Version 17. Chat ki files aur un ki jagah ginne ke liye sirf file wale messages: baqi saari chat disk se nahi parhni parti.
   db.exec('CREATE INDEX IF NOT EXISTS msgs_files ON msgs (chat, id, file) WHERE file IS NOT NULL');
+  // Version 18. Har shakhs ki apni cheezein (rakhe hue naam, khane, parday), usi ki key se lock, taake us ke sab devices par aik jaisi hon.
+  // n: kitni dafa badli. Alag table: users ki qataar har request par parhi jati hai, yeh dabba us ke sath na aaye.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS things (
+      username TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+      n INTEGER NOT NULL, cid TEXT NOT NULL, box TEXT NOT NULL, key TEXT NOT NULL);
+  `);
 }
 
 export function openDb(path) {
@@ -219,7 +226,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 17) upgrade(db, version);
+    if (version < 18) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -238,7 +245,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 17'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 18'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**
