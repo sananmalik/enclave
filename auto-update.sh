@@ -54,7 +54,7 @@ look() {
   echo "Testing version ${sha:0:7}..."
   image=$( (cd "$new" && docker build -q -t "$NEXT" .) ) || fail "it could not be built"
   docker rm -f "$NEXT" >/dev/null 2>&1 || true
-  timeout 600 docker run --rm --name "$NEXT" --network none -v "$new/test:/app/test:ro" "$NEXT" \
+  timeout 600 docker run --rm --name "$NEXT" --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -v "$new/test:/app/test:ro" "$NEXT" \
     node --test test/server.test.js > "$STATE/test.log" 2>&1 || fail "its tests failed (see $STATE/test.log)"
 
   ENCLAVE_DIR="$new" ENCLAVE_BACKUPS="$(dirname "$dir")/enclave-backups" bash "$SCRIPTS/update.sh" || fail "it did not start, the old version is running again"
