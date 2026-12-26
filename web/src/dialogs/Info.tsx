@@ -6,7 +6,7 @@ import { deviceName, sizeText } from '../lib/format';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
@@ -22,7 +22,6 @@ import { MoodSign } from '../ui/Mood';
 import { autoOn } from '../lib/auto';
 import { whenText } from '../screens/Message';
 import { leaveLibrary, loadUsage, useUsage } from '../state/library';
-import { Admin } from './Admin';
 import { Library } from './Library';
 import { Notifications } from './Notifications';
 
@@ -34,12 +33,11 @@ export function Info() {
   const wide = useWide();
   const settings = useApp((s) => !!s.settings);
   const chat = info?.view === 'chat' || info?.view === 'library' ? info.chat : null;
-  const page = !!chat || info?.view === 'admin';
   const beside = wide && !!chat && chat === current && !settings; // chauri screen par kamre ke sath, us ke upar nahi
   // Band hote waqt bhi wahi shakal rahe, warna jane ki harkat bigar jati hai.
   const look = useRef({ className: '', beside });
   const tint = useApp((s) => (chat ? tintOf(s, chat) : 0));
-  if (info) look.current = { className: page ? `page right${beside ? ` beside k${tint}` : ''}` : 'bottom', beside };
+  if (info) look.current = { className: chat ? `page right${beside ? ` beside k${tint}` : ''}` : 'bottom', beside };
   return (
     <Dialog id="info" open={!!info} modal={!look.current.beside} onClose={close} onBack={info?.view === 'library' ? leaveLibrary : undefined} labelledby="info-title" className={look.current.className}>
       {info && <View key={`${info.view} ${chat ?? ''}`} info={info} />}
@@ -56,7 +54,6 @@ function View({ info }: { info: InfoView }) {
     case 'share': return <Share shared={info.shared} />;
     case 'requests': return <Requests />;
     case 'blocked': return <Blocked />;
-    case 'admin': return <Page title="Admin"><Admin /></Page>;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
     case 'devices': return <Devices />;
@@ -184,7 +181,6 @@ function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
         <Line icon="minus" danger onClick={() => void removeContact(person)}>Remove contact</Line>
         <Line icon="block" danger onClick={() => void block(person)}>Block</Line>
         <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>
-        {me.isAdmin && <Line icon="bin" danger onClick={() => void removePerson(person).then((done) => { if (done) close(); })}>Remove from Enclave</Line>}
       </section>
     </>
   );

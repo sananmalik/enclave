@@ -11,7 +11,7 @@ import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
-import { createUpdates } from './updates.js';
+import { createUpdates, version } from './updates.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DAY = 86_400_000;
@@ -33,6 +33,7 @@ const MAX_EDITS = 50; // har message ki purani likhai rakhi jati hai: be-hisaab 
 const MAX_OWN_GROUPS = 50;
 const MAX_REACTION = 4000; // aik emoji hai
 const DEVICE_MS = 365 * DAY;
+const PORTAL_MS = 15 * 60_000; // admin ka portal bina kisi kaam ke itni der khula
 
 const sha256 = (s) => createHash('sha256').update(s).digest();
 const token = (bytes) => randomBytes(bytes).toString('base64url');
@@ -177,10 +178,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM group_links WHERE expires < ?').run(now);
     tidyLog(db);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
+    for (const [k, until] of portals) if (until < now) portals.delete(k);
     // WAL file mein delete kiya hua data para rehta hai: use khali karein.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     watchExpiry();
   };
+  const portals = new Map(); // kis login (session) ne admin ka portal kab tak khola hua hai. Sirf memory mein: server dobara chale to phir password
   const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
   // A body can take a while to arrive. Count its reserved space until its file row is written,
   // so parallel uploads cannot all pass the quota check against the same free space.
@@ -637,7 +640,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const checkNote = (me, chat, body) => (typeof body.box === 'string' && body.box.length > MAX_NOTE_BOX ? fail(400, 'note_too_long') : sealedIn(me, chat, body));
   const thingsAt = (username) => q('SELECT n FROM things WHERE username = ?').get(username)?.n ?? 0;
-  const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
+  const mustBeAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
+  /** Admin ke portal ke liye login kaafi nahi, password dobara (admin-open). Har kaam se muddat aage barhti hai; chhora hua computer khud band ho jata hai. */
+  const portalOf = (req) => sessionHash(req).toString('hex');
+  const requireAdmin = (me, req) => {
+    mustBeAdmin(me);
+    const id = portalOf(req);
+    if (!(portals.get(id) > Date.now())) fail(403, 'admin_locked');
+    portals.set(id, Date.now() + PORTAL_MS);
+  };
   /** Us ke har device se log out. */
   const endAll = (username) => {
     q('DELETE FROM sessions WHERE username = ?').run(username);
@@ -1361,7 +1372,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     // ---------- contacts ----------
     'POST /api/invite'({ me }) {
-      if (setting('join') !== 'open') requireAdmin(me);
+      if (setting('join') !== 'open') mustBeAdmin(me);
       limit(`invite|${me.username}`, 30, 3_600_000);
       return { code: newInvite(me.username), days: INVITE_MS / DAY };
     },
@@ -1471,16 +1482,27 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
 
     // ---------- admin ----------
+    'POST /api/admin-open'({ me, req, body }) {
+      mustBeAdmin(me);
+      confirmPassword(me, body.authKey);
+      portals.set(portalOf(req), Date.now() + PORTAL_MS);
+      return { ok: true };
+    },
+    'POST /api/admin-close'({ me, req }) {
+      mustBeAdmin(me);
+      portals.delete(portalOf(req));
+      return { ok: true };
+    },
     // Sirf jo server chalane ke liye chahiye. Kis ke kaun dost hain, kis group mein hai, kis device se aata hai: yeh yahan jaan boojh kar nahi.
-    'GET /api/admin'({ me }) {
-      requireAdmin(me);
+    'GET /api/admin'({ me, req }) {
+      requireAdmin(me, req);
       const accounts = q(`SELECT u.username, u.name, u.is_admin, u.joined, u.last_seen, u.hide_presence, u.suspended, COALESCE(f.n, 0) AS bytes
                           FROM users u LEFT JOIN (SELECT owner, SUM(size) AS n FROM files GROUP BY owner) f ON f.owner = u.username`).all();
       const free = diskFree() + minFreeMb * MB;
       let backup = null; // null: backup band hai. 0: abhi tak koi nahi bana
       if (backupPath && backupDays) try { backup = lastBackup(backupPath); } catch { backup = 0; }
       return {
-        join: setting('join'), users: accounts.length, maxUsers,
+        join: setting('join'), users: accounts.length, maxUsers, version,
         accounts: accounts.map((u) => ({
           username: u.username, name: u.name, isAdmin: !!u.is_admin, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended,
         })),
@@ -1491,8 +1513,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       };
     },
     /** Rokna: account aur us ka sab kuch waisa hi rehta hai, bas wapas ijazat milne tak login nahi. */
-    'POST /api/suspend'({ me, body }) {
-      requireAdmin(me);
+    'POST /api/suspend'({ me, req, body }) {
+      requireAdmin(me, req);
       const u = requireOther(me, body.username);
       if (typeof body.on !== 'boolean') fail(400, 'bad_request');
       if (u.is_admin) fail(400, 'admin_stays');
@@ -1503,30 +1525,32 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       }
       return { ok: true };
     },
-    'POST /api/log-out-user'({ me, body }) {
-      requireAdmin(me);
+    'POST /api/log-out-user'({ me, req, body }) {
+      requireAdmin(me, req);
       endAll(requireOther(me, body.username).username);
       return { ok: true };
     },
-    'POST /api/cancel-invites'({ me }) {
-      requireAdmin(me);
+    'POST /api/cancel-invites'({ me, req }) {
+      requireAdmin(me, req);
       q('DELETE FROM invites').run();
       return { ok: true };
     },
-    'POST /api/join-mode'({ me, body }) {
-      requireAdmin(me);
+    'POST /api/join-mode'({ me, req, body }) {
+      requireAdmin(me, req);
       if (!['open', 'invite'].includes(body.join)) fail(400, 'bad_request');
       q("UPDATE meta SET value = ? WHERE key = 'join'").run(body.join);
+      push(me.username, { type: 'members' }); // khuli hui app ko bhi pata chale
       return { ok: true };
     },
-    'POST /api/dismiss'({ me, body }) {
-      requireAdmin(me);
+    'POST /api/dismiss'({ me, req, body }) {
+      requireAdmin(me, req);
       q('DELETE FROM reports WHERE id = ?').run(Number(body.id) || 0);
+      push(me.username, { type: 'members' });
       return { ok: true };
     },
 
-    'POST /api/remove'({ me, body }) {
-      requireAdmin(me);
+    'POST /api/remove'({ me, req, body }) {
+      requireAdmin(me, req);
       eraseUser(requireOther(me, body.username).username);
       return { ok: true };
     },
@@ -1608,12 +1632,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const known = (url) => `${url}?v=${files.get(url).v}`;
   // modulepreload ka pata saada rehta hai: app.js us file ko baghair ?v ke mangwati hai, aur alag pata ho to browser wohi file do dafa utarta hai.
   const stamped = (text) => text.replace(/<link rel="modulepreload"[^>]*>|((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (before && files.has(url) ? before + known(url) : all));
-  const shell = () => ['/', ...[...files.keys()].filter((url) => /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png').filter((url) => url !== '/baloo-urdu.woff2')].map(known);
+  // Admin ka portal (admin.*) app ke sath nahi utarta: aam log use kabhi nahi kholte.
+  const shell = () => ['/', ...[...files.keys()].filter((url) => !url.startsWith('/admin') && ( /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png')).filter((url) => url !== '/baloo-urdu.woff2')].map(known);
   // Tarteeb: jo doosron ka pata likhta hai woh baad mein.
   const last = ['.css', '.html'];
   const names = readdirSync(join(ROOT, 'public')).filter((f) => MIME[extname(f)] && f !== 'sw.js').sort((a, b) => last.indexOf(extname(a)) - last.indexOf(extname(b)));
   for (const f of names) addFile(`/${f}`, `public/${f}`);
   files.set('/', files.get('/index.html'));
+  files.set('/admin', files.get('/admin.html'));
   addFile('/sw.js', 'public/sw.js');
   addFile('/vendor/libsodium.js', 'node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js');
   addFile('/vendor/sodium.js', 'node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js');

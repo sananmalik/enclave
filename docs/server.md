@@ -173,16 +173,17 @@ sudo bash check.sh
 
 ## The admin page
 
-The first account is the admin. **Settings > Admin** has three parts:
+The first account is the admin. On a computer, open **Settings > Admin**, or go to `/admin` on your address. The page asks for your password again and locks after 10 minutes without use. It does not open on phones.
 
-| Part | What it is for |
+| Page | What it is for |
 |---|---|
-| Accounts | Find an account, see who has been away for over a month or who uses the most space, and log someone out everywhere, suspend them or delete them |
+| Overview | Anything that needs attention, and the main numbers |
+| Accounts | Search and sort every account. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
 | Reports | What people reported, with the same choices |
 | Server | Who may create an account, unused invite links, space used, free disk space and the last backup |
 
-- **Suspend** when you need time to decide. The account and its messages stay, scheduled messages wait, and you can allow it again. **Delete** cannot be undone.
-- **Log out everywhere** helps someone who lost a phone. They log in again with their password.
+- **Suspend** when you need time to decide. The account and its messages stay, scheduled messages wait, and you can allow it again. **Delete** cannot be undone, so you type the username first.
+- **Log out** helps someone who lost a phone. They log in again with their password.
 - The page does not show anyone's messages, contacts, groups or devices. [Security](security.md#who-sees-whom) lists what it shows.
 
 ## Good to know

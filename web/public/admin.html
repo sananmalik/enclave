@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Enclave Admin</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+  <script src="/sodium.js" defer></script>
+</head>
+<body>
+  <div id="small" class="center">
+    <h1>Enclave Admin</h1>
+    <p>Open this page on a computer, in a wide window.</p>
+    <p><a href="/">Back to Enclave</a></p>
+  </div>
+
+  <div id="gate" class="center" hidden>
+    <h1>Enclave Admin</h1>
+    <p id="gate-text">Loading…</p>
+    <form id="unlock" hidden>
+      <input id="user" name="username" autocomplete="username" readonly hidden>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <p id="wrong" class="error" role="alert"></p>
+      <button class="main">Open</button>
+    </form>
+    <p><a href="/">Back to Enclave</a></p>
+  </div>
+
+  <div id="portal" hidden>
+    <header>
+      <strong>Enclave Admin</strong>
+      <span id="who"></span>
+      <button id="lock" class="link" type="button">Lock</button>
+      <a href="/">Back to Enclave</a>
+    </header>
+    <nav aria-label="Admin pages">
+      <a href="#overview">Overview</a>
+      <a href="#accounts">Accounts</a>
+      <a href="#reports">Reports <b id="count" hidden></b></a>
+      <a href="#server">Server</a>
+    </nav>
+    <main id="main" tabindex="-1">
+      <p id="notice" role="status" hidden></p>
+      <div id="view"></div>
+    </main>
+    <footer><span id="fresh"></span> <button id="refresh" class="link" type="button">Refresh</button></footer>
+  </div>
+
+  <dialog id="ask" aria-labelledby="ask-title">
+    <form id="ask-form">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <label id="ask-label" for="ask-word" hidden></label>
+      <input id="ask-word" autocomplete="off" autocapitalize="none" spellcheck="false" hidden>
+      <div class="buttons"><button id="ask-no" type="button">Cancel</button><button id="ask-yes" class="main"></button></div>
+    </form>
+  </dialog>
+  <noscript><p class="center">Enclave Admin needs JavaScript.</p></noscript>
+</body>
+</html>

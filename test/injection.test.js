@@ -35,6 +35,8 @@ async function call(who, path, { body, raw, headers = {} } = {}) {
   let res = await go();
   // Ginti ki hadd aa jaye to agla din: warna hamla query tak pohanchta hi nahi.
   if (res.status === 429) { ahead += 86_400_001; res = await go(); }
+  // Portal band ho (din guzra ya admin-close): dobara kholo, warna hamla andar tak pohanchta hi nahi.
+  if (res.status === 403 && (await res.clone().text()).includes('admin_locked')) { await call('ali', 'admin-open', { body: { authKey: people.ali.authKey } }); res = await go(); }
   const text = await res.text();
   let data = {};
   try { data = JSON.parse(text); } catch { /* file */ }
@@ -122,12 +124,14 @@ const VALID = {
   'delete-account': () => ({ authKey: people.sara.authKey }),
   'join-mode': () => ({ join: 'open' }),
   dismiss: () => ({ id: 1 }),
+  'admin-open': () => ({ authKey: people.ali.authKey }),
+  'admin-close': () => ({ x: 1 }),
   remove: () => ({ username: 'omar' }),
   suspend: () => ({ username: 'laila', on: false }),
   'log-out-user': () => ({ username: 'laila' }),
   'cancel-invites': () => ({ x: 1 }),
 };
-const ADMIN = new Set(['join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites']);
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */

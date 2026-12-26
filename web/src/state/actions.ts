@@ -268,10 +268,6 @@ export async function block(p: Stub) {
   if (await ask(`Block ${p.name}? They cannot message you or send you contact requests.`, 'Block')
     && await relate('block', p.username)) set({ info: null });
 }
-export async function removePerson(p: Stub) {
-  if (!await ask(`This deletes ${p.name}’s account and all of their messages. Continue?`, 'Delete account')) return false;
-  try { await api('remove', { username: p.username }); return true; } catch (e) { toast(errorText(e)); return false; }
-}
 export function acceptKey(p: Stub & { publicKey: string }) {
   pins.set(myself().username, p.username, p.publicKey);
   checkedKeys.set(myself().username, p.username, undefined); // nayi key ko dobara milana hoga
