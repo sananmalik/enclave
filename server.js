@@ -41,6 +41,9 @@ const isB64 = (v, bytes) =>
   typeof v === 'string' && /^[A-Za-z0-9_-]+$/.test(v) && Buffer.from(v, 'base64url').length === bytes;
 const isB64Max = (v, max) => typeof v === 'string' && v.length <= max && /^[A-Za-z0-9_-]+$/.test(v);
 const isUsername = (v) => typeof v === 'string' && /^[a-z0-9_]{3,20}$/.test(v);
+// constructor, __proto__: JavaScript mein har cheez ke paas yeh naam pehle se hote hain, is liye naam se dhoondne wala code dhoka kha jata hai.
+const isBuiltIn = (username) => username in {};
+const keyFor = (keys, username) => (Object.hasOwn(keys, username) ? keys[username] : null);
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 // { cid, box, keys: { username: key } } - server ke liye yeh sab be-maani data hai.
 const checkSealed = (v) => {
@@ -419,17 +422,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   // Har shakhs ko sirf us ki apni chaabi milti hai.
-  const sealedFor = (username, v) => v && ({ cid: v.cid, box: v.box, key: JSON.parse(v.keys)[username] ?? null });
+  const sealedFor = (username, v) => v && ({ cid: v.cid, box: v.box, key: keyFor(JSON.parse(v.keys), username) });
   // Message, reactions aur votes ek dafa parh kar har shakhs ki nakal usi se banti hai: bare group mein yehi sab se bhaari kaam tha.
   const readyMessage = (m) => {
     const open = (rows) => rows.map((r) => ({ from: r.username, cid: r.cid, box: r.box, keys: JSON.parse(r.keys) }));
     const keys = m.keys && JSON.parse(m.keys);
     const reactions = open(q('SELECT * FROM reactions WHERE message = ?').all(m.id));
     const votes = open(q('SELECT * FROM votes WHERE message = ?').all(m.id));
-    const mine = (username, list) => list.map(({ from, cid, box, keys }) => ({ from, cid, box, key: keys[username] ?? null }));
+    const mine = (username, list) => list.map(({ from, cid, box, keys }) => ({ from, cid, box, key: keyFor(keys, username) }));
     return (username) => ({
       id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited, expires: m.expires ?? null,
-      v1: m.keys === null && !m.gone, key: keys && (keys[username] ?? null), ...(m.gone ? { gone: true } : {}),
+      v1: m.keys === null && !m.gone, key: keys && keyFor(keys, username), ...(m.gone ? { gone: true } : {}),
       reactions: mine(username, reactions), votes: mine(username, votes),
       ...(m.once ? { opened: openedFor(username, m) } : {}),
     });
@@ -504,7 +507,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   /** Note aur us par sab ke nishan, aik shakhs ke liye. null: us ke paas is ki chaabi nahi (baad mein group mein aaya).
       Band lifafe ka khat (letter) waqt aane tak sirf likhne wale ko: doosron ke app ke paas khat hota hi nahi, is liye koi jaldi nahi khol sakta. */
   const noteFor = (username, n) => {
-    const key = JSON.parse(n.keys)[username];
+    const key = keyFor(JSON.parse(n.keys), username);
     return key ? { id: n.id, chat: n.chat, from: n.owner, ts: n.ts, edited: !!n.edited, cid: n.cid, box: n.box, key,
       ...(n.letter && (username === n.owner || n.opens <= Date.now()) && { letter: sealedFor(username, JSON.parse(n.letter)) }),
       marks: q('SELECT * FROM note_marks WHERE note = ?').all(n.id).map((m) => ({ from: m.username, ...sealedFor(username, m) })).filter((m) => m.key) } : null;
@@ -566,7 +569,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!isB64(salt, 16) || !isB64(authKey, 32) || !isB64(publicKey, 32) || !isB64Max(wrappedKey, 200)) {
         fail(400, 'bad_request');
       }
-      if (q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
+      if (isBuiltIn(username) || q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
       if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
       limit(`new|${clientIp(req)}`, 10, 3_600_000);
       limit('new', 300, 3_600_000);
@@ -889,7 +892,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
       return {
         edits: q('SELECT * FROM edits WHERE message = ? ORDER BY ts').all(m.id)
-          .map((e) => ({ ts: e.ts, cid: m.cid, box: e.box, key: JSON.parse(e.keys)[me.username] ?? null })),
+          .map((e) => ({ ts: e.ts, cid: m.cid, box: e.box, key: keyFor(JSON.parse(e.keys), me.username) })),
       };
     },
 

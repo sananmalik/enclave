@@ -1,7 +1,7 @@
 // Wall: mangwana, lagana, nishan lagana, utarna. Mawad messages ki tarah lock hoti hai, usi chat ke logon ke liye.
 import { letterKey, MAX_PREVIEW, noMark, readBody, readLetter, readMark, type Mark, type Note, type NoteBody, type WallNews } from '../lib/board';
 import * as crypt from '../lib/crypto';
-import { wallSeen } from '../lib/local';
+import { blank, wallSeen } from '../lib/local';
 import { prepareWall, rememberBlob } from '../lib/media';
 import { move, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
@@ -15,7 +15,7 @@ export function readNote(see: Eyes, raw: RawNote): Note | null {
   const shared = sharedWith(see, raw.from);
   const body = readBody(shared && crypt.unseal(raw, { from: raw.from, chat: raw.chat }, shared));
   if (!body) return null;
-  const marks: Record<string, Mark> = {};
+  const marks = blank<Mark>();
   for (const m of raw.marks) {
     const with_ = sharedWith(see, m.from);
     const mark = with_ && readMark(crypt.unseal(m, { from: m.from, chat: raw.chat }, with_), raw.cid);
