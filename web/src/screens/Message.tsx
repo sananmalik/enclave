@@ -1,6 +1,6 @@
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
-import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, squeeze, togglePlay, usePlayer } from '../lib/media';
+import { fileBlob, hasFile, nextSpeed, onDevice, photoUrl, seekVoice, squeeze, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onDoubleTap, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
@@ -328,7 +328,7 @@ export function Picture(p: FileProps) {
   const { blob } = item;
   const auto = useApp((s) => autoOn(s, 'photos'));
   const [asked, setAsked] = useState(false);
-  const waiting = !auto && !asked && !url && !!file.id && !hasFile(file.id);
+  const waiting = !auto && !asked && !url && !!file.id && !onDevice(file.id);
   const box = useRef<HTMLDivElement>(null);
   const ready = !!url || !file.id || hasFile(file.id); // apni bheji hui, ya pehle se utri hui: intezar kis cheez ka
   const far = !useNear(box, waiting || ready) && !asked && !ready;
@@ -382,7 +382,7 @@ function Clip(p: FileProps) {
   const sending = isSending(item);
   useAutoFetch('videos', file, sending);
   const long = file.seconds ? minutes(Math.max(1, file.seconds)) : '';
-  const note = now.text ?? [long, hasFile(file.id ?? '') ? '' : now.size].filter(Boolean).join(', ');
+  const note = now.text ?? [long, onDevice(file.id ?? '') ? '' : now.size].filter(Boolean).join(', ');
   return (
     <div className="parcel">
       <Button className="picture clip" aria-label={now.busy ? `Video, ${now.text ?? now.percent}` : now.bad ? 'Load video again' : `Play video${long && `, ${long}`}`} style={fill ? undefined : shapeOf(file)}

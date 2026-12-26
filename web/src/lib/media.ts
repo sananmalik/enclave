@@ -1,10 +1,11 @@
 // Photos, voice notes aur files.
 import { create } from 'zustand';
 import type { FileInfo } from '../types';
-import { decryptFile } from './crypto';
 import { SPEEDS, voiceSpeed, type Quality } from './local';
 import { strip } from './strip';
 import { codeOf, download, failure } from './net';
+import { openBytes } from './open';
+import { closeShelf, isKept, keepFile, ownerOf, spoiled, take, usedFile } from './shelf';
 import { planVideo } from './size';
 import { stopTransfers, track, type Track } from './transfers';
 
@@ -22,15 +23,30 @@ export function fileBlob(file: FileInfo, once = false): Promise<Opened> {
   }
   return job;
 }
-/** File pehle se utri hui hai (ya utar rahi hai): dikhane mein koi data nahi lagta. */
+/** File khuli hui hai (ya utar rahi hai): foran dikhti hai. */
 export const hasFile = (id: string) => urls.has(id);
+/** Khuli hui, ya device ki almari mein: dikhane mein koi data nahi lagta. */
+export const onDevice = (id: string) => urls.has(id) || isKept(id);
 async function fetchFile(id: string, key: string, file: FileInfo, once: boolean): Promise<Opened> {
+  const kept = once ? null : await take(id);
+  if (kept) {
+    try {
+      const { out, data } = await openBytes(kept, key);
+      usedFile(id, data);
+      const blob = new Blob([out as BufferSource], { type: safeType(file.type) });
+      return { blob, url: URL.createObjectURL(blob) };
+    } catch { spoiled(id); } // kharab nakal: server se dobara
+  }
   const job = track(id, file.size);
   try {
-    const data = await download(id, job, once);
-    await job.locking(data.length);
+    const got = await download(id, job, once);
+    await job.locking(got.length);
     if (job.signal.aborted) throw failure('stopped');
-    const blob = new Blob([decryptFile(data, key) as BufferSource], { type: safeType(file.type) });
+    const { out, data } = await openBytes(got, key);
+    if (job.signal.aborted) throw failure('stopped');
+    const owner = once ? undefined : ownerOf(file);
+    if (owner) keepFile(id, data, owner);
+    const blob = new Blob([out as BufferSource], { type: safeType(file.type) });
     job.end();
     return { blob, url: URL.createObjectURL(blob) };
   } catch (e) {
@@ -48,6 +64,7 @@ export function forgetFile(id: string) {
 }
 export function forgetFiles() {
   stopTransfers();
+  closeShelf();
   for (const job of urls.values()) job.then((f) => URL.revokeObjectURL(f.url), () => {});
   urls.clear();
 }

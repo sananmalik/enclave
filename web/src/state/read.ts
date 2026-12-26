@@ -2,6 +2,7 @@
 import { GAME_NAMES, readGame, readPlay, type Game, type Play } from '../lib/games';
 import { readLook } from '../lib/look';
 import { readBirthday, readMood } from '../lib/mood';
+import { ownFile } from '../lib/shelf';
 import * as crypt from '../lib/crypto';
 import { isSticker } from '../lib/stickers';
 import type { GroupInfo, Star } from '../lib/local';
@@ -79,6 +80,7 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
     if (c?.kind === 'react' && c.target === raw.cid && typeof c.emoji === 'string') reactions.push({ from: r.from, emoji: c.emoji.slice(0, 16) });
   }
   const good = checked(content, raw.from);
+  if (good?.file && !good.once) ownFile(good.file, { chat: raw.chat, id: raw.id, ends: raw.expires ?? 0 });
   const plays: Record<string, Play> = {};
   const votes: Vote[] = [];
   for (const v of raw.votes ?? []) {

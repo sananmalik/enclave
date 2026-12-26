@@ -96,6 +96,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 
 | Data | Where it is |
 |---|---|
+| Photos, videos, voice notes and files you have opened or sent | Kept so that they open at once and use no data again: up to 200 MB, then the oldest are removed. They stay encrypted exactly as on the server, and the key is only inside the message. Next to each one the device keeps, **not encrypted**, which chat and message it belongs to, its size and when it was saved. A file is removed when its message is deleted or disappears; if the device was offline then, a disappearing one goes the next time Enclave opens, and a deleted one when you next open that chat. Logging out removes them all, and you can clear them in Settings. View-once photos, stories and wall photos are never kept |
 | Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
 | Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |

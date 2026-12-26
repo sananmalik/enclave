@@ -5,6 +5,7 @@ import { appLock, buzzing, lessData, photoQuality } from '../lib/local';
 import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { calm, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
+import { emptyShelf, MOST, shelfSize } from '../lib/shelf';
 import { isWinter } from '../lib/snow';
 import { choosePhoto, takePhoto, setBuzz, setCompact, setSnow, setStars } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
@@ -285,6 +286,13 @@ function Storage() {
   const server = useApp((s) => s.server);
   const [size, setSize] = useState<{ chats: number; bytes: number } | null>(null);
   const [quality, setQuality] = useState(photoQuality.get);
+  const [files, setFiles] = useState(shelfSize);
+  const clearFiles = async () => {
+    if (!await ask('Clear the photos, videos and files saved on this device? They stay in your chats and load again when you open them.', 'Clear')) return;
+    emptyShelf();
+    setFiles(shelfSize());
+    toast('Saved photos and files cleared from this device.');
+  };
   const measure = () => keptSize().then(setSize, () => {}); // private window mein yeh jagah hoti hi nahi
   useEffect(() => { void measure(); }, []);
   const clear = async () => {
@@ -302,6 +310,9 @@ function Storage() {
         <p className="line"><Icon name="save" /><span id="kept">Chats saved for offline reading</span><small>{size ? (size.chats ? sizeText(size.bytes) : 'None') : ''}</small></p>
         <Line id="clear-kept" icon="bin" disabled={!size?.chats} onClick={() => void clear()}>Clear saved chats</Line>
         <p className="hint privacy-note">The latest messages of your recent chats, kept encrypted so that Enclave opens quickly and works offline.</p>
+        <p className="line"><Icon name="photo" /><span id="kept-files">Photos, videos and files</span><small>{files.files ? sizeText(files.bytes) : 'None'}</small></p>
+        <Line id="clear-files" icon="bin" disabled={!files.files} onClick={() => void clearFiles()}>Clear saved photos and files</Line>
+        <p className="hint privacy-note">What you have already opened, kept encrypted so that it opens at once and uses no data again. Up to {MOST / 1048576} MB, then the oldest are removed. View-once photos are never kept.</p>
       </div>
       <div id="photo-quality" className="lines">
         <h3>Sending</h3>

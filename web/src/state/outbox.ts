@@ -4,6 +4,7 @@ import { GAME_NAMES, type Game } from '../lib/games';
 import { sharp, type Quality } from '../lib/local';
 import type { StickerId } from '../lib/stickers';
 import { fileBlob, photoName, prepareVideo, readyPhoto, rememberBlob, shrinkVideo } from '../lib/media';
+import { keepFile } from '../lib/shelf';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { LARGEST_VIDEO } from '../lib/size';
@@ -103,6 +104,7 @@ async function deliver(at: Waiting) {
     putItem(item); // dobara koshish ho to video phir se na bane
     keepUnsent(item);
   }
+  let sealedFile: Uint8Array | undefined;
   if (blob && file && !file.id) {
     const job = track(at.cid, blob.size);
     let id, key;
@@ -111,6 +113,7 @@ async function deliver(at: Waiting) {
       const locked = crypt.encryptFile(new Uint8Array(await blob.arrayBuffer()));
       if (job.signal.aborted) return;
       key = locked.key;
+      sealedFile = locked.data;
       id = await upload(at.chat, locked.data, job);
     } finally { job.end(); }
     if (!item.content.once) rememberBlob(id, blob); // ek dafa wali bhejne wala bhi dobara nahi khol sakta
@@ -123,6 +126,7 @@ async function deliver(at: Waiting) {
   const sealed = crypt.seal(item.content, { from: myself().username, chat: chat.id, cid: item.cid }, recipients(eyes(), chat));
   const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content.file?.id, once: item.content.once, closes: item.content.closes, silent: !!item.content.silent });
   if (cancelled.delete(at.cid)) return void await api('delete', { id: message.id }); // raste mein tha jab mitaya
+  if (sealedFile && !item.content.once) keepFile(item.content.file!.id!, sealedFile, { chat: chat.id, id: message.id, ends: message.expires ?? 0 }); // apni bheji hui bhi dobara na mangwani pare
   addMessage(chat.id, message);
 }
 

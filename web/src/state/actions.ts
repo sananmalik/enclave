@@ -3,6 +3,7 @@ import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
 import { addFinger, dropFinger } from '../lib/finger';
 import { coolPin, pinHash } from '../lib/pin';
+import { dropChat } from '../lib/shelf';
 import { buzz } from '../lib/haptic';
 import { buzzing, compactList, appLock, lockFails, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
@@ -160,6 +161,7 @@ export async function clearChat(chatId: string) {
   if (!await ask('Clear all messages in this chat for you? Others in the chat will still see them.', 'Clear chat')) return;
   try {
     await api('clear', { chat: chatId });
+    dropChat(chatId);
     patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
     if (get().picked?.chat === chatId) set({ picked: null });
   } catch (e) { toast(errorText(e)); }
@@ -174,6 +176,7 @@ export async function deleteChat(chatId: string) {
   try {
     if (top) await api('clear', { chat: chatId }); // khali chat server par hoti hi nahi
   } catch (e) { toast(errorText(e)); return false; }
+  dropChat(chatId);
   patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
   set({ removed: removed.set(myself().username, chatId, top), picked: get().picked?.chat === chatId ? null : get().picked });
   if (get().current === chatId) closeChat();

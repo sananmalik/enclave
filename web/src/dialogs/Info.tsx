@@ -1,7 +1,7 @@
 // Ek hi dialog, mukhtalif safhe: contact, group, requests, blocked, admin, report, forward.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
-import { fileBlob, hasFile, photoUrl } from '../lib/media';
+import { fileBlob, onDevice, photoUrl } from '../lib/media';
 import { deviceName } from '../lib/format';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
@@ -293,7 +293,7 @@ function Shot({ item }: { item: Item }) {
   const file = item.content!.file!;
   const [url, setUrl] = useState(() => photoUrl(file.thumb!));
   useEffect(() => {
-    if (!autoOn(get(), 'photos') && !hasFile(file.id!)) return; // chhoti tasveer kaafi hai
+    if (!autoOn(get(), 'photos') && !onDevice(file.id!)) return; // chhoti tasveer kaafi hai
     let gone = false;
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => {});
     return () => { gone = true; };

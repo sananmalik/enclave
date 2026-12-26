@@ -3,6 +3,7 @@ import * as crypt from '../lib/crypto';
 import { dropFinger } from '../lib/finger';
 import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
+import { dropMessages, dropMissing, onlyChats, openShelf } from '../lib/shelf';
 import { laugh } from '../lib/life';
 import { hasLaugh } from '../lib/format';
 import type { Mood } from '../lib/mood';
@@ -63,6 +64,7 @@ async function refresh(early?: Promise<FreshList>) {
   apply(data, unsaved > 0 || saves !== before);
   shown = turn;
   if (!get().me) return;
+  onlyChats(new Set(data.chats.map((c) => c.id)));
   if (data.renew) fetch('/api/me?brief=1').catch(() => {}); // login ki muddat sirf aam request barha sakti hai
   void loadStories();
   void loadWalls();
@@ -243,6 +245,7 @@ export async function loadChat(id: string, list?: Promise<unknown>) {
     return { items, more, loaded: outdated.get(id) === turn };
   });
   keepPage(id, all);
+  dropMissing(id, more ? all[0]?.id ?? Infinity : 0, all.at(-1)?.id ?? Infinity, new Set(all.filter((m) => !m.gone).map((m) => m.id)));
 }
 /** Device par rakhe hue messages foran dikhana, jab tak server se taaza na aa jayein (ya internet hi na ho). */
 export async function showKept(id: string) {
@@ -312,7 +315,7 @@ export function openFromOutside(id: string, message: string | null = null) {
 
 /** early: safha khulte hi bheji hui request. Tab pichhli dafa ki list foran dikhti hai, aur taaza us ke upar aa jati hai. */
 export async function start(early?: Promise<FreshList>) {
-  const kept = early && await keptList(session.get()?.username ?? '');
+  const [kept] = await Promise.all([early && keptList(session.get()?.username ?? ''), openShelf()]);
   let quick = false;
   if (kept) try { apply(kept, false, true); quick = true; } catch { /* kisi aur account ki list */ }
   if (quick) refresh(early).catch((e: unknown) => { if (codeOf(e) === 'signed_out') signOut(); });
@@ -591,6 +594,7 @@ function changeMessage(chat: Chat, raw: RawMessage) {
   const item = readMessage(eyes(), raw);
   if (chat.last?.id === item.id) keepNews(chat, raw);
   updateInPage(raw);
+  if (item.content?.deleted) dropMessages(chat.id, [raw.id]);
   if (item.content?.game) queueMicrotask(() => gameNews(item)); // state badalne ke baad
   const before = chat.items.get(item.cid)?.reactions;
   // Mere message par kisi ne abhi abhi hansi wala reaction diya.
@@ -604,6 +608,7 @@ function changeMessage(chat: Chat, raw: RawMessage) {
 /** Message bilkul hatao: jis ka waqt poora hua. */
 function dropMessage(chat: Chat, id: number) {
   dropFromPage(chat.id, [id]);
+  dropMessages(chat.id, [id]);
   const item = [...chat.items.values()].find((i) => i.id === id);
   const drop = () => {
     const now = get().chats.get(chat.id);
