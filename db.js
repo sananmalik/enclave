@@ -216,6 +216,9 @@ function fillGaps(db) {
       username TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
       n INTEGER NOT NULL, cid TEXT NOT NULL, box TEXT NOT NULL, key TEXT NOT NULL);
   `);
+  // Version 19. Admin ke safhe ke liye: account kab bana (purane accounts ka pata nahi), aur roka hua hai to kab se.
+  add('users', 'joined', 'INTEGER');
+  add('users', 'suspended', 'INTEGER');
 }
 
 export function openDb(path) {
@@ -226,7 +229,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 18) upgrade(db, version);
+    if (version < 19) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -245,7 +248,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 18'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 19'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

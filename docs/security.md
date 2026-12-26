@@ -44,7 +44,9 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
-- Reports reach the admin with the text the reporter wrote. The admin cannot read messages, but can delete an account.
+- Reports reach the admin with the text the reporter wrote.
+- The admin page lists every account: name, username, when it was created, how much space its files take, and roughly when it was last active (this week, this month, or longer ago). For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts, groups, devices or an exact last seen.
+- The admin can log an account out everywhere, suspend it or delete it. A suspended account cannot log in until the admin allows it again, its unused invite links stop working, and nothing else is deleted.
 
 ## In detail
 
@@ -129,6 +131,7 @@ When you log out, everything in this table that belongs to your account is eithe
 |---|---|
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
+| When an account was created, and whether it is suspended | **Visible to the server**, and to the admin. Accounts made before this was added have no date |
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server**. It also knows which message a file belongs to, and adds up the sizes for the "Photos and files" page. It does not know a file's name or whether it is a photo |
 | Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
 | IP addresses | Not saved by the app; network and hosting providers may have them |

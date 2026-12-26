@@ -124,7 +124,9 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 ## For whoever runs the server
 
-- An admin page, open or invite-only sign-up, and reports
+- An admin page with every account (search, inactive, most files), reports, space on the server and the last backup
+- Suspend an account, log it out everywhere, or delete it
+- Open or invite-only sign-up, and one button that cancels every unused invite link
 - Daily backups with restore, and automatic message deletion
 - One command to install and update, or automatic updates from GitHub
 

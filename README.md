@@ -67,7 +67,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 | **Games** | Tic-tac-toe and Ludo inside a chat, with every move checked by each device |
 | **Privacy** | Disappearing messages, app lock with a PIN, fingerprint or face, contact verification, hidden online status and logged-in devices |
 | **Feels like an app** | Share into a chat from other apps, unread count on the icon, gestures, notifications, dark mode and six colour themes |
-| **For the admin** | Open or invite-only sign-up, reports, daily backups with restore, and automatic updates |
+| **For the admin** | A page with every account, reports and server space, open or invite-only sign-up, daily backups with restore, and automatic updates |
 
 The [full feature list](docs/features.md) has the details.
 

@@ -61,6 +61,7 @@ before(async () => {
   await signup('ali', app.firstInvite);
   await signup('sara', (await call('ali', 'invite', { body: { x: 1 } })).data.code);
   await signup('omar', (await call('ali', 'invite', { body: { x: 1 } })).data.code);
+  await signup('laila', (await call('ali', 'invite', { body: { x: 1 } })).data.code); // jise admin ke hukm log out kar sakte hain
   message = (await call('sara', 'send', { body: { chat: 'ali:sara', ...sealed('ali', 'sara') } })).data.message;
   assert.equal((await call('sara', 'story', { body: sealed('ali', 'sara') })).status, 200);
   story = (await call('sara', 'stories')).data.stories[0].id;
@@ -122,8 +123,11 @@ const VALID = {
   'join-mode': () => ({ join: 'open' }),
   dismiss: () => ({ id: 1 }),
   remove: () => ({ username: 'omar' }),
+  suspend: () => ({ username: 'laila', on: false }),
+  'log-out-user': () => ({ username: 'laila' }),
+  'cancel-invites': () => ({ x: 1 }),
 };
-const ADMIN = new Set(['join-mode', 'dismiss', 'remove']);
+const ADMIN = new Set(['join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */

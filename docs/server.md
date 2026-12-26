@@ -171,6 +171,20 @@ sudo bash check.sh
 | No new backup | The reason is in `sudo docker logs baithak` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
 
+## The admin page
+
+The first account is the admin. **Settings > Admin** has three parts:
+
+| Part | What it is for |
+|---|---|
+| Accounts | Find an account, see who has been away for over a month or who uses the most space, and log someone out everywhere, suspend them or delete them |
+| Reports | What people reported, with the same choices |
+| Server | Who may create an account, unused invite links, space used, free disk space and the last backup |
+
+- **Suspend** when you need time to decide. The account and its messages stay, scheduled messages wait, and you can allow it again. **Delete** cannot be undone.
+- **Log out everywhere** helps someone who lost a phone. They log in again with their password.
+- The page does not show anyone's messages, contacts, groups or devices. [Security](security.md#who-sees-whom) lists what it shows.
+
 ## Good to know
 
 - **Passwords cannot be reset.** The password unlocks the encryption key. If someone forgets it, the admin can remove the account and send a new invite, but old messages are lost.

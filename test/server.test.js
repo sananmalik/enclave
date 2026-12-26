@@ -155,6 +155,71 @@ test('koi bhi account bana sakta hai; admin yeh band kar sakta hai; account khud
   assert.equal((await ali.call('admin')).reports.length, 0);
 });
 
+test('admin: accounts ki list mein sirf zaroori baatein, aur rokna, log out, invites band', async () => {
+  const boss = ali, c = new Client(), d = new Client();
+  c.ip = d.ip = '203.0.113.40';
+  for (const [x, n] of [[c, 'kamran'], [d, 'danish']]) assert.equal((await x.signup(n)).status, 200);
+  const row = async (n) => (await boss.call('admin')).accounts.find((a) => a.username === n);
+  const mine = await row('kamran');
+  assert.deepEqual(Object.keys(mine).sort(), ['activity', 'bytes', 'isAdmin', 'joined', 'name', 'suspended', 'username']); // is se zyada kuch nahi: na dost, na group, na device, na asal last seen
+  assert.deepEqual([mine.activity, mine.bytes, mine.isAdmin, mine.suspended], ['week', 0, false, false]);
+  assert.ok(Date.now() - mine.joined < 60_000);
+
+  // Mota andaza, aur jis ne last seen chhupai us ka bilkul nahi
+  const seen = (ago) => app.db.prepare("UPDATE users SET last_seen = ? WHERE username = 'danish'").run(Date.now() - ago * 86_400_000);
+  for (const [ago, is] of [[1, 'week'], [8, 'month'], [40, 'old']]) { seen(ago); assert.equal((await row('danish')).activity, is); }
+  assert.equal((await d.call('privacy', { hidePresence: true, noReceipts: false })).status, 200);
+  assert.equal((await row('danish')).activity, 'hidden');
+  assert.equal(JSON.stringify(await boss.call('admin')).includes('last_seen'), false);
+
+  // Aam user yeh kuch nahi kar sakta
+  for (const [path, body] of [['suspend', { username: 'danish', on: true }], ['log-out-user', { username: 'danish' }], ['cancel-invites', {}]]) assert.equal((await c.call(path, body)).error, 'not_admin', path);
+
+  // Log out: har device se, magar password se wapas aa sakta hai
+  const live = await d.listen();
+  const shut = new Promise((r) => live.ws.on('close', r));
+  assert.equal((await boss.call('log-out-user', { username: 'danish' })).status, 200);
+  assert.equal(await shut, 4001);
+  assert.equal((await d.call('me')).status, 401);
+  assert.equal((await d.call('login', { username: 'danish', authKey: d.authKey })).status, 200);
+
+  // Rokna: foran bahar, sahi password par saaf jawab, ghalat par wohi aam jawab
+  await befriended(c, 'kamran', d, 'danish');
+  assert.equal((await d.call('schedule', { chat: 'danish:kamran', due: Date.now() + 120_000, ...sealed('danish', 'kamran') })).status, 200);
+  await boss.call('join-mode', { join: 'open' });
+  const { code } = await d.call('invite', {});
+  assert.equal((await boss.call('suspend', { username: 'danish', on: 'haan' })).error, 'bad_request');
+  assert.equal((await boss.call('suspend', { username: 'ali', on: true })).error, 'bad_username'); // khud ko nahi
+  assert.equal((await boss.call('suspend', { username: 'danish', on: true })).status, 200);
+  assert.equal((await row('danish')).suspended, true);
+  assert.equal((await d.call('me')).status, 401);
+  assert.equal((await d.call('login', { username: 'danish', authKey: b(32) })).error, 'bad_login');
+  assert.equal((await d.call('login', { username: 'danish', authKey: d.authKey })).error, 'suspended');
+  assert.equal((await c.call('connect', { code })).error, 'bad_invite'); // us ke links bhi band
+  app.db.prepare("UPDATE scheduled SET due = 1 WHERE sender = 'danish'").run();
+  app.releaseDue();
+  assert.equal((await c.call('messages?chat=danish:kamran')).messages.length, 0); // rakha rehta hai
+  assert.equal((await boss.call('suspend', { username: 'danish', on: false })).status, 200);
+  assert.equal((await d.call('login', { username: 'danish', authKey: d.authKey })).status, 200);
+  app.releaseDue();
+  assert.equal((await c.call('messages?chat=danish:kamran')).messages.length, 1); // sab kuch waisa hi tha
+
+  // Khule invite links
+  const one = (await boss.call('invite', {})).code;
+  assert.ok((await boss.call('admin')).invites >= 1);
+  assert.equal((await boss.call('cancel-invites', {})).status, 200);
+  assert.equal((await boss.call('admin')).invites, 0);
+  assert.equal((await c.call('connect', { code: one })).error, 'bad_invite');
+
+  const { files, text, most, backup, free } = await boss.call('admin');
+  assert.ok(text > 0 && files >= 0 && most === 5000 * 1024 * 1024 && backup === null && (free === null || free > 0));
+  for (const u of ['kamran', 'danish']) assert.equal((await boss.call('remove', { username: u })).status, 200);
+});
+const befriended = async (x, xn, y, yn) => {
+  assert.equal((await x.call('request', { username: yn })).status, 200);
+  assert.equal((await y.call('accept', { username: xn })).status, 200);
+};
+
 test('JavaScript ke apne naam (constructor, __proto__) username nahi ban sakte', async () => {
   for (const name of ['constructor', '__proto__']) {
     const c = new Client();
@@ -425,7 +490,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 18);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 19);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -863,7 +928,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 18);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 19);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -878,7 +943,7 @@ test('version 12 ya 13 ki har shakal version 15 par poori hoti hai', () => {
     db.exec(`${drop}; PRAGMA user_version = ${from}`);
     db.close();
     const again = openDb(path);
-    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 18);
+    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 19);
     assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'gone'), name);
     assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('stories', 'story_views')").get().n, 2, name);
     again.close();
@@ -1065,7 +1130,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', notWindows
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 18);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 19);
   await b2.close();
 });
 
