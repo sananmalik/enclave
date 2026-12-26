@@ -19,6 +19,7 @@ const later = (ms) => { ahead += ms; };
 const MINUTE = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const until = async (fn, what) => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 10)); } assert.fail(what ?? 'waqt par nahi hua'); };
 
+const running = new Set(); // jo test beech mein toote us ka server bhi aakhir mein band ho, warna process kabhi khatam nahi hota
 async function serve(mail = {}) {
   const at = join(dir, String(count++));
   const box = []; // jo emails "gayin"
@@ -32,6 +33,9 @@ async function serve(mail = {}) {
   };
   const app = createApp({ dbPath: ':memory:', filesPath: at, log: (...a) => logs.push(a.join(' ')), trustProxy: true, pushFetch: async () => ({ status: 201 }),
     mail: { key: 're_test', from: 'Enclave <no-reply@enclave.test>', wait: [5, 5], ask, ...mail } });
+  const { close } = app;
+  app.close = () => { running.delete(app); return close(); };
+  running.add(app);
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   let ips = 1;
@@ -50,7 +54,7 @@ async function serve(mail = {}) {
       this.email = email;
       const r = await this.call('signup-code', { username, email, invite });
       assert.equal(r.status, 200, r.error);
-      const done = await this.call('signup', { invite, username, name: username, ...this.keys(), ticket: r.ticket, code: box.at(-1).code });
+      const done = await this.call('signup', { invite, username, name: username, ...this.keys(), ticket: r.ticket, code: box.findLast((m) => m.to === email).code });
       assert.equal(done.status, 200, done.error);
       return this;
     }
@@ -72,7 +76,7 @@ async function serve(mail = {}) {
 }
 let s;
 before(async () => { Date.now = () => realNow() + ahead; s = await serve(); });
-after(async () => { Date.now = realNow; await s.app.close(); rmSync(dir, { recursive: true, force: true }); });
+after(async () => { Date.now = realNow; for (const app of running) await app.close(); rmSync(dir, { recursive: true, force: true }); });
 
 test('pata: aam pate chalte hain, do pate aik khane mein ya ajeeb harf nahi', () => {
   for (const v of ['a@b.co', 'sara.khan+chat@mail.example.com', "o'neil@x-y.org"]) assert.ok(isEmail(v), v);
@@ -371,8 +375,10 @@ test('Resend ka jawab: masroof ho to dobara (wohi pehchan), key ghalat ho to saa
   assert.equal(t.one('SELECT SUM(sent) n FROM mails').n, 1); // na gayi hui nahi ginte
   await t.boss.call('admin-open', { authKey: t.boss.authKey });
   assert.equal((await t.boss.call('admin')).server.mail.failed.why, '401 validation_error');
+  const before = t.logs.length;
   t.answers(() => { throw new Error('internet band'); });
   assert.equal((await new t.Client().call('forgot', { who: 'sabir' })).status, 200); // na jane ka pata maangne wale ko nahi chalta
+  await until(() => t.logs.length > before, 'teenon koshishein khatam nahi hui'); // peeche se jati hai: warna agla jawab isi ko mil jata
   t.answers(() => new Response('{}', { status: 200 }));
   await new t.Client().signup('phir');
   assert.equal((await t.boss.call('admin')).server.mail.failed, null);
