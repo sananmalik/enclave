@@ -211,6 +211,13 @@ test('sirf admin remove kar sakta hai', async () => {
   assert.equal((await sara.call('remove', { username: 'omar' })).status, 403);
 });
 
+test('secure requests get HSTS while plain HTTP does not', async () => {
+  const plain = await fetch(base + '/api/info');
+  assert.equal(plain.headers.get('strict-transport-security'), null);
+  const secure = await fetch(base + '/api/info', { headers: { 'x-forwarded-proto': 'https' } });
+  assert.equal(secure.headers.get('strict-transport-security'), 'max-age=31536000');
+});
+
 test('login ke baghair ya doosri website se kuch nahi milta', async () => {
   assert.equal((await new Client().call('me')).status, 401);
   assert.equal((await new Client().call('messages?chat=ali:sara')).status, 401);
