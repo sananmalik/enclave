@@ -13,12 +13,13 @@ import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { QUALITY_NAMES, QualityPicker } from '../ui/Quality';
-import { PhotoEdit } from './PhotoEdit';
+import { BLANK, type Edit } from '../lib/edit';
+import { editor, PhotoEdit, TOOLS, type Tool } from './PhotoEdit';
 
 export function Preview() {
   const files = useApp((s) => s.preview);
   return (
-    <Dialog id="preview" className="bottom packing" labelledby="preview-title" open={!!files} onClose={() => set({ preview: null })}>
+    <Dialog id="preview" className="bottom packing" labelledby="preview-title" open={!!files} onClose={() => { if (editor.leave) editor.leave(); else set({ preview: null }); }}>
       {files && <Chosen files={files} />}
     </Dialog>
   );
@@ -47,7 +48,8 @@ function Chosen({ files: given }: { files: File[] }) {
     setAt(files.length);
   }, [given]);
   const urls = useUrls(files);
-  const [editing, setEditing] = useState<File | null>(null);
+  const [editing, setEditing] = useState<{ file: File; tool: Tool } | null>(null);
+  const made = useRef(new WeakMap<File, { from: File; edit: Edit }>()).current; // badli hui photo kis se bani: dobara kholo to sab kuch wahin, undo ke qabil
   const shown = files[Math.min(at, files.length - 1)]!;
   const [shape, setShape] = useState<Shape | null>(null); // jo video samne chal rahi hai
   const video = useVideoSize(shown, shape, sharp(quality));
@@ -62,14 +64,21 @@ function Chosen({ files: given }: { files: File[] }) {
     if (files.indexOf(f) < at) setAt(at - 1);
   };
   // Badli hui photo asal ki jagah: caption, quality aur baqi files wahin rehti hain.
-  if (editing) return <PhotoEdit file={editing} onCancel={() => setEditing(null)} onDone={(made) => { setFiles((all) => all.map((f) => (f === editing ? made : f))); setEditing(null); }} />;
+  if (editing) {
+    const was = made.get(editing.file);
+    return <PhotoEdit file={was?.from ?? editing.file} begin={was?.edit ?? BLANK} tool={editing.tool} onCancel={() => setEditing(null)} onDone={(next, edit) => {
+      if (edit !== BLANK) made.set(next, { from: was?.from ?? editing.file, edit });
+      setFiles((all) => all.map((f) => (f === editing.file ? next : f)));
+      setEditing(null);
+    }} />;
+  }
   return (
     <div className={`chosen k${tintOf(get(), chat.id)}`}>
-      <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2>{photos && <IconButton id="preview-more" icon="camera" label="Take another photo" title="Take another photo" onClick={() => openCamera('chat')} />}<IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
+      <header className="dialog-head"><h2 id="preview-title"><span className="cut">Send to {title}</span>{files.length > 1 && <small>{files.length} {photos ? 'photos' : 'files'}</small>}</h2>{photos && <IconButton id="preview-more" icon="camera" label="Take another photo" title="Take another photo" onClick={() => openCamera('chat')} />}<IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
       <div id="preview-body" className="preview-body">
-        {url && changeable(shown) && <Button id="preview-edit" className="preview-edit" aria-label="Edit photo" title="Crop, rotate, draw or add text" onClick={() => setEditing(shown)}><Icon name="edit" /><span>Edit</span></Button>}
         {url && shown.type.startsWith('image/') ? <img key={url} src={url} alt="" /> : url ? <video key={url} src={url} controls onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth && Number.isFinite(v.duration)) setShape({ file: shown, w: v.videoWidth, h: v.videoHeight, seconds: v.duration, size: shown.size }); }} />
           : <p><Icon name="file" /><strong>{shown.name}</strong>{sizeText(shown.size)}</p>}
+        {url && changeable(shown) && <div id="preview-tools" className="preview-tools" role="toolbar" aria-label="Edit photo">{TOOLS.map(([tool, icon, name]) => <IconButton key={tool} id={`preview-${tool}`} icon={icon} label={name} title={name} onClick={() => setEditing({ file: shown, tool })} />)}</div>}
       </div>
       {files.length > 1 && (
         <ul className="strip">
@@ -90,7 +99,7 @@ function Chosen({ files: given }: { files: File[] }) {
       <div className="chosen-foot">
         <input id="caption" ref={words} maxLength={2000} dir="auto" placeholder="Caption" aria-label="Caption" autoComplete="off" value={caption} onChange={(e) => setCaption(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) void send(); }} />
-        {photos && <Button id="preview-once" className="once-switch" aria-pressed={once} title="Each person can open it one time" onClick={() => setOnce(!once)}><Icon name="once" />View once</Button>}
+        {photos && <Button id="preview-once" className="once-switch" aria-pressed={once} aria-label="View once" title="Each person can open it one time" onClick={() => setOnce(!once)}><Icon name="once" /><span>View once</span></Button>}
         <Button id="preview-send" className="primary send" aria-label="Send" onClick={() => void send()}><Icon name="send" /></Button>
       </div>
     </div>

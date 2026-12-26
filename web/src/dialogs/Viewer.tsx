@@ -7,12 +7,13 @@ import { codeOf, errorText } from '../lib/net';
 import { useTransfers } from '../lib/transfers';
 import { MOST, REST, within, zoomAt, type Point, type View } from '../lib/zoom';
 import { whenText } from '../screens/Message';
-import { saveFile } from '../state/actions';
-import { mediaOf, personName } from '../state/select';
+import { replyTo, saveFile } from '../state/actions';
+import { offerFiles } from '../state/outbox';
+import { blockedBy, mediaOf, onlyAdmins, personName } from '../state/select';
 import { get, set, useApp, type Ui } from '../state/store';
 import { rows } from '../state/sync';
 import type { Item } from '../types';
-import { Button, Icon, IconButton, Ring } from '../ui/basics';
+import { Button, Icon, IconButton, Ring, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { autoOn } from '../lib/auto';
 
@@ -39,7 +40,11 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
   const all = useMemo(() => { const list = chat ? mediaOf(chat) : []; return list.some((i) => i.cid === item.cid) ? list : [item]; }, [chat?.items, item.cid]);
   const at = all.findIndex((i) => i.cid === item.cid);
   const [opened] = useState({ cid: item.cid, url });
-  const g = useRef({ points: new Map<number, Point>(), mode: null as Mode, view: REST, base: REST, from: { x: 0, y: 0 }, apart: 1, since: 0, tap: { x: 0, y: 0, at: 0 }, touch: false, going: null as Animation | null, busy: false }).current;
+  const [clean, setClean] = useState(false); // sirf photo: naam aur buttons chhupe hue
+  const foot = useRef<HTMLElement>(null);
+  const canSend = useApp((s) => { const c = s.chats.get(item.chat); return !!c && !!item.id && !blockedBy(s, c); });
+  const canWrite = useApp((s) => { const c = s.chats.get(item.chat); return !!c && s.current === item.chat && !onlyAdmins(s, c); });
+  const g = useRef({ points: new Map<number, Point>(), mode: null as Mode, view: REST, base: REST, from: { x: 0, y: 0 }, apart: 1, since: 0, tap: { x: 0, y: 0, at: 0 }, wait: 0, touch: false, going: null as Animation | null, busy: false }).current;
 
   const picture = () => stage.current!.querySelector<HTMLImageElement>('.slide.now img.full');
   const place = () => (from?.isConnected ? from.getBoundingClientRect() : null);
@@ -60,6 +65,15 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
     // Dialog is effect ke baad khulta hai: agle lamhe photo ki asli jagah maloom hoti hai.
     const el = picture();
     if (el) void el.decode().catch(() => {}).then(() => zoom(el, place()));
+  }, []);
+  // Video ke apne buttons naam aur neeche ki qataar ke beech rahein.
+  useLayoutEffect(() => {
+    const el = foot.current!;
+    const size = () => el.closest('dialog')!.style.setProperty('--foot', `${el.offsetHeight}px`);
+    size();
+    const watch = new ResizeObserver(size);
+    watch.observe(el);
+    return () => { watch.disconnect(); clearTimeout(g.wait); };
   }, []);
   useLayoutEffect(() => {
     held(true);
@@ -125,6 +139,7 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
   const down = (e: PointerEvent) => {
     g.touch = e.pointerType !== 'mouse';
     const target = e.target as Element;
+    clearTimeout(g.wait);
     if (!g.touch || g.busy || target.closest('button')) return;
     const video = target.closest('video');
     if (video && e.clientY > video.getBoundingClientRect().bottom - 90) return; // video ke apne buttons
@@ -136,7 +151,7 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
   };
   const slip = (e: PointerEvent) => {
     if (!g.touch) { // mouse: zoom ki hui photo mouse ke sath khiskti hai
-      if (g.view.s > 1) paint(aim(e.clientX, e.clientY));
+      if (g.view.s > 1) paint(aim(e.clientX, e.clientY, g.view.s));
       return;
     }
     if (!g.points.has(e.pointerId)) return;
@@ -178,36 +193,58 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
     } else if (mode !== 'pinch' && mode !== 'done' && !cancelled && Math.hypot(dx, dy) < 9 && time < 350) {
       const again = e.timeStamp - g.tap.at < 320 && Math.hypot(e.clientX - g.tap.x, e.clientY - g.tap.y) < 40;
       g.tap = { x: e.clientX, y: e.clientY, at: again ? 0 : e.timeStamp };
-      if (again && picture()) paint(g.view.s > 1 ? REST : inside(zoomAt(REST, middle({ x: e.clientX, y: e.clientY }), 2.5)));
+      if (!again) { g.wait = window.setTimeout(() => setClean((c) => !c), picture() ? 240 : 0); return; } // doosra dabana zoom hai, is liye zara thehar kar
+      if (picture()) paint(g.view.s > 1 ? REST : inside(zoomAt(REST, middle({ x: e.clientX, y: e.clientY }), 2.5)));
     }
   };
-  const aim = (x: number, y: number): View => { const p = middle({ x, y }); return inside({ s: 2.5, x: -p.x * 1.5, y: -p.y * 1.5 }); };
+  const aim = (x: number, y: number, s: number): View => { const p = middle({ x, y }); return inside({ s, x: -p.x * (s - 1), y: -p.y * (s - 1) }); };
+  const wheel = (e: WheelEvent) => { e.preventDefault(); if (picture() && !g.busy) paint(aim(e.clientX, e.clientY, Math.max(1, Math.min(MOST, g.view.s * Math.exp(-e.deltaY / (e.ctrlKey ? 100 : 400)))))); };
+
+  useEffect(() => { // React ka apna onWheel browser ko poora safha zoom karne se nahi rokta
+    const el = stage.current!;
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
 
   const { file, text } = item.content!;
   const save = () => void saveFile(isVideo(item) ? file! : { ...file!, name: photoName(file!.name, file!.type) });
+  const leave = (then: () => void) => { set({ viewer: null }); then(); };
+  /** Aayi hui photo par nishan laga kar wapas bhejna: asal message waisa hi rehta hai. */
+  const mark = async () => {
+    try {
+      const { blob } = await fileBlob(file!);
+      if (get().viewer?.item.cid === item.cid) leave(() => offerFiles([new File([blob], photoName(file!.name, file!.type), { type: blob.type })]));
+    } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
+  };
+  const act = (id: string, icon: IconName, name: string, onClick: () => void) => <Button id={`viewer-${id}`} onClick={onClick}><Icon name={icon} /><span>{name}</span></Button>;
   return (
     <>
-      <div className="bar">
+      <div className={`bar${clean ? ' away' : ''}`}>
         <IconButton icon="close" label="Close" onClick={() => close()} />
-        <span className="grow cut">{name}, {whenText(item.ts)}</span>
+        <span className="grow who-when"><strong className="cut" dir="auto">{name}</strong><small className="cut">{whenText(item.ts)}</small></span>
         {all.length > 1 && <span id="photo-count" className="photo-count" role="status">{at + 1} of {all.length}</span>}
-        <Button className="quiet" onClick={save}>Save</Button>
       </div>
       <div ref={stage} className={`stage${isVideo(item) ? ' film' : ''}`} onPointerDown={down} onPointerMove={slip} onPointerUp={lift} onPointerCancel={lift}
-        onClick={(e) => { if (!g.touch && picture() && !(e.target as Element).closest('button')) paint(g.view.s > 1 ? REST : aim(e.clientX, e.clientY)); }}>
+        onClick={(e) => { if (!g.touch && picture() && !(e.target as Element).closest('button')) paint(g.view.s > 1 ? REST : aim(e.clientX, e.clientY, 2.5)); }}>
         <div ref={track} className="track">
           {[-1, 0, 1].map((n) => { const i = all[at + n]; return i && <Slide key={i.cid} item={i} side={n} given={i.cid === opened.cid ? opened.url : ''} shut={shut} />; })}
         </div>
         {at > 0 && <IconButton icon="back" className="turn-left" label="Previous" onClick={() => go(at - 1)} />}
         {at < all.length - 1 && <IconButton icon="back" className="turn-right" label="Next" onClick={() => go(at + 1)} />}
       </div>
-      <footer>
+      <footer ref={foot} className={clean ? 'away' : ''}>
         {text && <p dir="auto">{text}</p>}
         {all.length > 1 && (
           <ul ref={strip} className="strip">
             {all.map((i, n) => <li key={i.cid}><Button aria-label={`${isVideo(i) ? 'Video' : 'Photo'} ${n + 1}`} aria-current={n === at || undefined} onClick={() => go(n)}>{i.content!.file!.thumb && <img src={photoUrl(i.content!.file!.thumb)} alt="" />}</Button></li>)}
           </ul>
         )}
+        <div className="viewer-acts" role="toolbar" aria-label="Photo actions">
+          {canSend && canWrite && act('reply', 'reply', 'Reply', () => leave(() => replyTo(item)))}
+          {canSend && act('forward', 'forward', 'Forward', () => leave(() => set({ info: { view: 'forward', item } })))}
+          {canSend && canWrite && !isVideo(item) && file!.type !== 'image/gif' && act('edit', 'edit', 'Edit', () => void mark())}
+          {act('save', 'save', 'Save', save)}
+        </div>
       </footer>
     </>
   );
