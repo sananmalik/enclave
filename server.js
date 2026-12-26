@@ -161,10 +161,19 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     watchExpiry();
   };
   const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
+  const MAX_ATTEMPT_KEYS = 10_000; // attacker ke naye IP/username se memory be-hadd na barhe
   const limit = (key, max, windowMs = 15 * 60_000) => {
     const now = Date.now();
     let a = attempts.get(key);
-    if (!a || a.reset < now) attempts.set(key, (a = { n: 0, reset: now + windowMs }));
+    if (a?.reset < now) { attempts.delete(key); a = null; }
+    if (!a) {
+      // Expired entries pehle hatao. Agar ab bhi jagah nahi, naya key fail-closed ho.
+      if (attempts.size >= MAX_ATTEMPT_KEYS) {
+        for (const [oldKey, value] of attempts) if (value.reset < now) attempts.delete(oldKey);
+      }
+      if (attempts.size >= MAX_ATTEMPT_KEYS) fail(429, 'too_many');
+      attempts.set(key, (a = { n: 0, reset: now + windowMs }));
+    }
     if (++a.n > max) fail(429, 'too_many');
   };
   sweep();
