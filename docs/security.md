@@ -31,7 +31,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Files | Each has its own key, which travels inside the message |
 | Password | Argon2id, on your device, turns it into two separate keys. One proves who you are, the other unlocks your private key. The server stores a hash of the first, and your private key only in locked form, so that you can log in on another device. Choose a long password: whoever copies the database could try to guess it |
 | Login | A random cookie that lasts 30 days. The page's own code cannot read it, other websites cannot use it, and the server stores only its hash. Over HTTPS it is never sent without encryption |
-| Guessing | Logins, sign-ups, invites and searches for a person are limited in number |
+| Guessing | Logins, sign-ups, invites and searches for a person are limited in number. Only wrong passwords count. A device that has logged in before is counted on its own, so someone else's wrong guesses cannot keep you out of your account |
 | The page | A strict content security policy: code, styles and connections only from your own server, and no other website can put Enclave in a frame |
 | Requests | Requests that change something are refused if they come from another website |
 | Transport | After a browser connects over HTTPS, HSTS makes future visits use HTTPS for a year |
@@ -81,6 +81,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 |---|---|
 | Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
 | Games (Tic-tac-toe, Ludo) | The server cannot open them. It sees who made a move and when, not which game or what the move was. The dice are made from secret numbers of all players, and every device checks each move |
+| Owner of a group | **Visible to the server**. If the owner's account is deleted, the group goes to its first admin, or to the member who has been in it longest if there is no admin. If nobody is left, the group and its files are deleted |
 | Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
 
 ### Profile and account
@@ -89,6 +90,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 |---|---|
 | Group names and photos, profile photos, the About text, your mood and birthday | The server cannot open them. Your contacts and people in your groups can see your mood and birthday (day and month, no year) |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
+| Login cookie for known devices | After a login the server gives the browser a second cookie, which the page's own code cannot read and which is only sent with a login. It holds a random number and a seal, not your name, stays after you log out, and gives no access by itself. It only shows that this device has logged in to this account before |
 | Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Privacy |
 | App lock PIN | A hash of the PIN and its length are kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Unlocking with a fingerprint or face | Optional, on top of the PIN. The device does the check (WebAuthn) and only answers yes or no. Enclave never gets the fingerprint, and the server is not told. The device may also accept its own screen lock instead. It needs HTTPS |
@@ -148,5 +150,6 @@ Nothing a person types becomes part of a database command. Every value is sent s
 
 ### Running a server
 
+- Every account has a limit on how much it can store, and the server refuses new messages and files before its disk is full. Many accounts together can still fill the total, so turn off open sign-up on a server that strangers can reach.
 - One server process and one database file. This suits hundreds of people on a home connection, not many thousands. Photos and videos use the home connection's upload speed.
 - If strangers can join, you are the operator of a public service. You handle reports and any legal requests about it.
