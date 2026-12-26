@@ -29,6 +29,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 | **Private** | Messages, photos, files, stories and walls are end-to-end encrypted |
 | **Small** | One Node.js process, one SQLite file, two server dependencies |
 | **Everywhere** | Any modern browser. Installs on phones and computers, with no app store |
+| **Fast** | Photos, videos and files you have opened once open again at once, without using data |
 | **Offline too** | Recent chats open without internet, and what you write is sent when you are back |
 
 ## A look inside
@@ -56,12 +57,12 @@ Everyone is a character: awake while they are online, asleep while they are away
 | Area | What you get |
 |---|---|
 | **Messages** | Replies, reactions, editing, forwarding, voice notes, stickers, scheduled and silent messages |
-| **Photos and files** | Up to 25 MB, made smaller on your device first, with a camera, albums and view-once photos |
+| **Photos and files** | Up to 25 MB, made smaller on your device first, with a camera, albums and view-once photos. What you have opened stays on your device, encrypted |
 | **Groups** | Up to 64 people, with polls, mentions, admins, invite links, announcements and slow mode |
 | **Stories** | Text, photos and videos for 24 hours, for the contacts you choose |
 | **Wall** | Notes, photos, lists, countdowns and sealed letters that stay beside a chat |
 | **Games** | Tic-tac-toe and Ludo inside a chat, with every move checked by each device |
-| **Privacy** | Disappearing messages, app lock, contact verification, hidden online status and logged-in devices |
+| **Privacy** | Disappearing messages, app lock with a PIN, fingerprint or face, contact verification, hidden online status and logged-in devices |
 | **Feels like an app** | Gestures that follow your finger, vibration, notifications, dark mode and six colour themes |
 | **For the admin** | Open or invite-only sign-up, reports, daily backups with restore, and automatic updates |
 
@@ -130,7 +131,7 @@ sequenceDiagram
 |---|---|---|
 | Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
 | Photos, videos, voice notes and files | Who is in which group | Nicknames, folders and wallpapers |
-| Stories, walls and profile photos | Usernames, names, last seen and file sizes | Which contacts you verified |
+| Stories, walls and profile photos | Usernames, names, last seen and file sizes | Which contacts you verified, and your app lock |
 
 > [!IMPORTANT]
 > The code has not been audited by an outside expert, and there is no forward secrecy. Where someone's life or freedom is at risk, use Signal. [Security and privacy](docs/security.md) lists exactly what is protected, what is not, and the known limits.
