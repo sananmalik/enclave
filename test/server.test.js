@@ -155,6 +155,16 @@ test('koi bhi account bana sakta hai; admin yeh band kar sakta hai; account khud
   assert.equal((await ali.call('admin')).reports.length, 0);
 });
 
+test('JavaScript ke apne naam (constructor, __proto__) username nahi ban sakte', async () => {
+  for (const name of ['constructor', '__proto__']) {
+    const c = new Client();
+    c.ip = '203.0.113.77';
+    assert.deepEqual(await c.signup(name, (await ali.call('invite', {})).code), { status: 409, error: 'username_taken' });
+    assert.equal(c.cookie, undefined);
+  }
+  assert.equal(app.db.prepare("SELECT COUNT(*) n FROM users WHERE username IN ('constructor', '__proto__')").get().n, 0);
+});
+
 test('ek jagah se bohat zyada accounts nahi bante', async () => {
   let last;
   const from = { 'x-forwarded-for': '203.0.113.9' };

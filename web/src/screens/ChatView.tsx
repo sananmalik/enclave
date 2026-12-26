@@ -13,6 +13,7 @@ import { blockedBy, groupTints, readTints, isLit, onlyAdmins, peer, personName, 
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton } from '../ui/basics';
+import { Boundary } from '../ui/Boundary';
 import { ChatGhost } from '../ui/Ghost';
 import { MoodSign } from '../ui/Mood';
 import { AlbumRow } from './Album';
@@ -245,9 +246,9 @@ function Messages({ chat }: { chat: Chat }) {
       <Tints value={tints}><ol id="messages" ref={ol} className="messages" hidden={empty}>
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
-            : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
-            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'}
-              sender={named(r) ? nameOf(r.item.from) : ''} photo={named(r) ? people.get(r.item.from)?.photo : null} quoted={r.item.content?.reply ? nameOf(r.item.content.reply.from) : ''} />))}
+            : r.album ? <Boundary key={r.key} of={r.item} instead={<Unseen mine={r.item.from === username} />}><AlbumRow items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} /></Boundary>
+            : <Boundary key={r.key} of={r.item} instead={<Unseen mine={r.item.from === username} />}><MessageRow item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'}
+              sender={named(r) ? nameOf(r.item.from) : ''} photo={named(r) ? people.get(r.item.from)?.photo : null} quoted={r.item.content?.reply ? nameOf(r.item.content.reply.from) : ''} /></Boundary>))}
         {chat.loaded && !list.length && (
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
@@ -257,6 +258,9 @@ function Messages({ chat }: { chat: Chat }) {
     </Scroller>
   );
 }
+
+/** Aik kharab message sirf apni jagah kharab kare, poori app nahi. */
+const Unseen = ({ mine }: { mine: boolean }) => <li className={`message ${mine ? 'mine' : 'theirs'} first last`}><div className="bubble"><span className="body broken">This message could not be shown</span></div></li>;
 
 /** Upar pohanchne par purane messages khud aate hain. Button un ke liye hai jo keyboard istemal karte hain, ya jab internet ruk jaye. */
 function Older({ id }: { id: string }) {

@@ -5,7 +5,7 @@ import { readBirthday, readMood } from '../lib/mood';
 import { ownFile } from '../lib/shelf';
 import * as crypt from '../lib/crypto';
 import { isSticker } from '../lib/stickers';
-import type { GroupInfo, Star } from '../lib/local';
+import { blank, type GroupInfo, type Star } from '../lib/local';
 import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, RawStory, Reaction, Sealed, Story, Vote } from '../types';
 
 export interface Eyes { me: Me; people: ReadonlyMap<string, Person> }
@@ -81,7 +81,7 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
   }
   const good = checked(content, raw.from);
   if (good?.file && !good.once) ownFile(good.file, { chat: raw.chat, id: raw.id, ends: raw.expires ?? 0 });
-  const plays: Record<string, Play> = {};
+  const plays = blank<Play>();
   const votes: Vote[] = [];
   for (const v of raw.votes ?? []) {
     const shared = sharedWith(eyes, v.from);

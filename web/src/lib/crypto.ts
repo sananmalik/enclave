@@ -99,7 +99,7 @@ export function seal(content: object, { from, chat, cid }: { from: string; chat:
   const plain = s.pad(s.from_string(JSON.stringify({ v: 2, from, chat, cid, content })), 256);
   const box = concat(n1, s.crypto_secretbox_easy(plain, n1, k));
   const inner = concat(k, s.crypto_generichash(32, box, null));
-  const keys: Record<string, string> = {};
+  const keys: Record<string, string> = Object.create(null); // "__proto__" bhi aam naam ki tarah likha jaye
   for (const { username, shared } of recipients) {
     const n2 = s.randombytes_buf(s.crypto_box_NONCEBYTES);
     keys[username] = b64(concat(n2, s.crypto_box_easy_afternm(inner, n2, shared)));
