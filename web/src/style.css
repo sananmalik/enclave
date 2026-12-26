@@ -755,7 +755,10 @@ label.person, button.person { cursor: pointer; } label.person:hover, button.pers
 .line { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 52px; padding: 10px 26px 8px; border-radius: 0; font-size: calc(18px * var(--text)); text-align: left; line-height: 1.3; }
 .line > span { flex: 1; } .line small { color: var(--soft); font-size: calc(16px * var(--text)); }
 button.line:hover, summary.line:hover { background: var(--hover); }
-.line-install { padding: 6px 26px 10px; }
+/* Settings ke bilkul neeche: jagah bachi ho to screen ke kinare par, warna list ke baad */
+.settings-page:has(.foot-install) { display: flex; flex-direction: column; min-height: calc(100% - 66px - env(safe-area-inset-top)); } .foot-install { display: grid; justify-items: center; margin-top: auto; padding: 0 20px; color: var(--soft); font-size: calc(16px * var(--text)); line-height: 1.35; }
+.foot-install > button { display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 6px 18px 6px 14px; border-radius: 22px; font-weight: 600; transition: color .15s, background-color .15s; } .foot-install > button:hover { background: var(--hover); color: var(--ink); }
+.foot-install .logo { flex: none; width: 28px; height: 28px; margin-top: -3px; transition: transform .3s var(--hop); } .foot-install > button:hover .logo { transform: rotate(-6deg) scale(1.08); } .foot-install > button:hover .wink { transform-box: fill-box; transform-origin: 50% 50%; animation: wink 2.4s infinite; }
 .about { padding: 0 26px 8px; font-size: calc(21px * var(--text)); line-height: 1.25; overflow-wrap: anywhere; }
 .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 6px 26px 12px; }
 .shots button { aspect-ratio: 1.051; overflow: hidden; -webkit-mask: var(--pent); mask: var(--pent); } .shots img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -852,7 +855,6 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .stats dt { color: var(--soft); } .stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .check { display: flex; align-items: center; gap: 12px; font-size: calc(18px * var(--text)); font-weight: 400; color: var(--ink); }
 .reason { min-height: 100px; resize: vertical; }
-[data-install] { display: grid; gap: 8px; justify-items: start; }
 
 /* chauri screen: maloomat kamre ke sath, usi ke rang mein */
 .app.beside { padding-right: 372px; }

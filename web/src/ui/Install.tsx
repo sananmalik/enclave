@@ -22,15 +22,14 @@ const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintos
 /** Installed app mein chal raha hai, browser ki tab mein nahi. */
 export const inApp = () => !!native || matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone;
 
-export function Install({ className }: { className: string }) {
+/** Settings ka aakhir: sirf computer ki website par, aik halki si line. Phone par log app se hi aate hain, aur iPhone yeh event deta hi nahi. */
+export function Install() {
   const { event, installed } = useInstall();
-  if (installed || inApp() || !(isApple() || event)) return null;
+  if (!event || installed || inApp() || /Android/.test(navigator.userAgent)) return null;
   return (
-    <div className={className} data-install>
-      {isApple()
-        ? <p className="hint">To install Enclave and get notifications on iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen.</p>
-        : <Button className="quiet" onClick={() => void ask()}>Install Enclave on this device</Button>}
-    </div>
+    <footer className="foot-install">
+      <Button id="settings-install" onClick={() => void ask()}><Logo />Install Enclave</Button>
+    </footer>
   );
 }
 
