@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -768,6 +769,65 @@ test('file sirf chat ke log khol sakte hain, aur message ke saath delete hoti ha
   const big = await up(ali, 'ali:sara', Buffer.alloc(26 * 1024 * 1024)).catch(() => ({ status: 413 }));
   assert.equal(big.status, 413);
   assert.equal(readdirSync(join(dir, 'files')).length, 0);
+});
+
+test('parallel uploads reserve global aur per-user storage quota', async () => {
+  const filesPath = join(dir, 'quota-files');
+  const quotaApp = createApp({ dbPath: ':memory:', filesPath, maxStorageMb: 2048 / 1048576, maxUserMb: 1024 / 1048576, log: () => {} });
+  let pending;
+  try {
+    await new Promise((resolve) => quotaApp.server.listen(0, '127.0.0.1', resolve));
+    const host = `http://127.0.0.1:${quotaApp.server.address().port}`;
+    const signup = async (username, invite) => {
+      const res = await fetch(`${host}/api/signup`, {
+        method: 'POST', headers: { origin: host, 'content-type': 'application/json' },
+        body: JSON.stringify({ invite, username, name: username, salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) }),
+      });
+      assert.equal(res.status, 200);
+      return res.headers.get('set-cookie').split(';')[0];
+    };
+    const a = await signup('quota_a', quotaApp.firstInvite);
+    const mode = await fetch(`${host}/api/join-mode`, {
+      method: 'POST', headers: { cookie: a, origin: host, 'content-type': 'application/json' }, body: JSON.stringify({ join: 'open' }),
+    });
+    assert.equal(mode.status, 200);
+    const bCookie = await signup('quota_b', null);
+
+    let resolveUpload, rejectUpload;
+    const done = new Promise((resolve, reject) => { resolveUpload = resolve; rejectUpload = reject; });
+    const request = httpRequest(new URL('/api/file?chat=stories', host), {
+      method: 'POST', headers: { cookie: a, origin: host, 'content-length': '700' },
+    }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => resolveUpload({ status: res.statusCode, body: JSON.parse(body) }));
+    });
+    request.on('error', rejectUpload);
+    pending = request;
+    request.write(Buffer.alloc(32)); // quota is reserved while the rest of this body is still in flight
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    const overUser = await fetch(`${host}/api/file?chat=stories`, {
+      method: 'POST', headers: { cookie: a, origin: host }, body: Buffer.alloc(500),
+    });
+    assert.equal(overUser.status, 507);
+    assert.equal((await overUser.json()).error, 'quota_full');
+    const overGlobal = await fetch(`${host}/api/file?chat=stories`, {
+      method: 'POST', headers: { cookie: bCookie, origin: host }, body: Buffer.alloc(1400),
+    });
+    assert.equal(overGlobal.status, 507);
+    assert.equal((await overGlobal.json()).error, 'storage_full');
+
+    request.end(Buffer.alloc(668));
+    const uploaded = await done;
+    assert.equal(uploaded.status, 200);
+    assert.equal(quotaApp.db.prepare('SELECT SUM(size) n FROM files').get().n, 700);
+  } finally {
+    pending?.destroy();
+    await quotaApp.close();
+    rmSync(filesPath, { recursive: true, force: true });
+  }
 });
 
 test('typing sirf us chat ke logon ko jata hai', async () => {
