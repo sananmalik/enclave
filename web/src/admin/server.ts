@@ -3,25 +3,30 @@ import * as crypt from '../lib/crypto';
 import { pins, session } from '../lib/local';
 import type { Announcement, Role, Sealed } from '../types';
 
-export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean }
-export interface Report { id: number; username: string; name: string; reporter: string; reason: string; ts: number }
+export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean; until: number | null; why: string | null }
+export interface Report { id: number; username: string; name: string; reporter: string; reason: string; ts: number; taken: string | null }
+export interface StaffNote { id: number; username: string; who: string; text: string; ts: number }
+export interface Invite { id: string; by: string | null; expires: number }
 export interface Day { day: string; active: number; messages: number; space: number }
 export interface LogLine { id: number; ts: number; who: string; what: string; target: string | null; more: string | null }
 export interface ServerState {
-  join: 'open' | 'invite'; invites: number; announcement: Announcement | null;
+  join: 'open' | 'invite'; invites: Invite[]; announcement: Announcement | null;
   backup: number | null; // null: band. 0: abhi tak koi nahi bana
   backupDays: number; backingUp: boolean; backupFailed: boolean; logDays: number; log: LogLine[];
+  started: number; memory: number; node: string;
 }
 export interface Data {
   role: Role; users: number; maxUsers: number; version: string; accounts: Account[]; reports: Report[]; days: Day[]; today: string;
   files: number; text: number; most: number; free: number | null;
+  online: number; here: string[]; notes: StaffNote[];
   server: ServerState | null; // moderator ko nahi milta
 }
 
 const SAY: Record<string, string> = {
   offline: 'Cannot reach the server. Check your connection and try again.', bad_password: 'Incorrect password.', too_many: 'Too many attempts. Try again in a few minutes.',
   no_user: 'This account no longer exists.', higher_role: 'You can only do this to someone with a lower role than yours.', not_allowed: 'Your role does not allow this.',
-  is_suspended: 'This account is suspended. Allow it again first.', no_backup: 'Backups are turned off on this server.', too_long: 'The announcement is too long.',
+  is_suspended: 'This account is suspended. Allow it again first.', no_backup: 'Backups are turned off on this server.', too_long: 'This text is too long.',
+  no_report: 'Someone else has already closed this report.', too_many_notes: 'This account has 50 notes. Delete an old one first.', not_admin: 'Your role does not allow this.',
 };
 export class Problem extends Error { constructor(readonly code: string) { super(SAY[code] ?? 'Something went wrong. Please try again.'); } }
 export async function api<T = unknown>(path: string, body?: object): Promise<T> {

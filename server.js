@@ -38,6 +38,9 @@ const RANK = { moderator: 1, admin: 2, owner: 3 };
 const LOG_DAYS = 180; // portal mein kis ne kya kiya, itne din yaad rehta hai
 const GRAPH_DAYS = 400;
 const MAX_ANNOUNCEMENT = 240;
+const MAX_WHY = 200; // rokne ki wajah
+const MAX_STAFF_NOTES = 50; // har account par
+const HERE_MS = 150_000; // khula hua portal har minute haal poochta hai: itni der chup to band samjho
 
 const sha256 = (s) => createHash('sha256').update(s).digest();
 const token = (bytes) => randomBytes(bytes).toString('base64url');
@@ -45,9 +48,9 @@ const token = (bytes) => randomBytes(bytes).toString('base64url');
 const dayOf = (ts) => { const d = new Date(ts); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
 
 class HttpError extends Error {
-  constructor(status, code) { super(code); this.status = status; this.code = code; }
+  constructor(status, code, more) { super(code); this.status = status; this.code = code; this.more = more; }
 }
-const fail = (status, code) => { throw new HttpError(status, code); };
+const fail = (status, code, more) => { throw new HttpError(status, code, more); };
 
 const isB64 = (v, bytes) =>
   typeof v === 'string' && /^[A-Za-z0-9_-]+$/.test(v) && Buffer.from(v, 'base64url').length === bytes;
@@ -164,6 +167,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const safely = (work) => { try { work(); } catch (e) { log('server error:', e); } };
   // Assigned after the live-connection registry is initialized.
   let closeExpiredSessions = () => {};
+  /** Jin ki sazaa ka waqt poora hua woh khud khul jate hain. */
+  const endSuspensions = () => q('UPDATE users SET suspended = NULL, suspended_until = NULL, suspended_why = NULL WHERE suspended_until <= ?').run(Date.now());
   const sweep = () => {
     const now = Date.now();
     dropExpired();
@@ -186,12 +191,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM days WHERE day < ?').run(dayOf(now - GRAPH_DAYS * DAY));
     tidyLog(db);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
-    for (const [k, until] of portals) if (until < now) portals.delete(k);
+    for (const [k, p] of portals) if (p.until < now) portals.delete(k);
+    endSuspensions();
     // WAL file mein delete kiya hua data para rehta hai: use khali karein.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     watchExpiry();
   };
-  const portals = new Map(); // kis login (session) ne admin ka portal kab tak khola hua hai. Sirf memory mein: server dobara chale to phir password
+  const portals = new Map(); // login (session) -> { who, until: portal kab tak khula, seen: aakhri request }. Sirf memory mein: server dobara chale to phir password
+  const startedAt = Date.now();
   const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
   // A body can take a while to arrive. Count its reserved space until its file row is written,
   // so parallel uploads cannot all pass the quota check against the same free space.
@@ -630,7 +637,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Jin ka waqt aa gaya woh ab jate hain. Jo ab chat mein nahi (contact hata, group chhora) us ka message nahi jata. */
   const releaseDue = () => {
-    for (const s of q('SELECT s.* FROM scheduled s JOIN users u ON u.username = s.sender WHERE s.due <= ? AND u.suspended IS NULL ORDER BY s.due, s.id').all(Date.now())) safely(() => { // ek ki ghalti baqi ko na roke
+    for (const s of q('SELECT s.* FROM scheduled s JOIN users u ON u.username = s.sender WHERE s.due <= ?1 AND (u.suspended IS NULL OR u.suspended_until <= ?1) ORDER BY s.due, s.id').all(Date.now())) safely(() => { // ek ki ghalti baqi ko na roke
       const chat = findChat(s.sender, s.chat);
       let no = !chat && 'no_chat';
       try { if (chat) mayPost(chat, s.sender); } catch (e) { if (!(e instanceof HttpError)) throw e; no = e.code; }
@@ -677,12 +684,16 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Apne barabar ya apne se upar wale par koi hukm nahi chalta. */
   const under = (me, u) => { if (rankOf(u) >= rankOf(me)) fail(403, 'higher_role'); return u; };
-  const setRole = (username, role) => q('UPDATE users SET role = ?, is_admin = ? WHERE username = ?').run(role, Number(role === 'owner'), username);
+  const setRole = (username, role) => {
+    q('UPDATE users SET role = ?, is_admin = ? WHERE username = ?').run(role, Number(role === 'owner'), username);
+    if (!role) q('UPDATE reports SET taken = NULL WHERE taken = ?').run(username);
+  };
   /** Portal mein kiya hua har kaam: kis ne, kya, kis ke sath. */
   const noteDown = (me, what, target = null, more = null) => { q('INSERT INTO admin_log (ts, who, what, target, more) VALUES (?, ?, ?, ?, ?)').run(Date.now(), me.username, what, target, more); };
   /** Apni (ya apne barabar wale ki) shikayat khud dekh kar hatayi na ja sake: woh sirf owner ko jati hai. */
   const mayJudge = (me, u) => me.role === 'owner' || rankOf(me) > rankOf(u);
   const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role FROM reports r JOIN users u USING (username) ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  const mayRead = (me, n) => n.username !== me.username && mayJudge(me, n);
   /** Sab users ke liye admin ka paigham. null: koi nahi, ya waqt guzar gaya. */
   const announcement = () => {
     const kept = q("SELECT value FROM meta WHERE key = 'announcement'").get();
@@ -694,9 +705,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const requireStaff = (me, req, role = 'moderator') => {
     mustBe(me, role);
     const id = portalOf(req);
-    if (!(portals.get(id) > Date.now())) fail(403, 'admin_locked');
-    portals.set(id, Date.now() + PORTAL_MS);
+    if (!(portals.get(id)?.until > Date.now())) fail(403, 'admin_locked');
+    openPortal(id, me);
+    endSuspensions();
   };
+  const openPortal = (id, me) => portals.set(id, { who: me.username, until: Date.now() + PORTAL_MS, seen: Date.now() });
+  /** Is waqt portal mein kaun hai: taake do log aik hi kaam na karein. Jis ne apna online chhupaya, us ka yeh bhi nahi. */
+  const inPortal = () => [...new Set([...portals.values()].filter((p) => p.seen > Date.now() - HERE_MS).map((p) => p.who))].filter((u) => rankOf(q('SELECT role FROM users WHERE username = ?').get(u) ?? {}) && !hidesPresence(u));
+  const inviteId = (hash) => Buffer.from(hash).toString('hex').slice(0, 16);
   /** Us ke har device se log out. */
   const endAll = (username) => {
     q('DELETE FROM sessions WHERE username = ?').run(username);
@@ -738,6 +754,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         else if (adminsOf(c).includes(username)) q('UPDATE chats SET admins = ? WHERE id = ?').run(JSON.stringify(adminsOf(c).filter((a) => a !== username)), c.id);
       }
       q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
+      q('UPDATE reports SET taken = NULL WHERE taken = ?').run(username);
       q('DELETE FROM users WHERE username = ?').run(username);
       return files;
     }));
@@ -792,10 +809,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const { username, authKey } = body;
       if (!isUsername(username) || !isB64(authKey, 32)) fail(401, 'bad_login');
       const wrong = mayTry(req, username);
+      endSuspensions();
       const u = q('SELECT * FROM users WHERE username = ?').get(username);
       const ok = timingSafeEqual(sha256(authKey), u ? Buffer.from(u.auth_hash) : Buffer.alloc(32));
       if (!u || !ok) { wrong.forEach(missed); fail(401, 'bad_login'); }
-      if (u.suspended) fail(403, 'suspended'); // sahi password ke baad hi: warna koi bhi pooch leta ke kaun roka hua hai
+      if (u.suspended) fail(403, 'suspended', { until: u.suspended_until, why: u.suspended_why }); // sahi password ke baad hi: warna koi bhi pooch leta ke kaun roka hua hai
       limit(`signin|${username}`, 60); // sahi password: sirf be-hisaab sessions na banein
       startSession(req, res, username);
       return { publicKey: u.public_key, wrappedKey: u.wrapped_key };
@@ -1534,7 +1552,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/admin-open'({ me, req, body }) {
       mustBe(me, 'moderator');
       confirmPassword(me, body.authKey);
-      portals.set(portalOf(req), Date.now() + PORTAL_MS);
+      openPortal(portalOf(req), me);
       return { ok: true };
     },
     'POST /api/admin-close'({ me, req }) {
@@ -1546,7 +1564,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'GET /api/admin'({ me, req }) {
       requireStaff(me, req);
       safely(countDay); // taake graph mein aaj abhi tak ka ho
-      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, COALESCE(f.n, 0) AS bytes
+      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, u.suspended_until, u.suspended_why, COALESCE(f.n, 0) AS bytes
                           FROM users u LEFT JOIN (SELECT owner, SUM(size) AS n FROM files GROUP BY owner) f ON f.owner = u.username`).all();
       const free = diskFree() + minFreeMb * MB;
       let last = null; // null: backup band hai. 0: abhi tak koi nahi bana
@@ -1554,15 +1572,19 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return {
         role: me.role, users: accounts.length, maxUsers, version,
         accounts: accounts.map((u) => ({
-          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended,
+          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended, until: u.suspended_until, why: u.suspended_why,
         })),
+        online: [...sockets.keys()].filter(isOnline).length, here: inPortal(),
+        notes: q('SELECT n.id, n.username, n.who, n.text, n.ts, u.role FROM staff_notes n JOIN users u USING (username) ORDER BY n.id DESC').all().filter((n) => mayRead(me, n)).map(({ role, ...n }) => n),
         reports: reportsFor(me).slice(0, 100).map(({ role, ...r }) => r),
         days: q('SELECT * FROM days ORDER BY day').all(), today: dayOf(Date.now()),
         files: accounts.reduce((n, u) => n + u.bytes, 0), text: written(), most: maxStorageMb * MB,
         free: Number.isFinite(free) ? free : null,
         // Server ki baatein aur kis ne kya kiya: moderator ko nahi.
         server: rankOf(me) < RANK.admin ? null : {
-          join: setting('join'), invites: q('SELECT COUNT(*) n FROM invites WHERE expires > ?').get(Date.now()).n, announcement: announcement(),
+          join: setting('join'), announcement: announcement(),
+          invites: q('SELECT hash, inviter, expires FROM invites WHERE expires > ? ORDER BY expires DESC').all(Date.now()).map((i) => ({ id: inviteId(i.hash), by: i.inviter, expires: i.expires })),
+          started: startedAt, memory: process.memoryUsage().rss, node: process.versions.node,
           backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS,
           log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500').all(),
         },
@@ -1582,13 +1604,18 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       requireStaff(me, req);
       const u = under(me, requireOther(me, body.username));
       if (typeof body.on !== 'boolean') fail(400, 'bad_request');
-      if (body.on === !!u.suspended) return { ok: true };
-      q('UPDATE users SET suspended = ? WHERE username = ?').run(body.on ? Date.now() : null, u.username);
+      const days = body.days ?? null; // null: jab tak wapas ijazat na mile
+      if (days !== null && ![1, 3, 7, 30].includes(days)) fail(400, 'bad_request');
+      const why = (typeof body.why === 'string' && body.why.replace(/\s+/g, ' ').trim()) || null; // woh khud bhi login karte waqt parhega
+      if (why && why.length > MAX_WHY) fail(400, 'too_long');
+      if (body.on === !!u.suspended && !(body.on && (body.days !== undefined || why))) return { ok: true };
+      if (body.on) q('UPDATE users SET suspended = ?, suspended_until = ?, suspended_why = ? WHERE username = ?').run(Date.now(), days && Date.now() + days * DAY, why, u.username);
+      else q('UPDATE users SET suspended = NULL, suspended_until = NULL, suspended_why = NULL WHERE username = ?').run(u.username);
       if (body.on) {
         q('DELETE FROM invites WHERE inviter = ?').run(u.username);
         endAll(u.username);
       }
-      noteDown(me, body.on ? 'suspend' : 'allow', u.username);
+      noteDown(me, body.on ? 'suspend' : 'allow', u.username, body.on && (days || why) ? JSON.stringify({ days, why }) : null);
       return { ok: true };
     },
     'POST /api/log-out-user'({ me, req, body }) {
@@ -1608,6 +1635,38 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       push(me.username, { type: 'members' }); // khuli hui app ko bhi pata chale
       return { ok: true };
     },
+    /** "Main dekh raha hoon": taake do log aik hi shikayat par kaam na karein. */
+    'POST /api/take-report'({ me, req, body }) {
+      requireStaff(me, req);
+      if (typeof body.on !== 'boolean') fail(400, 'bad_request');
+      const r = q('SELECT r.id, r.username, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ?').get(Number(body.id) || 0) ?? fail(404, 'no_report');
+      if (!mayJudge(me, r)) fail(403, 'higher_role');
+      q('UPDATE reports SET taken = ? WHERE id = ?').run(body.on ? me.username : null, r.id);
+      return { ok: true };
+    },
+    /** Kisi account ke baare mein portal walon ki apni yaad-dehani. Us shakhs ko, aur us ke barabar walon ko, nahi dikhti. */
+    'POST /api/staff-note'({ me, req, body }) {
+      requireStaff(me, req);
+      const u = requireOther(me, body.username);
+      if (!mayJudge(me, u)) fail(403, 'higher_role');
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text) fail(400, 'bad_request');
+      if (text.length > 500) fail(400, 'too_long');
+      if (q('SELECT COUNT(*) n FROM staff_notes WHERE username = ?').get(u.username).n >= MAX_STAFF_NOTES) fail(400, 'too_many_notes');
+      q('INSERT INTO staff_notes (username, who, text, ts) VALUES (?, ?, ?, ?)').run(u.username, me.username, text, Date.now());
+      noteDown(me, 'note', u.username);
+      return { ok: true };
+    },
+    'POST /api/staff-note-delete'({ me, req, body }) {
+      requireStaff(me, req);
+      const n = q('SELECT n.id, n.username, n.who, u.role FROM staff_notes n JOIN users u USING (username) WHERE n.id = ?').get(Number(body.id) || 0);
+      if (!n) return { ok: true };
+      if (!mayRead(me, n)) fail(403, 'higher_role');
+      if (n.who !== me.username && rankOf(me) < RANK.admin) fail(403, 'not_allowed'); // doosre ki likhi hui sirf admin
+      q('DELETE FROM staff_notes WHERE id = ?').run(n.id);
+      noteDown(me, 'note-gone', n.username);
+      return { ok: true };
+    },
     'POST /api/remove'({ me, req, body }) {
       requireStaff(me, req, 'admin');
       const { username } = under(me, requireOther(me, body.username));
@@ -1619,6 +1678,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       requireStaff(me, req, 'admin');
       q('DELETE FROM invites').run();
       noteDown(me, 'cancel-invites');
+      return { ok: true };
+    },
+    'POST /api/cancel-invite'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const found = q('SELECT hash FROM invites').all().find((i) => inviteId(i.hash) === body.id);
+      if (!found) return { ok: true }; // istemal ho chuka, ya koi aur pehle hi band kar chuka
+      q('DELETE FROM invites WHERE hash = ?').run(found.hash);
+      noteDown(me, 'cancel-invite');
       return { ok: true };
     },
     'POST /api/join-mode'({ me, req, body }) {
@@ -1788,7 +1855,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   const failed = (e) => {
-    if (e instanceof HttpError) return [e.status, { error: e.code }];
+    if (e instanceof HttpError) return [e.status, { ...e.more, error: e.code }];
     log('server error:', e);
     return [500, { error: 'server' }];
   };

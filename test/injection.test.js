@@ -127,7 +127,11 @@ const VALID = {
   'admin-open': () => ({ authKey: people.ali.authKey }),
   'admin-close': () => ({ x: 1 }),
   remove: () => ({ username: 'omar' }),
-  suspend: () => ({ username: 'laila', on: false }),
+  suspend: () => ({ username: 'laila', on: false, days: null, why: 'x' }),
+  'take-report': () => ({ id: 1, on: true }),
+  'staff-note': () => ({ username: 'laila', text: 'x' }),
+  'staff-note-delete': () => ({ id: 1 }),
+  'cancel-invite': () => ({ id: '0'.repeat(16) }),
   'log-out-user': () => ({ username: 'laila' }),
   'cancel-invites': () => ({ x: 1 }),
   announce: () => ({ text: 'Aaj raat band', hours: 1 }),
@@ -135,7 +139,7 @@ const VALID = {
   role: () => ({ username: 'laila', role: null }),
   'hand-over': () => ({ username: 'laila', authKey: people.ali.authKey }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over']);
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */

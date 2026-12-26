@@ -1,18 +1,19 @@
 import { createContext, use, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { hue } from '../lib/format';
 import type { Role } from '../types';
-import { initials, ROLES } from './facts';
+import { csvOf, initials, ROLES, timeText } from './facts';
 import type { Data } from './server';
 
-export interface Question { title: string; text: string; yes: string; danger?: boolean; word?: string; password?: boolean }
+export interface Question { title: string; text: string; yes: string; danger?: boolean; word?: string; password?: boolean; suspend?: boolean }
+export interface Answer { password: string; days: number | null; why: string }
 export interface Desk {
   data: Data;
   me: string;
   photos: Map<string, string>;
   /** Kaam karo, taaza haal lao, nateeja likho. Aik waqt mein aik. */
   run(work: () => Promise<string | void>): Promise<void>;
-  /** Dabba khol kar poochna. password maanga ho to jawab wohi, warna 'yes'; na kaha to null. */
-  ask(q: Question): Promise<string | null>;
+  /** Dabba khol kar poochna. Na kaha to null. */
+  ask(q: Question): Promise<Answer | null>;
   /** Aik account ki poori patti kholna. */
   open(username: string): void;
 }
@@ -30,15 +31,17 @@ const ICONS = {
   lock: 'M5 10.500h14V20H5zM8 10.500V8a4 4 0 018 0v2.500', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', refresh: 'M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 3.500v4h-4',
   search: 'M11 17.500a6.500 6.500 0 100-13 6.500 6.500 0 000 13zM16 16l4.500 4.500', close: 'M6 6l12 12M18 6L6 18', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7',
   warn: 'M12 4.500l8.500 15h-17zM12 10v4.500M12 17.200v.01', check: 'M5 12.500l4.500 4.500L19 7.500', exit: 'M10 4H5v16h5M14.500 7.500L19 12l-4.500 4.500M19 12H9.500',
-  stop: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM6 6l12 12', bin: 'M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13', messages: 'M4 5h16v11.500H10L5.500 20v-3.500H4z', disk: 'M4 7c0-4 16-4 16 0v10c0 4-16 4-16 0zM4 7c0 4 16 4 16 0M4 12c0 4 16 4 16 0', add: 'M12 5v14M5 12h14',
+  stop: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM6 6l12 12', bin: 'M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13', messages: 'M4 5h16v11.500H10L5.500 20v-3.500H4z', disk: 'M4 7c0-4 16-4 16 0v10c0 4-16 4-16 0zM4 7c0 4 16 4 16 0M4 12c0 4 16 4 16 0', add: 'M12 5v14M5 12h14', up: 'M12 19V6M6.500 11.500L12 6l5.500 5.500', down: 'M12 5v13M6.500 12.500L12 18l5.500-5.500', same: 'M5 12h14', info: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM12 11v5M12 8v.01', invite: 'M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1',
+  note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.500 8.500h7M8.500 12h4', eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 15a3 3 0 100-6 3 3 0 000 6z', save: 'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14', copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
 };
 export type IconName = keyof typeof ICONS;
 export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
-export const Logo = () => (
+/** calm: sab theek, muskurata hua. Warna seedha munh. */
+export const Logo = ({ calm = true }: { calm?: boolean }) => (
   <svg className="logo" viewBox="50 60 412 392" aria-hidden="true">
     <path className="wall" d="M203.6 98.1Q256 60 308.400 98.100L409 171.200Q461.400 209.300 441.400 270.900L403 389.100Q383 450.700 318.200 450.700L193.800 450.700Q129 450.700 109 389.100L70.600 270.900Q50.600 209.300 103 171.200z" />
     <path className="word" d="M221.100 154.500Q256 129.100 290.900 154.500L360.700 205.200Q395.700 230.600 382.300 271.700L355.700 353.700Q342.300 394.800 299.100 394.800L212.900 394.800Q169.700 394.800 156.300 353.700L129.700 271.700Q116.300 230.600 151.300 205.200z" />
-    <circle cx="210.600" cy="267.400" r="15.100" /><circle cx="301.400" cy="267.400" r="15.100" /><path className="grin" d="M223.600 310.600Q256 349.400 288.400 310.600" />
+    <circle cx="210.600" cy="267.400" r="15.100" /><circle cx="301.400" cy="267.400" r="15.100" /><path className="grin" d={calm ? 'M223.600 310.600Q256 349.400 288.400 310.600' : 'M228 324H284'} />
   </svg>
 );
 
@@ -59,7 +62,15 @@ export function Person({ username, open }: { username: string; open?: boolean })
   return open && a ? <button type="button" className="person" onClick={() => desk.open(username)}>{inside}</button> : <span className="person">{inside}</span>;
 }
 export const RoleTag = ({ role }: { role: Role | null }) => (role ? <span className={`tag ${role}`}>{ROLES[role]}</span> : <span className="soft">Member</span>);
-export const Status = ({ suspended }: { suspended: boolean }) => <span className={`status${suspended ? ' bad' : ''}`}><Icon name={suspended ? 'stop' : 'check'} />{suspended ? 'Suspended' : 'Active'}</span>;
+export const Status = ({ suspended, until }: { suspended: boolean; until?: number | null }) => <span className={`status${suspended ? ' bad' : ''}`} title={suspended ? (until ? `Until ${timeText(until)}` : 'Until someone allows it again') : undefined}><Icon name={suspended ? 'stop' : 'check'} />{suspended ? 'Suspended' : 'Active'}</span>;
+/** Is waqt portal khola hua hai. */
+export const Here = () => <span className="here"><i />In the portal now</span>;
+/** File isi browser mein banti hai, server ko pata bhi nahi chalta. */
+export function saveCsv(name: string, rows: (string | number | null)[][]) {
+  const url = URL.createObjectURL(new Blob([csvOf(rows)], { type: 'text/csv' }));
+  Object.assign(document.createElement('a'), { href: url, download: `enclave-${name}-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 export const Card = ({ title, note, side, className = '', children }: { title?: ReactNode; note?: ReactNode; side?: ReactNode; className?: string; children: ReactNode }) => (
   <section className={`card ${className}`}>
@@ -72,6 +83,6 @@ export const Empty = ({ icon, title, children }: { icon: IconName; title: string
 export function Tabs<T extends string>({ label, value, options, onChange, id }: { label: string; value: T; options: [NoInfer<T>, ReactNode][]; onChange(v: NoInfer<T>): void; id?: string }) {
   return <div className="tabs" id={id} role="group" aria-label={label}>{options.map(([v, text]) => <button key={v} type="button" data-value={v} aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}</div>;
 }
-export const Meter = ({ part, label }: { part: number; label: string }) => (
-  <span className={`meter${part > 0.9 ? ' full' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ '--part': `${Math.min(100, part * 100)}%` } as CSSProperties} /></span>
+export const Meter = ({ part, label, plain }: { part: number; label: string; plain?: boolean }) => (
+  <span className={`meter${part > 0.9 && !plain ? ' full' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)}><i style={{ '--part': `${Math.min(100, part * 100)}%` } as CSSProperties} /></span>
 );

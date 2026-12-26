@@ -35,7 +35,6 @@ const ERRORS: Record<string, string> = {
   no_story: 'This story is no longer available.',
   poll_closed: 'This poll has closed.',
   bad_password: 'Incorrect password.',
-  suspended: 'This account is suspended. Ask the person who runs this server.',
   owner_stays: 'You own this server. Make someone else the owner first, on the admin page.',
   offline: 'Cannot reach the server. Check your internet connection.',
 };
@@ -45,10 +44,13 @@ export class Failure extends Error {
 export const failure = (code: string, message?: string) => new Failure(code, message);
 export const codeOf = (e: unknown) => (e instanceof Failure ? e.code : null);
 export function errorText(e: unknown) {
-  if (e instanceof Failure) return e.code === 'local' ? e.message : ERRORS[e.code] ?? FALLBACK;
+  if (e instanceof Failure) return e.code === 'local' || e.code === 'suspended' ? e.message : ERRORS[e.code] ?? FALLBACK;
   console.error(e); // yeh server ka jawab nahi, code ki ghalti hai
   return FALLBACK;
 }
+/** Kab tak aur kyun, agar portal mein likha gaya ho. */
+export const suspendedText = ({ until, why }: { until?: number | null; why?: string | null }) =>
+  `This account is suspended${until ? ` until ${new Date(until).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.${why ? ` Reason: ${why}` : ''} Questions? Ask the people who run this server.`;
 const FALLBACK = 'Something went wrong. Please try again.';
 
 export async function api<T = unknown>(path: string, body?: object): Promise<T> {
@@ -86,7 +88,7 @@ async function ask<T>(path: string, body?: object): Promise<T> {
     throw failure('offline');
   }
   if (restarting(res.status)) throw failure('offline');
-  if (!res.ok) throw failure(data.error);
+  if (!res.ok) throw data.error === 'suspended' ? failure('suspended', suspendedText(data)) : failure(data.error);
   return data;
 }
 

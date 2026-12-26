@@ -1,25 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Role } from '../types';
 import { Accounts, Drawer } from './Accounts';
 import { Activity } from './Activity';
 import { Announce } from './Announce';
 import { clockText, count, RANK, ROLES } from './facts';
+import { Find } from './Find';
+import { Invites } from './Invites';
 import { Overview } from './Overview';
 import { Reports } from './Reports';
 import { Roles } from './Roles';
 import { api, keyOf, openPhotos, Problem, type Data } from './server';
 import { ServerPage } from './ServerPage';
-import { Button, DeskContext, Face, Icon, Logo, type Desk, type IconName, type Question } from './ui';
+import { Button, DeskContext, Face, Icon, Logo, type Answer, type Desk, type IconName, type Question } from './ui';
 
 const IDLE = 10 * 60_000; // itni der haath na lage to khud band
-const PAGES: { id: string; title: string; icon: IconName; needs: Role; Page: () => React.ReactNode }[] = [
-  { id: 'overview', title: 'Overview', icon: 'overview', needs: 'moderator', Page: Overview },
-  { id: 'accounts', title: 'Accounts', icon: 'accounts', needs: 'moderator', Page: Accounts },
-  { id: 'reports', title: 'Reports', icon: 'reports', needs: 'moderator', Page: Reports },
-  { id: 'roles', title: 'Roles', icon: 'roles', needs: 'moderator', Page: Roles },
-  { id: 'announcement', title: 'Announcement', icon: 'announce', needs: 'admin', Page: Announce },
-  { id: 'activity', title: 'Activity log', icon: 'activity', needs: 'admin', Page: Activity },
-  { id: 'server', title: 'Server', icon: 'server', needs: 'admin', Page: ServerPage },
+const FRESH = 60_000; // khula ho to itni der baad khud taaza
+const PAGES: { id: string; title: string; icon: IconName; needs: Role; group?: string; words: string; Page: () => React.ReactNode }[] = [
+  { id: 'overview', title: 'Overview', icon: 'overview', needs: 'moderator', words: 'dashboard graphs home health', Page: Overview },
+  { id: 'accounts', title: 'Accounts', icon: 'accounts', needs: 'moderator', group: 'People', words: 'users members suspend delete', Page: Accounts },
+  { id: 'reports', title: 'Reports', icon: 'reports', needs: 'moderator', words: 'complaints', Page: Reports },
+  { id: 'invites', title: 'Invite links', icon: 'invite', needs: 'admin', words: 'join sign up new account who can', Page: Invites },
+  { id: 'roles', title: 'Team', icon: 'roles', needs: 'moderator', words: 'roles owner admin moderator', Page: Roles },
+  { id: 'announcement', title: 'Announcement', icon: 'announce', needs: 'admin', group: 'Server', words: 'message to everyone', Page: Announce },
+  { id: 'activity', title: 'Activity log', icon: 'activity', needs: 'admin', words: 'history who did what', Page: Activity },
+  { id: 'server', title: 'Server', icon: 'server', needs: 'admin', words: 'backup space version memory disk', Page: ServerPage },
 ];
 interface Me { username: string; name: string; role: Role }
 type Gate = { text: string; me?: Me };
@@ -100,16 +104,22 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
   const [hash, setHash] = useState(pageNow);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
-  const [asking, setAsking] = useState<(Question & { done(answer: string | null): void }) | null>(null);
+  const [asking, setAsking] = useState<(Question & { done(answer: Answer | null): void }) | null>(null);
+  const [finding, setFinding] = useState(false);
   const [account, setAccount] = useState<string | null>(null);
   const alive = useRef(true);
   const working = useRef(false);
   const main = useRef<HTMLElement>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
+  const seen = useRef(first.reports.map((r) => r.id));
   const load = useCallback(async () => {
     const got = await api<Data>('admin');
     if (!alive.current) return;
+    const old = new Set(seen.current);
+    seen.current = got.reports.map((r) => r.id);
+    const more = seen.current.filter((id) => !old.has(id)).length;
+    if (more) setNotice({ text: more === 1 ? 'A new report came in.' : `${more} new reports came in.`, bad: false });
     setData(got);
     setLoadedAt(Date.now());
   }, []);
@@ -133,7 +143,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
     setBusy(false);
     if (wrong) trouble(wrong); else if (said) setNotice({ text: said, bad: false });
   }, [load, trouble]);
-  const ask = useCallback((q: Question) => new Promise<string | null>((done) => setAsking({ ...q, done })), []);
+  const ask = useCallback((q: Question) => new Promise<Answer | null>((done) => setAsking({ ...q, done })), []);
 
   useEffect(() => {
     let gone = false;
@@ -175,13 +185,22 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
     document.addEventListener('visibilitychange', () => { // chat wali tab se wapas aaye: taaza haal
       if (!document.hidden && !idle() && !working.current && Date.now() - fresh.current > 30_000) load().catch(trouble);
     }, how);
-    const t = setInterval(idle, 5000);
+    // Team ke baqi log bhi kaam kar rahe hain: un ka kiya hua khud dikhe. Chhupi hui tab nahi poochti.
+    let tried = Date.now();
+    const again = () => {
+      if (idle() || document.hidden || working.current || Date.now() - Math.max(tried, fresh.current) < FRESH) return;
+      tried = Date.now();
+      load().catch((e: unknown) => { if (!(e instanceof Problem && e.code === 'offline')) trouble(e); }); // internet gaya to agle minute phir
+    };
+    const t = setInterval(again, 5000);
+    addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) setFinding(true); } }, { signal: off.signal });
     return () => { off.abort(); clearInterval(t); };
   }, [shut, load, trouble]);
 
   const pages = PAGES.filter((p) => RANK[data.role] >= RANK[p.needs]);
   const page = pages.find((p) => p.id === hash) ?? pages[0]!; // address mein kuch bhi likha ho, safha isi list se
-  useEffect(() => { document.title = `${page.title} - Enclave Admin`; }, [page]);
+  const waiting = data.reports.length;
+  useEffect(() => { document.title = `${waiting ? `(${waiting}) ` : ''}${page.title} - Enclave Admin`; }, [page, waiting]);
   const desk = useMemo<Desk>(() => ({ data, me, photos, run, ask, open: setAccount }), [data, me, photos, run, ask]);
   const mine = data.accounts.find((a) => a.username === me);
   return (
@@ -190,18 +209,20 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
         <aside>
           <a className="brand" href="#overview"><Logo /><span>Enclave</span><small>Admin</small></a>
           <nav aria-label="Admin pages">
-            {pages.map((p) => <a key={p.id} href={`#${p.id}`} aria-current={p === page ? 'page' : undefined}><Icon name={p.icon} />{p.title}{p.id === 'reports' && data.reports.length > 0 && <b id="count" aria-label={count(data.reports.length, 'report')}>{data.reports.length}</b>}</a>)}
+            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined}><Icon name={p.icon} />{p.title}{p.id === 'reports' && data.reports.length > 0 && <b id="count" aria-label={count(data.reports.length, 'report')}>{data.reports.length}</b>}</a></Fragment>)}
           </nav>
           <div className="mine"><Face username={me} name={mine?.name ?? me} /><span className="who"><strong dir="auto">{mine?.name ?? me}</strong><small>{ROLES[data.role]}</small></span>
             <Button id="lock" kind="icon" icon="lock" aria-label="Lock" title="Lock" onClick={() => shut('Locked. Enter your password to continue.')} /></div>
         </aside>
         <main ref={main} id="main">
-          <header className="top"><h1>{page.title}</h1><span className="soft">Updated {clockText(loadedAt)}</span>
-            <Button id="refresh" icon="refresh" disabled={busy} onClick={() => void run(async () => 'Up to date.')}>Refresh</Button><a className="button" href="/"><Icon name="out" />Open Enclave</a></header>
+          <header className="top"><h1>{page.title}</h1>
+            <button type="button" id="find-all" className="find-all" onClick={() => setFinding(true)}><Icon name="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
+            <Button id="refresh" kind="icon" icon="refresh" disabled={busy} aria-label="Refresh" title={`Updated ${clockText(loadedAt)}. It updates by itself every minute.`} onClick={() => void run(async () => 'Up to date.')} /><a className="button" href="/"><Icon name="out" />Open Enclave</a></header>
           <div id="view" key={page.id}><page.Page /></div>
         </main>
         <div className="notices" role="status">{notice && <p id="notice" className={notice.bad ? 'bad' : ''}><Icon name={notice.bad ? 'warn' : 'check'} /><span>{notice.text}</span><Button kind="icon" icon="close" aria-label="Close" onClick={() => setNotice(null)} /></p>}</div>
         {account && <Drawer key={account} username={account} close={() => setAccount(null)} />}
+        {finding && <Find places={pages} close={() => setFinding(false)} />}
         {asking && <Ask {...asking} close={(answer) => { asking.done(answer); setAsking(null); }} />}
       </div>
     </DeskContext>
@@ -209,18 +230,23 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
 }
 
 /** word: yeh likhe baghair haan nahi ho sakti. password: jawab mein wohi jata hai. */
-function Ask({ title, text, yes, danger, word, password, close }: Question & { close(answer: string | null): void }) {
+const TIMES: [string, number | null][] = [['1 day', 1], ['3 days', 3], ['7 days', 7], ['30 days', 30], ['Until someone allows it again', null]];
+function Ask({ title, text, yes, danger, word, password, suspend, close }: Question & { close(answer: Answer | null): void }) {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState('');
-  useEffect(() => { box.current!.showModal(); (box.current!.querySelector<HTMLElement>('input') ?? box.current!.querySelector<HTMLElement>('#ask-no'))!.focus(); }, []);
+  const [time, setTime] = useState(2);
+  const [why, setWhy] = useState('');
+  useEffect(() => { box.current!.showModal(); (box.current!.querySelector<HTMLElement>('input, select') ?? box.current!.querySelector<HTMLElement>('#ask-no'))!.focus(); }, []);
   const ok = word ? typed.trim() === word : password ? !!typed : true;
   return (
     <dialog ref={box} id="ask" className="ask" aria-labelledby="ask-title" onCancel={(e) => { e.preventDefault(); close(null); }}>
-      <form onSubmit={(e) => { e.preventDefault(); if (ok) close(password ? typed : 'yes'); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) close({ password: typed, days: TIMES[time]![1], why: why.trim() }); }}>
         <h2 id="ask-title">{title}</h2>
         <p>{text}</p>
         {(word || password) && <label>{word ? <>Type <b>{word}</b> to confirm</> : 'Your password'}
           <input id="ask-word" type={password ? 'password' : 'text'} autoComplete={password ? 'current-password' : 'off'} autoCapitalize="none" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
+        {suspend && <><label>For how long<select id="ask-time" value={time} onChange={(e) => setTime(Number(e.target.value))}>{TIMES.map(([label], i) => <option key={label} value={i}>{label}</option>)}</select></label>
+          <label>Reason <small>(optional, they see it when they try to log in)</small><textarea id="ask-why" rows={2} maxLength={200} dir="auto" value={why} onChange={(e) => setWhy(e.target.value)} /></label></>}
         <div className="buttons"><Button id="ask-no" onClick={() => close(null)}>Cancel</Button><button id="ask-yes" className={`button main${danger ? ' danger' : ''}`} disabled={!ok}>{yes}</button></div>
       </form>
     </dialog>

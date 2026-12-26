@@ -97,7 +97,7 @@ erDiagram
 | Groups | `group_links`, `group_requests` |
 | Stories | `stories`, `story_views` |
 | Walls | `notes`, `note_marks` |
-| Admin portal | `admin_log` (who did what, 180 days), `days` (one row of counts for each day, 400 days). The role is in `users.role` |
+| Admin portal | `admin_log` (who did what, 180 days), `days` (one row of counts for each day, 400 days), `staff_notes`. The role is in `users.role`, and the end and reason of a suspension in `users.suspended_until` and `users.suspended_why` |
 | Sync and push | `events`, `runs`, `push_subs`, `things` (each person's nicknames, folders and wallpapers, locked with their own key, with a version number) |
 
 ## API
@@ -113,12 +113,12 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, 
 | Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
-| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-photos`, `dismiss`, `suspend`, `log-out-user`, `remove`, `join-mode`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
+| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-photos`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
 | Push and version | `push`, `test-notification`, `about` |
 
 The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. The graphs are drawn as SVG, without a chart library. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
 
-The server checks the role on every admin request (`requireStaff` in `server.js`): owner, admin or moderator. The portal hides what a role cannot do, but it is the server that refuses it.
+The server checks the role on every admin request (`requireStaff` in `server.js`): owner, admin or moderator. The portal hides what a role cannot do, but it is the server that refuses it. An open portal asks for the newest state once a minute, and locks after 10 minutes without use.
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 
