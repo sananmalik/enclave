@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { clock, hue, sizeText } from '../lib/format';
-import { appLock, buzzing, lessData, LOCK_AFTERS, lockAfter, lockFails, photoQuality, waitAfter } from '../lib/local';
+import { appLock, buzzing, lessData, photoQuality } from '../lib/local';
 import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { isWinter } from '../lib/snow';
-import { checkPin, choosePhoto, lockNow, takePhoto, removePin, setBuzz, setCompact, setPin, setSnow, setStars } from '../state/actions';
+import { choosePhoto, takePhoto, setBuzz, setCompact, setSnow, setStars } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
@@ -22,6 +22,7 @@ import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
 import { canBuzz } from '../lib/haptic';
 import { AutoDownload } from './AutoDownload';
+import { AppLock } from './Lock';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
@@ -245,7 +246,6 @@ function Privacy() {
     } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
   };
   const blocked = useApp((s) => s.server.blocked.length);
-  const lockOn = useApp((s) => s.lockOn);
   return (
     <>
     <div id="privacy" className="lines">
@@ -258,19 +258,7 @@ function Privacy() {
         <Icon name="edit" /><span>Hide "typing…"</span><i className="switch" /></Button>
       <p className="hint privacy-note">If you hide online and last seen or read receipts, you cannot see them for other people either.</p>
     </div>
-    <div id="app-lock" className="lines">
-      <h3>App lock</h3>
-      <Line id="pin-open" icon="shield" note={lockOn ? 'On' : 'Off'} onClick={() => set({ settings: null, pin: true })}>{lockOn ? 'Turn off app lock' : 'Turn on app lock'}</Line>
-      {lockOn && <>
-        <Line id="lock-now" icon="lock" onClick={lockNow}>Lock now</Line>
-        <label className="lock-after">Lock after being away for
-          <select defaultValue={lockAfter.get()} onChange={(e) => lockAfter.set(Number(e.target.value))}>
-            {LOCK_AFTERS.map((ms) => <option key={ms} value={ms}>{AFTER_LABELS[ms]}</option>)}
-          </select>
-        </label>
-        <p className="hint privacy-note">You can also lock from the lock button next to the snow at the top of your chats.</p>
-      </>}
-    </div>
+    <AppLock />
     <div className="lines">
       <h3>Security</h3>
       <Line id="password-open" icon="lock" onClick={() => set({ settings: null, password: true })}>Change password</Line>
@@ -356,103 +344,6 @@ function PasswordForm() {
       {error}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button><Button className="quiet" data-close onClick={() => set({ password: false })}>Cancel</Button></div>
     </form>
-  );
-}
-
-/** App lock: PIN lagana ya hatana. */
-export function PinDialog() {
-  const open = useApp((s) => s.pin);
-  return <Dialog id="pin-dialog" className="bottom" labelledby="pin-title" open={open} onClose={() => set({ pin: false })}>{open && <PinForm />}</Dialog>;
-}
-const AFTER_LABELS: Record<(typeof LOCK_AFTERS)[number], string> = { 0: 'Right away', 60_000: '1 minute', 300_000: '5 minutes', 900_000: '15 minutes' };
-function PinForm() {
-  const has = appLock.get() !== null;
-  const { busy, error, onSubmit } = useForm(async ({ current = '', pin = '', again = '' }) => {
-    if (has) {
-      if (!checkPin(current)) throw failure('local', 'That PIN is not correct.');
-      removePin();
-      return set({ pin: false });
-    }
-    if (!/^\d{4,8}$/.test(pin)) throw failure('local', 'Use 4 to 8 digits.');
-    if (pin !== again) throw failure('local', 'The PINs do not match.');
-    setPin(pin);
-    set({ pin: false });
-  });
-  return (
-    <form id="pin-form" noValidate onSubmit={onSubmit}>
-      <h2 id="pin-title">App lock</h2>
-      {has ? <>
-        <p className="hint">Enter your PIN to turn app lock off.</p>
-        <label>PIN <input name="current" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
-      </> : <>
-        <p className="hint">Enclave asks for this PIN when it opens, and after you have been away for a while. Once it is on, choose how long in Settings, Privacy. It is kept on this device only. If you forget it, log out and log in again.</p>
-        <label>New PIN (4 to 8 digits) <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
-        <label>PIN again <input name="again" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
-      </>}
-      {error}
-      <div className="row"><button className="primary" disabled={busy}>{has ? 'Turn off' : 'Turn on'}</button><Button className="quiet" data-close onClick={() => set({ pin: false })}>Cancel</Button></div>
-    </form>
-  );
-}
-
-/** Taale ka parda. Modal dialog, taake khule hue dabbon ke bhi upar aaye aur peeche keyboard se bhi kuch na chale. */
-export function LockScreen() {
-  const locked = useApp((s) => s.locked && s.phase === 'app');
-  const [error, setError] = useState('');
-  const [until, setUntil] = useState(() => lockFails.get().until); // ghalat PIN ke baad kab tak ruka hai
-  const [now, setNow] = useState(() => Date.now());
-  const ref = useRef<HTMLDialogElement>(null);
-  const box = useRef<HTMLInputElement>(null);
-  const left = Math.max(0, Math.ceil((until - now) / 1000));
-  const waiting = left > 0;
-  useEffect(() => {
-    let away = 0;
-    const watch = () => {
-      if (document.hidden) away = Date.now();
-      else if (away && Date.now() - away >= lockAfter.get() && appLock.get()) set({ locked: true });
-    };
-    document.addEventListener('visibilitychange', watch);
-    return () => document.removeEventListener('visibilitychange', watch);
-  }, []);
-  useLayoutEffect(() => {
-    if (locked) ref.current!.showModal(); else ref.current!.close();
-  }, [locked]);
-  useEffect(() => {
-    if (!waiting) return;
-    const tick = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(tick);
-  }, [waiting]);
-  useEffect(() => { if (locked && !waiting) box.current?.focus(); }, [locked, waiting]); // intezar khatam: dobara likhne ki jagah
-  const unlock = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (waiting) return;
-    const field = e.currentTarget.elements.namedItem('pin') as HTMLInputElement;
-    if (checkPin(field.value)) { lockFails.clear(); setUntil(0); setError(''); set({ locked: false }); return; }
-    const n = lockFails.get().n + 1;
-    const wait = waitAfter(n);
-    const end = wait ? Date.now() + wait : 0;
-    lockFails.set({ n, until: end });
-    setUntil(end);
-    setNow(Date.now());
-    setError('That PIN is not correct.');
-    field.value = '';
-  };
-  const forgot = async () => {
-    if (await ask('Logging out signs you out, clears the chats saved on this device and turns off app lock. You can log in again with your password. Continue?', 'Log out')) signOut();
-  };
-  return ( // do dafa Escape par browser poochhe baghair band kar deta hai: foran wapas
-    <dialog id="lock" ref={ref} className="lock" aria-labelledby="lock-title" onCancel={(e) => e.preventDefault()} onClose={() => { if (get().locked && !ref.current?.open) ref.current?.showModal(); }}>
-      {locked && (
-        <form className="lock-box" onSubmit={unlock}>
-          <h2 id="lock-title">Enclave is locked</h2>
-          <label>PIN <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} autoFocus ref={box} disabled={waiting} /></label>
-          <p className="error" role="alert">{error}</p>
-          {waiting && <p className="hint">Too many wrong tries. Wait {left < 60 ? `${left} s` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}.</p>}
-          <button className="primary" disabled={waiting}>Unlock</button>
-          <Button className="quiet" onClick={() => void forgot()}>Forgot PIN? Log out</Button>
-        </form>
-      )}
-    </dialog>
   );
 }
 

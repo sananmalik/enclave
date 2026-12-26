@@ -46,7 +46,12 @@ export interface Reminder { chat: string; at: number; text: string }
 export const reminders = perUser<Reminder>('reminders'); // cid ke hisaab se
 
 /** App ka taala: PIN ka hash, is device par. Yeh parda hai, encryption nahi. */
-export interface Lock { salt: string; hash: string }
+export interface Lock {
+  salt: string;
+  hash: string;
+  len?: number;    // kitne hindsay: poore hote hi khud khul jaye. Purane taalon mein nahi, pehli dafa khulne par likha jata hai
+  finger?: string; // ungli ki chabi ka pata; na ho to sirf PIN
+}
 const LOCK = 'baithak.lock';
 export const appLock = {
   get: () => (typeof window === 'undefined' ? null : read<Lock | null>(LOCK, null)),

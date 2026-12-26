@@ -61,10 +61,10 @@ export function createAccount(password: string) {
 export const loginKeys = derive;
 
 /** App lock ka PIN: thora dheema hash, taake device par likha hash seedha na khule. */
-export function pinHash(pin: string, salt?: string) {
-  const bytes = salt ? unb64(salt) : s.randombytes_buf(s.crypto_pwhash_SALTBYTES);
-  const hash = s.crypto_pwhash(32, pin, bytes, s.crypto_pwhash_OPSLIMIT_INTERACTIVE, s.crypto_pwhash_MEMLIMIT_INTERACTIVE, s.crypto_pwhash_ALG_ARGON2ID13);
-  return { salt: b64(bytes), hash: b64(hash) };
+export const newSalt = () => b64(s.randombytes_buf(s.crypto_pwhash_SALTBYTES));
+export function pinHash(pin: string, salt: string) {
+  const hash = s.crypto_pwhash(32, pin, unb64(salt), s.crypto_pwhash_OPSLIMIT_INTERACTIVE, s.crypto_pwhash_MEMLIMIT_INTERACTIVE, s.crypto_pwhash_ALG_ARGON2ID13);
+  return { salt, hash: b64(hash) };
 }
 
 /** Naya password: wohi secret key, nayi namak (salt) aur naye password se lock. */

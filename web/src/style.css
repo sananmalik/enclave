@@ -347,7 +347,6 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .info-preview { margin: 0; padding: 4px 26px 0; font-size: calc(17px * var(--text)); }
 .info-hint { padding: 0 26px 10px; }
 .privacy-note { padding: 0 26px 8px; margin: 0; }
-.lock-after { padding: 6px 26px 10px; }
 .member-row { display: flex; align-items: center; gap: 8px; padding-right: 20px; } .member-row .person { flex: 1; min-width: 0; }
 .notify-strip { display: flex; align-items: center; gap: 10px; margin: 6px 14px 4px; padding: 6px 6px 6px 10px; border-radius: 20px; background: color-mix(in oklab, var(--lamp) 24%, var(--panel)); font-size: calc(16px * var(--text)); font-weight: 600; line-height: 1.25; animation: rise .26s var(--glide); }
 .notify-strip .tile-icon { width: 34px; height: 32px; } .notify-strip > span { flex: 1; padding-top: 2px; } .notify-strip .small-act { padding: 8px 14px 6px; border-radius: 14px; font-size: calc(15.5px * var(--text)); } .notify-strip .icon { width: 38px; height: 38px; color: var(--ink); }
@@ -387,10 +386,38 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .remind-choices { display: grid; padding-left: 24px; }
 .qr, .qr * { stroke: none; } /* baqi icons ki lakeer yahan khane bhar deti hai */
 .qr { display: block; width: min(220px, 70%); height: auto; margin: 6px auto; border-radius: 10px; }
-.lock { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 24px; border-radius: 0; background: var(--ground); transform: none; transition: none; }
-.lock[open] { display: grid; place-items: center; }
-.lock-box { display: grid; gap: 12px; width: min(340px, 100%); text-align: center; }
-.lock-box input { text-align: center; font-size: 24px; letter-spacing: .3em; background: var(--panel); box-shadow: inset 0 0 0 2px var(--soft); }
+/* app ka taala: lagte waqt foran, khulte waqt narmi se. Harkat sirf transform aur opacity ki */
+.lock { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: max(18px, env(safe-area-inset-top)) 20px max(14px, env(safe-area-inset-bottom)); border-radius: 0; background: var(--room); transform: none; transition: opacity .3s .14s, overlay .44s allow-discrete, display .44s allow-discrete; }
+.lock[open] { display: grid; transition: none; }
+.lock-box { display: grid; align-content: center; justify-items: center; gap: clamp(12px, 2.6dvh, 24px); width: min(330px, 100%); min-height: 100%; margin: auto; }
+.lock-top { display: grid; justify-items: center; text-align: center; } .lock-top h2 { margin: 12px 0 0; }
+.lock-window { position: relative; display: block; width: clamp(104px, 19dvh, 156px); aspect-ratio: 1.051; margin-bottom: 2px; }
+.lock-window > i { position: absolute; inset: 0; background: color-mix(in oklab, var(--body) 30%, #161c3a); -webkit-mask: var(--pent); mask: var(--pent); transition: background-color .18s; } .lock-window .zzz { stroke: #fff; }
+.lock-window .avatar { position: absolute; left: 13%; bottom: 3%; width: 74%; height: 74%; } .lock-window .avatar > svg { transform-origin: 50% 100%; animation: lock-nap 4.2s ease-in-out infinite; } @keyframes lock-nap { 50% { transform: scale(1.025, .965); } }
+.lock-window :is(.open-eyes, .shut-eyes, .mouth, .nap-mouth, .zzz) { transition: opacity .12s; }
+.lock-window.no { animation: lock-no .42s; } .lock-window.no .avatar > svg { animation: none; }
+.lock-window.lit > i { background: var(--lamp); } .lock-window.lit .avatar > svg { animation: lock-up .42s var(--hop); } @keyframes lock-up { 40% { transform: translateY(-16%) scale(1.04); } }
+@keyframes lock-no { 15%, 55% { transform: translateX(-9px); } 35%, 75% { transform: translateX(9px); } }
+.lock:not([open]) :is(.pin, .lock-forgot) { opacity: 0; transform: translateY(26px); transition: opacity .2s, transform .34s var(--glide); }
+.lock-forgot { padding: 10px 14px 8px; color: var(--soft); font-size: calc(16px * var(--text)); font-weight: 600; } .lock-forgot:hover { color: var(--ink); }
+.pin-note { min-height: 1.35em; color: var(--soft); font-size: calc(16.5px * var(--text)); line-height: 1.35; text-align: center; text-wrap: balance; } .pin-note.error { color: var(--bad); animation: none; }
+.pin { display: grid; justify-items: center; gap: clamp(14px, 2.6dvh, 24px); width: 100%; outline: 0; }
+.pin-dots { display: flex; justify-content: center; gap: 13px; height: 22px; } .pin-dots i { position: relative; width: 22px; height: 21px; } .pin-dots i::before, .pin-dots i::after { content: ""; position: absolute; inset: 0; background: color-mix(in oklab, var(--soft) 42%, transparent); -webkit-mask: var(--pent); mask: var(--pent); transform: scale(.62); }
+.pin-dots i::after { background: var(--accent); transform: scale(0); transition: transform .2s var(--glide); } .pin-dots .on::after { transform: none; transition: transform .26s var(--hop); }
+/* hisaab lamba ho (kamzor phone) to dane lehar mein */
+.pin.busy .pin-dots i { animation: pin-wave .9s .3s ease-in-out infinite; } .pin.busy .pin-dots i:nth-child(2n) { animation-delay: .42s; } @keyframes pin-wave { 30% { transform: translateY(-6px); } 60% { transform: none; } }
+.pin.bad .pin-dots { animation: lock-no .42s; } .pin.bad .pin-dots i::after { background: var(--bad); }
+.pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; transition: opacity .2s; } .pin-keys.off { opacity: .4; }
+.pin-keys button { display: grid; place-items: center; width: 100%; height: clamp(48px, 9dvh, 70px); padding: 5px 0 0; border-radius: 24px; background: color-mix(in oklab, var(--body, var(--lapis)) 15%, var(--sheet)); font-size: 29px; font-weight: 650; line-height: 1; text-align: center; touch-action: none; } .lock .pin-keys button:not(.plain) { background: color-mix(in oklab, var(--body) var(--key, 5%), var(--sheet)); } [data-dark] .lock { --key: 24%; } .lock .pin-keys button:not(.plain):active { background: color-mix(in oklab, var(--body) 40%, var(--sheet)); } .pin-keys button:active { background: color-mix(in oklab, var(--body, var(--lapis)) 40%, var(--sheet)); } .pin-keys button:disabled { opacity: 1; }
+.pin-keys .plain { padding: 0; background: none; } .pin-keys .plain svg { width: 30px; height: 30px; } .pin-keys .plain:disabled { opacity: .3; } #lock-finger svg { width: 36px; height: 36px; color: var(--accent); }
+@media (hover: hover) { .pin-keys button:not(:disabled):hover { background: color-mix(in oklab, var(--body, var(--lapis)) 27%, var(--sheet)); } }
+.pin > .primary { width: 100%; }
+.pin-steps { display: grid; justify-items: center; gap: 12px; text-align: center; } .pin-steps h2 { margin: 0; animation: rise .24s var(--glide); } .pin-steps .pin { max-width: 330px; margin-top: 6px; } .pin-steps .pin-note { min-height: 2.7em; max-width: 340px; } .pin-foot { display: flex; gap: 8px; }
+.pin-foot .quiet { box-shadow: none; color: var(--soft); }
+.pin-offer > :is(.primary, .quiet) { width: min(330px, 100%); text-align: center; } .pin-offer .quiet { box-shadow: none; }
+.pin-badge { position: relative; margin: 6px 0 4px; animation: pop .4s var(--hop); } .pin-badge .avatar { width: 112px; height: 106px; } .pin-badge > i { position: absolute; right: -16px; bottom: -8px; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 18px; background: var(--lamp); color: var(--on-lamp); box-shadow: 0 0 0 4px var(--panel); } .pin-badge i svg { width: 30px; height: 30px; }
+@media (max-height: 540px) and (min-width: 560px) { .lock-box { grid-template-columns: 1fr 300px; grid-template-rows: auto auto; justify-content: center; align-items: center; column-gap: 32px; width: min(720px, 100%); } .lock-box > .pin { grid-column: 2; grid-row: 1 / 3; gap: 12px; } .lock-top { align-self: end; } .lock-forgot { align-self: start; } .lock-window { width: 96px; } .pin-keys { gap: 7px; } .pin-keys button { height: clamp(42px, 15dvh, 56px); border-radius: 18px; } }
+@media (prefers-reduced-motion: reduce) { .lock-window .avatar > svg, .lock-window.no, .pin.bad .pin-dots, .pin.busy .pin-dots i { animation: none; } .lock, .lock:not([open]) :is(.pin, .lock-forgot) { transition: none; } }
 /* chat ka parda */
 .open[data-wall] .scroll { background-attachment: local; }
 .open[data-wall=dots] .scroll { background-image: radial-gradient(color-mix(in oklab, var(--soft) 22%, transparent) 1.4px, transparent 1.6px); background-size: 22px 22px; }

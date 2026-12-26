@@ -1,5 +1,6 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
+import { dropFinger } from '../lib/finger';
 import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { laugh } from '../lib/life';
@@ -650,6 +651,7 @@ export function markRead() {
 export function signOut() {
   native?.signedOut();
   clearInterval(reminding);
+  dropFinger(appLock.get()?.finger);
   appLock.clear(); // taala is device ke us account ka tha
   set({ locked: false, lockOn: false });
   if (!native) forgetPush();
