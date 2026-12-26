@@ -7,6 +7,7 @@ import { dropMessages, dropMissing, onlyChats, openShelf } from '../lib/shelf';
 import { laugh } from '../lib/life';
 import { hasLaugh } from '../lib/format';
 import type { Mood } from '../lib/mood';
+import { putAway, takeBack, throwAway } from '../lib/putaway';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
@@ -14,11 +15,11 @@ import { clearNotice, forgetPush, keepPush, lookForNew, notifyBrowser, pushOn } 
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { movingFiles } from '../lib/transfers';
-import { goToMessage } from './actions';
+import { goToMessage, sealAgain } from './actions';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetUsage } from './library';
-import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
+import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, takeOver, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { gameNews } from './games';
 import { loadWalls, noteCame, noteGone } from './board';
@@ -126,7 +127,7 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
       const someone = waiting && chat.asking.find((u) => !waiting.includes(u));
       if (someone) asked = [raw.id, someone];
       const before = kept[raw.id];
-      const info = readGroup(see, raw, before);
+      const info = readGroup(see, raw, takeOver(raw, before));
       if (info && JSON.stringify(info) !== JSON.stringify(before)) kept = groups.set(username, raw.id, info);
       Object.assign(chat, { owner: info?.owner ?? raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [], admins: info?.admins ?? [], about: info?.about ?? '' });
     }
@@ -149,6 +150,11 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
   });
   if (s.current && !chats.has(s.current)) closeChat();
   if (asked) toast(`${personName(see, asked[1])} wants to join ${chats.get(asked[0])!.title}`);
+
+  // Group ki maloomat jis ne lock ki thi woh ab nahi raha: naye device us ki key nahi jante. Malik (main) dobara lock karta hai.
+  if (!fromDevice) for (const raw of data.chats) {
+    if (raw.info && kept[raw.id]?.owner === username && raw.owner === username && !raw.members.some((m) => m.username === raw.info!.from)) sealAgain(raw.id);
+  }
 
   // Naya dost aaye to meri photo aur status us ke liye bhi lock kar dein.
   if (mine && !fromDevice && !mineNewer && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
@@ -317,6 +323,8 @@ export function openFromOutside(id: string, message: string | null = null) {
 /** early: safha khulte hi bheji hui request. Tab pichhli dafa ki list foran dikhti hai, aur taaza us ke upar aa jati hai. */
 export async function start(early?: Promise<FreshList>) {
   const [kept] = await Promise.all([early && keptList(session.get()?.username ?? ''), openShelf()]);
+  const who = session.get();
+  if (who) takeBack(who); // pichhli dafa log out par band ki hui cheezein
   let quick = false;
   if (kept) try { apply(kept, false, true); quick = true; } catch { /* kisi aur account ki list */ }
   if (quick) refresh(early).catch((e: unknown) => { if (codeOf(e) === 'signed_out') signOut(); });
@@ -675,7 +683,10 @@ export function markRead() {
 }
 
 // ---------- bahar nikalna ----------
-export function signOut() {
+/** gone: account hi mit gaya, is device par bhi kuch nahi rakhna. */
+export function signOut(gone = false) {
+  const s = get();
+  const who = session.get() ?? (s.me && { username: s.me.username, secretKey: s.me.secretKey }); // doosri tab pehle nikal chuki ho to session khaali
   native?.signedOut();
   clearInterval(reminding);
   dropFinger(appLock.get()?.finger);
@@ -698,6 +709,10 @@ export function signOut() {
   asleep = false;
   forgetPlace();
   forgetEveryone(); // pehle me = null, taake socket band hone par dobara connect na ho
+  if (who) {
+    const tidy = () => { try { (gone ? throwAway : putAway)(who); } catch (e) { console.error(e); } };
+    if (crypt.isReady()) tidy(); else void crypt.ready.then(tidy);
+  }
   set({ phase: 'auth', auth: 'login' });
   ws?.close();
   ws = null;

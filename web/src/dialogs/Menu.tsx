@@ -5,7 +5,7 @@ import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remin
 import { native } from '../lib/local';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
-import { blockedBy, contacts, named, peer, personName, reactionView } from '../state/select';
+import { blockedBy, contacts, named, onlyAdmins, peer, personName, reactionView } from '../state/select';
 import { get, set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Face, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -172,6 +172,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
   const friend = useApp((s) => !!item && !!s.people.get(item.from)?.friend);
   const isPinned = useApp((s) => !!item?.id && !!s.chats.get(chatId)?.pinned.some((p) => p.id === item.id));
   const locked = useApp((s) => { const c = s.chats.get(chatId); return !c || !!blockedBy(s, c); });
+  const quiet = useApp((s) => { const c = s.chats.get(chatId); return !!c && onlyAdmins(s, c); });
   const rest = useRef<HTMLDivElement>(null);
   useEffect(() => { if (view === 'more' || view === 'delete') rest.current?.querySelector('button')?.focus(); }, [view]); // dabaya hua button ab nahi raha
   if (!item) return null;
@@ -201,7 +202,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
       {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
       {file && c?.text && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
       {(starred || (c && !gone && item.id && !c.once && !c.game)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
-      {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
+      {usable && !quiet && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
       {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
       {item.id && !gone && <Act icon="copy" onClick={() => void copyMessageLink(chatId, cid)}>Copy message link</Act>}
       {mine && !gone && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}

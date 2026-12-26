@@ -5,6 +5,7 @@ import type { Sealed } from '../types';
 type Sodium = typeof import('libsodium-wrappers-sumo');
 const loaded = () => (globalThis as unknown as { sodium?: Sodium }).sodium;
 let s: Sodium;
+let able = false;
 export const ready = (async () => {
   for (let n = 0; !loaded(); n++) {
     const tag = document.createElement('script');
@@ -15,7 +16,9 @@ export const ready = (async () => {
   }
   s = loaded()!;
   await s.ready;
+  able = true;
 })();
+export const isReady = () => able;
 
 // Naye browser base64 khud karte hain, kayi guna tez. Message kholne ka bara hissa yehi tha. Purane browser mein libsodium wala.
 type Native = { fromBase64?(text: string, how: { alphabet: 'base64url' }): Uint8Array };

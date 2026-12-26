@@ -7,7 +7,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - [In short](#in-short)
 - [How it is protected](#how-it-is-protected)
 - [Who sees whom](#who-sees-whom)
-- [In detail](#in-detail): [messages](#messages), [stories](#stories), [walls](#walls), [groups, polls and games](#groups-polls-and-games), [profile and account](#profile-and-account), [kept on your device](#kept-on-your-device), [visible to the server](#visible-to-the-server)
+- [In detail](#in-detail): [messages](#messages), [stories](#stories), [walls](#walls), [groups, polls and games](#groups-polls-and-games), [photos and videos you send](#photos-and-videos-you-send), [profile and account](#profile-and-account), [kept on your device](#kept-on-your-device), [visible to the server](#visible-to-the-server)
 - [SQL injection](#sql-injection)
 - [Known limits](#known-limits)
 
@@ -79,9 +79,18 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 
 | Data | Protection |
 |---|---|
+| Who runs a group | Each device accepts group changes only from the owner and the admins the owner chose. When the owner deletes their account, the server names a new one, and each device checks that choice: the old owner must be gone, and the new one must be an admin the old owner chose or, if no admin is left, someone who was already a member |
 | Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
 | Games (Tic-tac-toe, Ludo) | The server cannot open them. It sees who made a move and when, not which game or what the move was. The dice are made from secret numbers of all players, and every device checks each move |
 | Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
+
+### Photos and videos you send
+
+| Data | Protection |
+|---|---|
+| Location and other details saved inside a photo | Removed on your device before the photo is locked. A GIF is sent as it is. If a photo cannot be opened, the app asks before sending it as a plain file with those details |
+| Location and other details saved inside a video | Removed on your device before the video is locked, also when the device cannot make the video smaller and sends the original. If they cannot be removed, the video is not sent. Text that a camera draws into the picture itself stays |
+| Other files | Sent exactly as they are, with everything inside them |
 
 ### Profile and account
 
@@ -94,6 +103,8 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Unlocking with a fingerprint or face | Optional, on top of the PIN. The device does the check (WebAuthn) and only answers yes or no. Enclave never gets the fingerprint, and the server is not told. The device may also accept its own screen lock instead. It needs HTTPS |
 
 ### Kept on your device
+
+When you log out, everything in this table that belongs to your account is either removed or locked with your own key, so the next person at that browser cannot read your nicknames, folders or reminders. They come back when you log in there again. Deleting your account from that device removes them. Settings of the browser itself, such as the theme, what downloads automatically and your recent emoji, stay, and so do chats you exported. An account that logged out before this was added is locked the next time it logs in and out there.
 
 | Data | Where it is |
 |---|---|

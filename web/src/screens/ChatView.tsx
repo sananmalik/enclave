@@ -63,7 +63,7 @@ export function ChatView({ chat }: { chat: Chat }) {
         </div>
       )}
       {chat.asking.length > 0 && <AskBar chat={chat} />}
-      {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed} />}
+      {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed || quiet} />}
       <Messages chat={chat} />
       {chat.kind === 'group' && <CalledYou chat={chat} />}
       <UnreadJump chat={chat} />
