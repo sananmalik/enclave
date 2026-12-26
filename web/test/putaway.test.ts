@@ -17,6 +17,8 @@ vi.stubGlobal('localStorage', {
 });
 const ali = { username: 'ali', secretKey: crypt.createAccount('lamba password 1').secretKey };
 const all = () => JSON.stringify([...disk]);
+/** Poora lafz. Lock hue data ke be-tarteeb harfon mein "ali" kabhi kabhi ittefaq se ban jata hai: woh naam nahi. */
+const shows = (word: string) => new RegExp(`(?<![\\w-])${word}(?![\\w-])`).test(all());
 const group = (version: number, photo: string | null = null) => ({ owner: 'ali', version, name: 'Chai', photo, members: ['ali', 'sara'] });
 beforeEach(() => { disk.clear(); room = Infinity; });
 function live() {
@@ -32,10 +34,11 @@ test('log out: kuch parha nahi jata, naam bhi nahi; login par sab wapas', () => 
   live();
   nicknames.set('omar', 'sara', 'Kisi aur ka'); // doosre account ki cheez ko haath nahi
   const before = new Map(disk);
+  for (const word of ['Baji', 'sara', 'Dawai', 'Ghar', 'KEY1', 'ali']) expect(shows(word), word).toBe(true);
   putAway(ali);
   expect([...disk.keys()].filter((k) => k !== 'baithak.nicknames.omar')).toHaveLength(1);
   disk.delete('baithak.nicknames.omar');
-  for (const word of ['Baji', 'sara', 'Dawai', 'Ghar', 'KEY1', 'ali', ali.secretKey]) expect(all()).not.toContain(word);
+  for (const word of ['Baji', 'sara', 'Dawai', 'Ghar', 'KEY1', 'ali', ali.secretKey]) expect(shows(word), word).toBe(false);
   const closed = all();
   takeBack({ username: 'ali', secretKey: crypt.createAccount('lamba password 1').secretKey }); // kisi aur ki key
   expect(all()).toBe(closed);
@@ -67,7 +70,7 @@ test('jagah kam ho: naam aur keys bach jate hain, tasveerein server se aa jayeng
   room = 52_000; // band karne mein aik tihai zyada lagti hai
   putAway(ali);
   expect(disk.size).toBe(1);
-  expect(all()).not.toContain('Baji');
+  expect(shows('Baji')).toBe(false);
   takeBack(ali);
   expect(nicknames.all('ali').sara).toBe('Baji Sara');
   expect(pins.all('ali').sara).toBe('KEY1');
