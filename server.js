@@ -161,6 +161,38 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     watchExpiry();
   };
   const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
+  // A body can take a while to arrive. Count its reserved space until its file row is written,
+  // so parallel uploads cannot all pass the quota check against the same free space.
+  let reservedFileBytes = 0;
+  const reservedFileBytesByUser = new Map();
+  const reserveFileSpace = (username, declared) => {
+    const globalFree = maxStorageMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n - reservedFileBytes;
+    const userFree = maxUserMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(username).n - (reservedFileBytesByUser.get(username) ?? 0);
+    if (declared !== null) {
+      if (declared > globalFree) fail(507, 'storage_full');
+      if (declared > userFree) fail(507, 'quota_full');
+    } else {
+      if (globalFree <= 0) fail(507, 'storage_full');
+      if (userFree <= 0) fail(507, 'quota_full');
+    }
+    const bytes = declared ?? Math.min(MAX_FILE + 100, globalFree, userFree);
+    const overLimit = globalFree <= userFree ? 'storage_full' : 'quota_full';
+    reservedFileBytes += bytes;
+    reservedFileBytesByUser.set(username, (reservedFileBytesByUser.get(username) ?? 0) + bytes);
+    let released = false;
+    return {
+      bytes,
+      overLimit,
+      release() {
+        if (released) return;
+        released = true;
+        reservedFileBytes -= bytes;
+        const left = (reservedFileBytesByUser.get(username) ?? 0) - bytes;
+        if (left) reservedFileBytesByUser.set(username, left);
+        else reservedFileBytesByUser.delete(username);
+      },
+    };
+  };
   const limit = (key, max, windowMs = 15 * 60_000) => {
     const now = Date.now();
     let a = attempts.get(key);
@@ -1293,24 +1325,34 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     limit(`file|${me.username}`, 60, 60_000);
     const to = url.searchParams.get('chat');
     const chat = to === 'stories' ? { id: 'stories' } : chatFor(me, to);
-    if (Number(req.headers['content-length'] ?? 0) > MAX_FILE + 100) fail(413, 'too_big');
-    if (q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n > maxStorageMb * 1024 * 1024) fail(507, 'storage_full');
-    if (q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n > maxUserMb * 1048576) fail(507, 'quota_full');
+    const rawLength = req.headers['content-length'];
+    const declared = rawLength === undefined ? null : Number(rawLength);
+    if (declared !== null && (!Number.isSafeInteger(declared) || declared < 0)) fail(400, 'bad_request');
+    if (declared !== null && declared > MAX_FILE + 100) fail(413, 'too_big');
+    const reservation = reserveFileSpace(me.username, declared);
     const id = token(16);
     let size = 0;
     try {
-      await pipeline(req, async function* (source) {
-        for await (const chunk of source) {
-          if ((size += chunk.length) > MAX_FILE + 100) fail(413, 'too_big');
-          yield chunk;
-        }
-      }, createWriteStream(filePath(id), { mode: 0o600 }));
+      try {
+        await pipeline(req, async function* (source) {
+          for await (const chunk of source) {
+            size += chunk.length;
+            if (size > MAX_FILE + 100) fail(413, 'too_big');
+            if (size > reservation.bytes) fail(declared === null ? 507 : 400, declared === null ? reservation.overLimit : 'bad_request');
+            yield chunk;
+          }
+        }, createWriteStream(filePath(id), { mode: 0o600 }));
+      } catch (e) {
+        throw e instanceof HttpError ? e : new HttpError(400, 'bad_request');
+      }
+      q('INSERT INTO files VALUES (?, ?, ?, ?, ?)').run(id, chat.id, me.username, size, Date.now());
+      return { id };
     } catch (e) {
       rmSync(filePath(id), { force: true });
-      throw e instanceof HttpError ? e : new HttpError(400, 'bad_request');
+      throw e;
+    } finally {
+      reservation.release();
     }
-    q('INSERT INTO files VALUES (?, ?, ?, ?, ?)').run(id, chat.id, me.username, size, Date.now());
-    return { id };
   };
   const download = (res, me, url) => {
     const f = q('SELECT * FROM files WHERE id = ?').get(url.searchParams.get('id') ?? '') ?? fail(404, 'no_file');
@@ -1579,3 +1621,4 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => app.close().then(() => process.exit(0)));
 }
+
