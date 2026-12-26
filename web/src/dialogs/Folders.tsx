@@ -89,7 +89,7 @@ function Filing({ chat }: { chat: string }) {
             <input type="checkbox" checked={f.chats.includes(chat)} onChange={() => toggleInFolder(id, chat)} /></label>
         ))}
       </div>
-      <p className="hint">Folders stay on this device only.</p>
+      <p className="hint">Only you can see your folders. They are the same on all your devices.</p>
       <div className="row"><Button className="primary" onClick={closePicker}>Done</Button>
         {list.length < MAX_FOLDERS && <Button className="quiet" onClick={() => { closePicker(); set({ folder: { id: null, chat } }); }}>New folder</Button>}</div>
     </div>

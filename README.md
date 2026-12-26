@@ -130,7 +130,7 @@ sequenceDiagram
 | The server cannot open | The server can see | Stays on your device |
 |---|---|---|
 | Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
-| Photos, videos, voice notes and files | Who is in which group | Nicknames, folders and wallpapers |
+| Photos, videos, voice notes and files | Who is in which group | Reminders and archived chats |
 | Stories, walls and profile photos | Usernames, names, last seen and file sizes | Which contacts you verified, and your app lock |
 
 > [!IMPORTANT]

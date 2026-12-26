@@ -23,6 +23,7 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 self.addEventListener('fetch', (e) => {
   const { request } = e;
   const { origin, pathname, search } = new URL(request.url);
+  if (request.method === 'POST' && pathname === '/share' && origin === location.origin) return e.respondWith(receive(e));
   const url = kept.get(pathname);
   if (!url || request.method !== 'GET' || origin !== location.origin) return;
   if (request.mode !== 'navigate' && search && pathname + search !== url) return; // kisi aur version ki file
@@ -30,6 +31,25 @@ self.addEventListener('fetch', (e) => {
     const hit = await caches.open(STORE).then((s) => s.match(url)).catch(() => undefined);
     return hit ?? fetch(request);
   })());
+});
+
+// Doosri app ka "Share": cheez sirf yahan yaad mein rehti hai (disk par khuli hui kabhi nahi) aur safha khulte hi use mil jati hai.
+let shared = null;
+let given = () => {};
+async function receive(e) {
+  try {
+    const form = await e.request.formData();
+    const said = (name) => { const v = form.get(name); return typeof v === 'string' ? v : ''; };
+    shared = { title: said('title'), text: said('text'), url: said('url'), files: form.getAll('files').filter((f) => typeof f !== 'string' && f.size) };
+    // Khaali baithe worker ko browser band kar deta hai. Safhe ke maangne tak jagta rahe, magar hamesha nahi.
+    e.waitUntil(new Promise((done) => { given = done; setTimeout(done, 60_000); }).then(() => { shared = null; }));
+    return Response.redirect('/#shared=1', 303);
+  } catch { return Response.redirect('/#shared=lost', 303); }
+}
+self.addEventListener('message', (e) => {
+  if (e.data !== 'shared') return;
+  e.ports[0]?.postMessage(shared);
+  given();
 });
 
 // Browser aur iPhone par notifications. Push khali aata hai (us mein koi naam ya text nahi);
@@ -45,6 +65,8 @@ async function describe() {
   if (!res.ok) return null;
   const data = await res.json();
   const known = await local();
+  // App icon par ginti: wohi jo app khuli ho to title mein hoti hai. Har phone nahi dikhata.
+  await self.navigator.setAppBadge?.(data.chats.reduce((n, c) => n + (known.get(c.id)?.muted ? 0 : c.unread), 0)).catch(() => {});
   const names = new Map(data.members.map((m) => [m.username, m.name]));
   const list = data.chats.filter((c) => c.unread && c.last && !known.get(c.id)?.muted).map((c) => {
     const sender = names.get(c.last.from) ?? 'Someone';

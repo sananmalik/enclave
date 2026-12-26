@@ -181,3 +181,10 @@ export const codeFrom = (text: string) => text.trim().split('invite=').at(-1)!;
 export const isUsername = (v: string) => /^[a-z0-9_]{3,20}$/.test(v);
 /** Urdu, Arabi waghera: pehla harf jis rukh ka ho, wohi rukh. Browser ka dir="auto" bhi yehi karta hai. */
 export const isRtl = (text: string) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(/\p{L}/u.exec(text)?.[0] ?? '');
+
+/** Android link ko kabhi url mein deta hai, kabhi text mein; title aksar wohi baat dobara hoti hai. */
+export function wordsOf({ title, text, url }: { title: string; text: string; url: string }) {
+  const parts = [text.trim(), url.trim()].filter(Boolean);
+  const words = parts[1] && parts[0]!.includes(parts[1]) ? parts[0]! : parts.join('\n');
+  return (words || title.trim()).slice(0, 8000);
+}

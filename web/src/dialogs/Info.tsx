@@ -13,6 +13,7 @@ import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
+import { shareTo, type Shared } from '../state/share';
 import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
@@ -51,6 +52,7 @@ function View({ info }: { info: InfoView }) {
     case 'person': return <GroupMember person={info.person} />;
     case 'report': return <Report person={info.person} />;
     case 'forward': return <Forward item={info.item} />;
+    case 'share': return <Share shared={info.shared} />;
     case 'requests': return <Requests />;
     case 'blocked': return <Blocked />;
     case 'admin': return <Admin />;
@@ -131,13 +133,13 @@ function Wallpaper({ chat }: { chat: Chat }) {
   );
 }
 
-/** Apna rakha hua naam. Sirf mujhe, sirf is device par. */
+/** Apna rakha hua naam. Sirf mujhe, mere sab devices par. */
 function Nickname({ person }: { person: Person }) {
   const [name, setName] = useState(person.realName ? person.name : '');
   const save = () => { if (name.trim() !== (person.realName ? person.name : '')) { setNickname(person.username, name); toast(name.trim() ? 'Nickname saved' : 'Nickname removed'); } };
   return (
     <section className="lines">
-      <label className="forward-note">Nickname (only you see it)
+      <label className="forward-note">Nickname (only you see it, on all your devices)
         <input id="nickname" maxLength={40} dir="auto" autoComplete="off" placeholder={person.realName ?? person.name} value={name}
           onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </label>
@@ -454,19 +456,57 @@ function Report({ person }: { person: Stub }) {
   );
 }
 
-function Forward({ item }: { item: Item }) {
+/** Kis chat mein. Sirf woh jin mein main likh sakta hoon. */
+function ChatPicks({ onPick }: { onPick: (id: string) => void }) {
   const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !blockedBy(s, c) && !onlyAdmins(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c) })); });
+  const [find, setFind] = useState('');
+  const word = find.trim().toLowerCase();
+  const shown = word ? list.filter((c) => c.title.toLowerCase().includes(word)) : list;
+  if (!list.length) return <p className="hint info-hint">You have no chats yet. Add a contact first.</p>;
+  return (
+    <>
+      {list.length > 8 && <input id="pick-find" className="pick-find" type="search" dir="auto" autoComplete="off" placeholder="Search chats" aria-label="Search chats" value={find} onChange={(e) => setFind(e.target.value)} />}
+      <div className="people">
+        {shown.map((c) => (
+          <Button key={c.id} className="person" onClick={() => onPick(c.id)}><Avatar photo={c.photo} seed={c.id} className="small" /><span className="cut">{c.title}</span></Button>
+        ))}
+        {!shown.length && <p className="hint info-hint">No chat with this name.</p>}
+      </div>
+    </>
+  );
+}
+function Forward({ item }: { item: Item }) {
   const [note, setNote] = useState('');
   return (
     <Sheet title="Forward to">
       <label className="forward-note">Add a message (optional) <input id="forward-note" maxLength={2000} dir="auto" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <div className="people">
-        {list.map((c) => (
-          <Button key={c.id} className="person" onClick={() => { close(); void forward(item, c.id).then(() => sendTextTo(c.id, note)); void openChat(c.id); }}>
-            <Avatar photo={c.photo} seed={c.id} className="small" />{c.title}
-          </Button>
-        ))}
+      <ChatPicks onPick={(id) => { close(); void forward(item, id).then(() => sendTextTo(id, note)); void openChat(id); }} />
+    </Sheet>
+  );
+}
+/** Doosri app se "Share": kya aaya hai, aur kahan jaye. Chunne par foran nahi jata, bhejne se pehle dekha ja sakta hai. */
+function Share({ shared }: { shared: Shared }) {
+  const { files, text } = shared;
+  const photo = files.find((f) => f.type.startsWith('image/'));
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!photo) return;
+    const made = URL.createObjectURL(photo);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [photo]);
+  const kind = files.every((f) => f.type.startsWith('image/')) ? 'photo' : files.every((f) => f.type.startsWith('video/')) ? 'video' : 'file';
+  return (
+    <Sheet title="Share to">
+      <div className="sharing">
+        {url ? <img src={url} alt="" /> : <span className="tile-icon"><Icon name={!files.length ? 'link' : kind === 'video' ? 'video' : 'file'} /></span>}
+        <span className="row-main">
+          {files.length > 0 && <strong className="cut">{files.length > 1 ? `${files.length} ${kind}s` : kind === 'file' ? files[0]!.name : `1 ${kind}`}</strong>}
+          {text && <span className="cut" dir="auto">{text}</span>}
+          {!text && <span>{sizeText(files.reduce((n, f) => n + f.size, 0))}</span>}
+        </span>
       </div>
+      <ChatPicks onPick={(id) => { close(); void shareTo(id, shared); }} />
     </Sheet>
   );
 }

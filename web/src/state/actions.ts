@@ -5,7 +5,7 @@ import { addFinger, dropFinger } from '../lib/finger';
 import { coolPin, pinHash } from '../lib/pin';
 import { dropChat } from '../lib/shelf';
 import { buzz } from '../lib/haptic';
-import { buzzing, compactList, appLock, lockFails, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
+import { buzzing, compactList, appLock, lockFails, archived, marked, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
@@ -14,6 +14,7 @@ import { openStory } from './stories';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Person, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
+import { change } from './things';
 import { checked, lockFor, recipients, sharedWith } from './read';
 import { directId, editable, folderList, membersOf, named, onlyAdmins, personName, sorted, titleOf } from './select';
 import { ask, dropIds, endEdit, get, myself, patchChat, patchDraft, set, type Spot } from './store';
@@ -540,12 +541,12 @@ export function saveFolder(id: string | null, name: string, chats: string[]) {
   if (same) throw failure('local', 'You already have a folder with this name.');
   if (!id && Object.keys(all).length >= MAX_FOLDERS) throw failure('local', `You can have up to ${MAX_FOLDERS} folders.`);
   const key = id ?? crypt.randomId();
-  set({ folders: folders.set(myself().username, key, { name: name.slice(0, 24), at: all[key]?.at ?? Date.now(), chats }) });
+  change('folders', key, { name: name.slice(0, 24), at: all[key]?.at ?? Date.now(), chats });
 }
-export const dropFolder = (id: string) => set({ folders: folders.set(myself().username, id, undefined) });
+export const dropFolder = (id: string) => change('folders', id, undefined);
 export function toggleInFolder(id: string, chat: string) {
   const f = get().folders[id];
-  if (f) set({ folders: folders.set(myself().username, id, { ...f, chats: f.chats.includes(chat) ? f.chats.filter((c) => c !== chat) : [...f.chats, chat] }) });
+  if (f) change('folders', id, { ...f, chats: f.chats.includes(chat) ? f.chats.filter((c) => c !== chat) : [...f.chats, chat] });
 }
 export function markUnread(id: string, on = !get().marked[id]) {
   set({ marked: marked.set(myself().username, id, on ? Date.now() : undefined) });
@@ -558,18 +559,8 @@ export function toggleHush(id: string) {
     return { hush };
   });
 }
-/** Apna rakha hua naam: sirf is device par, sirf mujhe dikhta hai. Khali = asli naam. */
-export function setNickname(username: string, name: string) {
-  const { username: me } = myself();
-  nicknames.set(me, username, name.trim() ? name.trim().slice(0, 40) : undefined);
-  set((s) => {
-    const p = s.people.get(username);
-    if (!p) return s;
-    const real = p.realName ?? p.name;
-    const own = name.trim().slice(0, 40);
-    return { people: new Map(s.people).set(username, { ...p, name: own || real, realName: own ? real : undefined }) };
-  });
-}
+/** Apna rakha hua naam: sirf mujhe dikhta hai, mere sab devices par. Khali = asli naam. */
+export const setNickname = (username: string, name: string) => change('nicknames', username, name.trim().slice(0, 40) || undefined);
 /** "Maine number milaya": us waqt ki key yaad rakhte hain, sirf is device par. Key badle to nishan khud hat jata hai. */
 export function setVerified(person: Person, on: boolean) {
   const { username: me } = myself();
@@ -582,7 +573,7 @@ export function setVerified(person: Person, on: boolean) {
 }
 export const WALLPAPERS: [string, string][] = [['', 'None'], ['dots', 'Dots'], ['grid', 'Grid'], ['waves', 'Waves'], ['stars', 'Stars'], ['sun', 'Sunset']];
 export function setWallpaper(chat: string, name: string) {
-  set({ walls: wallpapers.set(myself().username, chat, name || undefined) });
+  change('wallpapers', chat, name || undefined);
 }
 export function toggleMute(id: string) {
   set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });

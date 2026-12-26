@@ -159,6 +159,7 @@ export interface MeResponse extends Settings {
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
   members: (Omit<Person, 'keyChanged' | 'verified' | 'wasVerified' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
+  things?: number; // apni cheezein kitni dafa badlin; purana server nahi deta
   token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }
 /** GET /api/me ka jawab. base ho to sirf badli hui cheezein: jo wohi hain un par "same". */
@@ -174,6 +175,7 @@ export type ServerEvent =
   | { type: 'note'; chat: string; note: RawNote }
   | { type: 'note-gone'; chat: string; id: number }
   | { type: 'chats' }
+  | { type: 'things'; n: number }
   | { type: 'presence'; username: string; online: boolean; lastSeen?: number }
   | { type: 'message'; message: RawMessage }
   | { type: 'update'; message: RawMessage }

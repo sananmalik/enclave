@@ -4,6 +4,7 @@
 
 - [Installing Enclave](#installing-enclave)
 - [Getting around on a phone](#getting-around-on-a-phone)
+- [Sharing from other apps](#sharing-from-other-apps)
 - [New versions](#new-versions)
 - [Notifications do not arrive](#notifications-do-not-arrive)
 - [Moving from the old Android app](#moving-from-the-old-android-app)
@@ -31,6 +32,12 @@ Then log in, and turn notifications on in **Settings > Notifications**.
 | Refresh the chat list | Pull it down |
 
 A quick flick is enough. On phones that allow it, touches come with a light vibration. Turn it off in **Settings > Appearance > Vibrate on touch**. Web apps cannot vibrate on an iPhone, so the setting is not shown there.
+
+## Sharing from other apps
+
+On Android, and on a computer with Chrome or Edge, the installed app appears in the Share list of other apps. Pick a photo, file or link there, tap Share, choose Enclave, then the chat. You see everything once more before it is sent. An iPhone does not let web apps into its Share list.
+
+If Enclave was installed before this was added, it can take a day or two of using it until it appears in the list. Removing the app and installing it again does it at once.
 
 ## New versions
 

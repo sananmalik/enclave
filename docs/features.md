@@ -81,7 +81,8 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Copy a link to one message. Whoever is in that chat taps it and lands on the message
 - A large or a compact chat list
 - Folders such as Family, Uni or Work, starred messages, an archive, and chats kept at the front
-- Nicknames, a wallpaper per chat, unread marks and reminders on messages
+- Nicknames, folders and a wallpaper per chat, the same on all your devices, locked with your own key
+- Unread marks and reminders on messages
 - A button that jumps to the first unread message
 - Export a chat as a text file
 
@@ -113,6 +114,8 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Pages follow your finger, and phones that allow it vibrate lightly on a touch
 - Recent chats open without internet, and unsent messages go out when you are back
 - Notifications, with a page that shows what is switched off on this device, a button to fix it, and a test sent by your server
+- Share a photo, file or link from another app straight into a chat, on Android and on a computer with Chrome or Edge
+- The number of unread messages on the app's icon, on iPhone, Windows and Mac
 - Choose what downloads by itself: photos, videos, voice notes, and documents and other files. Photos and voice notes are on at first
 - A setting to use less data: nothing loads until you tap it
 - Photos, videos and files you have opened once open again at once, without internet and without using data

@@ -26,7 +26,8 @@ export function Preview() {
 }
 /** Jo bhejna hai woh usi kamre mein rakha jata hai jahan jana hai. */
 function Chosen({ files: given }: { files: File[] }) {
-  const [caption, setCaption] = useState('');
+  const [caption, setCaption] = useState(() => get().said);
+  useEffect(() => set({ said: '' }), []);
   const [files, setFiles] = useState(given);
   const [at, setAt] = useState(0);
   const [once, setOnce] = useState(false);

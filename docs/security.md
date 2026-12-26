@@ -19,7 +19,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | The server cannot open | The server can see | Stays on your device |
 |---|---|---|
 | Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
-| Photos, videos, voice notes and files | Who is in which group, and its admins | Nicknames, folders, wallpapers and reminders |
+| Photos, videos, voice notes and files | Who is in which group, and its admins | Reminders, archived chats and unread marks |
 | Stories, and everything on a wall | Contacts, requests, blocks and reports | Who you hide stories from |
 | Group names, profile photos, mood and birthday | Names, usernames, last seen and file sizes | Which contacts you verified |
 
@@ -111,8 +111,10 @@ When you log out, everything in this table that belongs to your account is eithe
 | Data | Where it is |
 |---|---|
 | Photos, videos, voice notes and files you have opened or sent | Kept so that they open at once and use no data again: up to 200 MB, then the oldest are removed. They stay encrypted exactly as on the server, and the key is only inside the message. Next to each one the device keeps, **not encrypted**, which chat and message it belongs to, its size and when it was saved. A file is removed when its message is deleted or disappears; if the device was offline then, a disappearing one goes the next time Enclave opens, and a deleted one when you next open that chat. Logging out removes them all, and you can clear them in Settings. View-once photos, stories and wall photos are never kept |
-| Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
-| Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
+| Reminders, unread marks, archived and muted chats | Kept only on your device. The server is told which chats are muted, so that it does not send notifications for them |
+| Nicknames, chat folders and wallpapers | On your device, **not encrypted** there while you are logged in. A copy locked with your own key is on the server, so that all your devices show the same. The server cannot open it: it sees its size, and when it changes |
+| Something shared from another app | Held in memory by Enclave's service worker until the app has opened, for a minute at most. It is not saved on the device or sent anywhere until you choose a chat and press Send |
+| A message you have not finished typing | When the page reloads, kept for that tab, locked with your own key. Logging out removes it |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
 | Which contacts you verified | Kept only on your device, with the key you checked. The server is not told |
 | Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |

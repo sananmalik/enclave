@@ -45,16 +45,25 @@ function tell() {
   caches.open('enclave').then((c) => c.put('/local/chats', new Response(list))).catch(() => {});
   sendPush().catch(() => { told = ''; }); // agli tabdeeli par dobara
 }
+let onIcon = -1;
+/** Installed app ke icon par ginti, jahan device dikha sake (Windows, Mac, iPhone). App band ho to sw.js likhta hai. */
+function iconCount(n: number) {
+  if (n === onIcon) return;
+  onIcon = n;
+  void navigator.setAppBadge?.(n).catch(() => {});
+}
 /** Title mein unread ginti, aur upar wali khabar jab bhi chats badlein. */
 export function watchChats() {
   useApp.subscribe((s, was) => {
     if (s.chats === was.chats && s.people === was.people && s.muted === was.muted && s.phase === was.phase) return;
     const unread = [...s.chats.values()].reduce((n, c) => n + (s.muted[c.id] ? 0 : c.unread), 0);
     document.title = unread ? `(${unread}) Enclave` : 'Enclave';
+    if (s.me || s.auth !== 'wait') iconCount(unread); // server band hone par pichhli ginti rehne do
     if (s.phase === 'app') tell();
   });
   document.addEventListener('visibilitychange', () => {
     if (!get().me || native) return;
+    onIcon = -1; // peeche rehte hue sw.js ne badli ho sakti hai
     if (document.hidden) rememberSeen(); else if (!kept) void keepPush();
   });
 }

@@ -234,3 +234,34 @@ test('pehle se be-malik ya khali groups server chalte hi theek ho jate hain', as
   await new Promise((r) => two.server.listen(0, r));
   await two.close();
 });
+
+test('apni cheezein: sirf malik ko milti hain, aur do devices aik doosre ka likha nahi mitate', async () => {
+  const own = await serve();
+  const { sara, ali, Client, app } = own;
+  const other = new Client();
+  assert.equal((await other.login('sara', sara.authKey)).status, 200);
+  assert.deepEqual(await sara.call('things'), { status: 200, n: 0 });
+  const first = sealed('sara');
+  assert.equal((await sara.call('things', { base: 0, ...first })).n, 1);
+  assert.deepEqual(await other.call('things'), { status: 200, n: 1, cid: first.cid, box: first.box, key: first.keys.sara });
+  assert.equal((await other.call('me')).things, 1);
+  assert.equal((await ali.call('me')).things, 0);
+  assert.deepEqual(await ali.call('things'), { status: 200, n: 0 });
+  // Doosre device ne purane number par likha: inkaar, pehla bacha rehta hai
+  assert.deepEqual([(await other.call('things', { base: 0, ...sealed('sara') })).status, (await other.call('things', { base: 9, ...sealed('sara') })).status], [409, 409]);
+  assert.equal((await other.call('things')).box, first.box);
+  assert.equal((await other.call('things', { base: 1, ...sealed('sara') })).n, 2);
+  for (const bad of [{ base: 2, ...sealed('ali') }, { ...sealed('sara') }, { base: '2', ...sealed('sara') }, { base: 2, ...sealed('sara'), box: 'A'.repeat(500_000) }]) assert.ok([400, 413].includes((await sara.call('things', bad)).status));
+  assert.equal((await sara.call('delete-account', { authKey: sara.authKey })).status, 200);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM things').get().n, 0);
+  await own.app.close();
+});
+
+test('Share: service worker na ho to server cheez nahi rakhta, bas app khol deta hai', async () => {
+  const { port } = s.app.server.address();
+  const form = new FormData();
+  form.append('files', new Blob(['raaz'.repeat(200_000)]), 'a.txt');
+  const res = await fetch(`http://127.0.0.1:${port}/share`, { method: 'POST', body: form, redirect: 'manual' }).catch(() => null);
+  if (res) assert.deepEqual([res.status, res.headers.get('location')], [303, '/#shared=lost']); // bari file bhejte bhejte connection band ho sakta hai
+  assert.equal((await fetch(`http://127.0.0.1:${port}/share`, { redirect: 'manual' })).status, 303);
+});
