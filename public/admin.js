@@ -286,13 +286,13 @@ function server() {
   ];
 }
 
-const VIEWS = { overview, accounts, reports, server };
+const PAGES = [{ id: 'overview', show: overview }, { id: 'accounts', show: accounts }, { id: 'reports', show: reports }, { id: 'server', show: server }];
 let at = '';
 function draw() {
   if (!data) return;
-  const id = Object.hasOwn(VIEWS, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  const { id, show } = PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGES[0]; // address mein kuch bhi likha ho, safha isi list se
   const held = document.activeElement?.id;
-  $('view').replaceChildren(...VIEWS[id]());
+  $('view').replaceChildren(...show());
   for (const a of document.querySelectorAll('nav a')) if (a.hash === `#${id}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   document.title = `${id[0].toUpperCase()}${id.slice(1)} - Enclave Admin`;
   if (at !== id) { at = id; $('main').scrollTop = 0; } else if (held && document.activeElement?.id !== held) document.getElementById(held)?.focus();
