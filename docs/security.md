@@ -89,7 +89,8 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Group names and photos, profile photos, the About text, your mood and birthday | The server cannot open them. Your contacts and people in your groups can see your mood and birthday (day and month, no year) |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Privacy |
-| App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
+| App lock PIN | A hash of the PIN and its length are kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
+| Unlocking with a fingerprint or face | Optional, on top of the PIN. The device does the check (WebAuthn) and only answers yes or no. Enclave never gets the fingerprint, and the server is not told. The device may also accept its own screen lock instead. It needs HTTPS |
 
 ### Kept on your device
 

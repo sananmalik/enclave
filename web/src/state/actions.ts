@@ -1,8 +1,10 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
+import { addFinger, dropFinger } from '../lib/finger';
+import { pinHash } from '../lib/pin';
 import { buzz } from '../lib/haptic';
-import { buzzing, compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
+import { buzzing, compactList, appLock, lockFails, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
@@ -446,19 +448,43 @@ export async function keepOut(chat: Chat, username: string) {
 }
 
 // ---------- app ka taala ----------
-export function setPin(pin: string) {
-  appLock.set(crypt.pinHash(pin));
+/** Naya PIN, ya purane ki jagah. Ungli lagi hui ho to lagi rehti hai. */
+export async function setPin(pin: string) {
+  const made = await pinHash(pin);
+  const finger = appLock.get()?.finger;
+  appLock.set({ ...made, len: pin.length, ...(finger && { finger }) });
+  lockFails.clear();
   set({ lockOn: true });
-  toast('App lock is on.');
 }
-export function checkPin(pin: string) {
+export async function checkPin(pin: string) {
   const lock = appLock.get();
-  return !!lock && crypt.pinHash(pin, lock.salt).hash === lock.hash;
+  if (!lock || (await pinHash(pin, lock.salt)).hash !== lock.hash) return false;
+  if (!lock.len) appLock.set({ ...lock, len: pin.length });
+  return true;
+}
+/** Phone ek dafa ungli mangta hai. false: user ne mana kiya ya phone na maana. */
+export async function setFinger(): Promise<boolean> {
+  try {
+    const finger = await addFinger(get().me!.username);
+    const lock = appLock.get();
+    if (!lock) { dropFinger(finger); return false; } // is dauran taala hi hat gaya
+    dropFinger(lock.finger);
+    appLock.set({ ...lock, finger });
+    return true;
+  } catch { return false; }
+}
+export function removeFinger() {
+  const lock = appLock.get();
+  if (!lock) return;
+  dropFinger(lock.finger);
+  const { finger: _, ...rest } = lock;
+  appLock.set(rest);
 }
 export function lockNow() {
-  if (appLock.get()) set({ pin: false, settings: null, locked: true }); // Settings khuli ho to woh bhi band
+  if (appLock.get()) set({ pin: false, settings: null, locked: true, lockedNow: true }); // Settings khuli ho to woh bhi band
 }
 export function removePin() {
+  dropFinger(appLock.get()?.finger);
   appLock.clear();
   set({ locked: false, lockOn: false });
   toast('App lock is off.');

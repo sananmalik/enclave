@@ -75,7 +75,8 @@ export interface State extends Ui {
   hush: Readonly<Record<string, true>>;
   walls: Readonly<Record<string, string>>;     // har chat ka parda       // jin chats mein khamosh bhejna chalu hai
   locked: boolean;                            // app lock ka parda
-  pin: boolean;                               // PIN ka dabba
+  lockedNow: boolean;                         // user ne khud band kiya: ungli foran na mango
+  pin: false | 'on' | 'off' | 'change';       // PIN ka dabba: lagana, hatana, badalna
   lockOn: boolean;                            // is device par PIN laga hai
   folders: Readonly<Record<string, Folder>>;
   picked: { chat: string; cids: ReadonlySet<string> } | null; // chune hue messages, ek hi chat mein
@@ -102,7 +103,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

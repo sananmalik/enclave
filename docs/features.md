@@ -86,7 +86,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 - Disappearing messages: 1 hour, 1 day or 7 days, set per chat
 - Hide your online status, last seen, read receipts or "typing…". If you hide your online status, last seen or read receipts, you cannot see them for others either
-- App lock with a PIN
+- App lock with a PIN. Where the device supports it, you can also unlock with your fingerprint, face or Windows Hello
 - Verify a contact by comparing a security code or a QR code, and a mark shows who you have verified
 - See every device that is logged in to your account, and log out one or all of the others
 - Delete for yourself or for everyone, one message or many. Deleting for everyone erases the content from the server and leaves "This message was deleted"
