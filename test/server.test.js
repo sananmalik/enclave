@@ -214,6 +214,8 @@ test('login ke baghair ya doosri website se kuch nahi milta', async () => {
   assert.equal((await new Client().call('me')).status, 401);
   assert.equal((await new Client().call('messages?chat=ali:sara')).status, 401);
   assert.equal((await ali.call('invite', {}, { origin: 'https://evil.example' })).error, 'bad_origin');
+  // Same host is not enough: Origin must match the request scheme as well.
+  assert.equal((await ali.call('invite', {}, { origin: base.replace('http://', 'https://') })).error, 'bad_origin');
   await assert.rejects(new Client().listen());
 });
 
@@ -872,6 +874,17 @@ test('messages muddat ke baad delete ho jate hain', async () => {
   app.db.prepare('UPDATE msgs SET ts = ts - ?').run(8 * 86_400_000);
   app.sweep();
   assert.equal(app.db.prepare('SELECT COUNT(*) n FROM msgs').get().n, 0);
+});
+
+test('session expire hone par live connection close hota hai aur push rok di jati hai', async () => {
+  const expiring = new Client();
+  assert.equal((await expiring.call('login', { username: 'sara', authKey: sara.authKey })).status, 200);
+  const live = await expiring.listen();
+  const closed = new Promise((resolve) => live.ws.once('close', resolve));
+  app.db.prepare('UPDATE sessions SET expires = ? WHERE hash = ?').run(Date.now() - 1, createHash('sha256').update(expiring.cookie.match(/sid=([^;]+)/)[1]).digest());
+  app.sweep();
+  await closed;
+  assert.equal((await expiring.call('me')).status, 401);
 });
 
 test('logout aur remove se session aur live connection foran khatam', async () => {
