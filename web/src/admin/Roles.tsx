@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { Role } from '../types';
 import { useDeeds } from './deeds';
 import { count, pickAccounts, RANK, rank, ROLES } from './facts';
-import { Button, Card, Icon, Person, RoleTag, Tabs, useDesk } from './ui';
+import { Button, Card, Here, Icon, Person, RoleTag, Tabs, useDesk } from './ui';
 
 const CAN: [string, Role][] = [
-  ['See accounts and the overview', 'moderator'], ['Review and dismiss reports', 'moderator'], ['Suspend accounts and log them out', 'moderator'],
+  ['See accounts and the overview', 'moderator'], ['Review and dismiss reports', 'moderator'], ['Write team notes about accounts', 'moderator'], ['Suspend accounts and log them out', 'moderator'],
   ['Delete accounts', 'admin'], ['Change who can join, and cancel invite links', 'admin'], ['Publish announcements', 'admin'], ['Start a backup', 'admin'], ['See the activity log', 'admin'],
   ['Give and take away roles', 'owner'], ['Hand the server over', 'owner'],
 ];
@@ -20,8 +20,8 @@ export function Roles() {
   return (
     <>
       <div className="two uneven">
-        <Card title="People with a role" note={count(staff.length, 'person').replace('persons', 'people')}>
-          <ul id="staff" className="rows">{staff.map((a) => <li key={a.username} data-staff={a.username}><Person username={a.username} open />
+        <Card title="Your team" note={count(staff.length, 'person').replace('persons', 'people')}>
+          <ul id="staff" className="rows">{staff.map((a) => <li key={a.username} data-staff={a.username}><Person username={a.username} open />{data.here.includes(a.username) && <Here />}
             {owner && a.role !== 'owner' ? <select aria-label={`Role of ${a.username}`} value={a.role!} onChange={(e) => void deeds.setRole(a.username, (e.target.value || null) as Role | null)}><option value="admin">Admin</option><option value="moderator">Moderator</option><option value="">No role</option></select> : <RoleTag role={a.role} />}</li>)}</ul>
         </Card>
         {owner ? <Give /> : <Card title="Your role"><p>You are {data.role === 'admin' ? 'an admin' : 'a moderator'}. Only the owner can give or take away roles.</p></Card>}

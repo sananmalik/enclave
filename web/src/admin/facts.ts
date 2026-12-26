@@ -23,6 +23,15 @@ export function agoText(ts: number, now = Date.now()) {
   return min < 7 * 24 * 60 ? `${count(Math.floor(min / 1440), 'day')} ago` : dateText(ts);
 }
 
+export const greeting = (hour: number) => (hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
+/** Kitni der se: 3 days, 5 hours. */
+export const spanText = (ms: number) => (ms < 3_600_000 ? count(Math.max(1, Math.floor(ms / 60_000)), 'minute') : ms < 2 * DAY ? count(Math.floor(ms / 3_600_000), 'hour') : count(Math.floor(ms / DAY), 'day'));
+/** Excel ke liye. = + - @ se shuru hone wala naam wahan formula ban kar chal jata, is liye aage nishan lagta hai. */
+export const csvOf = (rows: (string | number | null)[][]) => `\uFEFF${rows.map((r) => r.map((v) => {
+  const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}).join(',')).join('\r\n')}\r\n`;
+
 // ---------- roles ----------
 export const RANK: Record<Role, number> = { moderator: 1, admin: 2, owner: 3 };
 export const ROLES: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator' };
@@ -89,6 +98,15 @@ export function valuesFor(slots: Slot[], days: Day[], key: 'active' | 'messages'
   });
 }
 const localDay = (ts: number) => { const d = new Date(ts); return dayAt(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
+/** Aakhri n poore din un se pehle ke n dinon ke muqable mein, feesad. Aaj adhoora hai, is liye ginti mein nahi. null: muqable ka data nahi. */
+export function changeOf(days: Day[], key: 'active' | 'messages', range: Range, today: string): number | null {
+  const n = { week: 7, month: 30, quarter: 91, year: 365 }[range];
+  const from = (back: number) => dayAt(at(today) - back * DAY);
+  if (!days[0] || days[0].day > from(2 * n)) return null;
+  const sum = (a: string, z: string) => days.reduce((t, d) => (d.day >= a && d.day < z ? t + d[key] : t), 0);
+  const before = sum(from(2 * n), from(n));
+  return before ? Math.round((sum(from(n), today) / before - 1) * 100) : null;
+}
 /** Naye accounts: yeh pehle se maloom hai (joined), is liye purane dinon ka bhi dikhta hai. */
 export function joinedIn(slots: Slot[], accounts: Account[], today: string): number[] {
   const out = slots.map(() => 0);
@@ -114,7 +132,16 @@ export function ticksFor(most: number, whole: boolean): number[] {
 }
 
 // ---------- kis ne kya kiya ----------
+/** Rokne ke sath likha hua: kitne din, aur kyun. */
+export function termsOf(l: LogLine): string | null {
+  if (l.what !== 'suspend' || !l.more) return null;
+  try {
+    const { days, why } = JSON.parse(l.more) as { days: number | null; why: string | null };
+    return [days && `For ${count(days, 'day')}`, why].filter(Boolean).join('. ') || null;
+  } catch { return null; }
+}
 const DID: Record<string, (l: LogLine) => string> = {
+  note: () => 'wrote a note about', 'note-gone': () => 'deleted a note about', 'cancel-invite': () => 'cancelled an invite link',
   suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about', remove: () => 'deleted the account',
   'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
   announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup',
@@ -122,8 +149,8 @@ const DID: Record<string, (l: LogLine) => string> = {
 };
 export const didText = (l: LogLine) => (Object.hasOwn(DID, l.what) ? DID[l.what]!(l) : l.what);
 export const KINDS: Record<string, [string, string[]]> = {
-  all: ['Everything', []], accounts: ['Accounts', ['suspend', 'allow', 'log-out', 'remove']], reports: ['Reports', ['dismiss']],
-  roles: ['Roles', ['role', 'hand-over']], server: ['Server', ['cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup']],
+  all: ['Everything', []], accounts: ['Accounts', ['suspend', 'allow', 'log-out', 'remove', 'note', 'note-gone']], reports: ['Reports', ['dismiss']],
+  roles: ['Roles', ['role', 'hand-over']], server: ['Server', ['cancel-invite', 'cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup']],
 };
 export const initials = (name: string, username: string) => {
   const words = name.split(/\s+/).map((w) => /[\p{L}\p{N}]/u.exec(w)?.[0]).filter((c): c is string => !!c);

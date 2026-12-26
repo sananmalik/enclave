@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Role } from '../types';
 import { useDeeds } from './deeds';
-import { ACTIVE, agoText, canTouch, count, dateText, FILTERS, number, pickAccounts, RANK, ROLES, sizeText, type Filter, type Sort } from './facts';
+import { ACTIVE, agoText, canTouch, count, dateText, FILTERS, number, pickAccounts, RANK, ROLES, sizeText, timeText, type Filter, type Sort } from './facts';
 import { Line } from './Activity';
-import { Button, Card, Empty, Face, Icon, Person, RoleTag, Status, Tabs, useDesk } from './ui';
+import { api } from './server';
+import { Button, Card, Empty, Face, Here, Icon, Person, RoleTag, saveCsv, Status, Tabs, useDesk } from './ui';
 
 const PER_PAGE = 50;
 const COLUMNS: [Sort, string, string?][] = [['name', 'Person'], ['role', 'Role'], ['joined', 'Created'], ['activity', 'Last active'], ['bytes', 'Files', 'number'], ['status', 'Status']];
@@ -25,6 +26,7 @@ export function Accounts() {
   const pick = (list: string[], on: boolean) => setChosen(new Set(on ? [...users, ...list] : users.filter((u) => !list.includes(u))));
   const then = async (work: Promise<boolean>) => { if (await work) setChosen(new Set()); };
   const every = free.length > 0 && free.every((a) => chosen.has(a.username));
+  const noted = new Set(data.notes.map((n) => n.username));
   const now = Date.now();
   return (
     <>
@@ -41,6 +43,7 @@ export function Accounts() {
             <Button id="do-allow" icon="check" disabled={!picked.some((a) => a.suspended)} onClick={() => void then(deeds.allow(picked.filter((a) => a.suspended).map((a) => a.username)))}>Allow again</Button>
             <Button kind="link" onClick={() => setChosen(new Set())}>Clear</Button>
           </>}
+          {!users.length && <Button id="accounts-csv" icon="save" disabled={!all.length} onClick={() => saveCsv('accounts', [['Name', 'Username', 'Role', 'Created', 'Last active', 'Files in MB', 'Status'], ...all.map((a) => [a.name, a.username, a.role ? ROLES[a.role] : 'Member', a.joined ? dateText(a.joined) : 'Not recorded', a.activity ? ACTIVE[a.activity] : 'Not known', Math.round(a.bytes / 104_857.6) / 10, a.suspended ? 'Suspended' : 'Active'])])}>Download CSV</Button>}
         </div>
         <table id="accounts">
           <thead><tr>
@@ -52,12 +55,12 @@ export function Accounts() {
           <tbody>{shown.map((a) => (
             <tr key={a.username} data-account={a.username} className={chosen.has(a.username) ? 'on' : ''} onClick={(e) => { if (!(e.target as Element).closest('input, button') && !String(getSelection())) open(a.username); }}>
               <td><input type="checkbox" id={`pick-${a.username}`} aria-label={`Select ${a.username}`} disabled={!mayPick(a.username)} checked={users.includes(a.username)} onChange={(e) => pick([a.username], e.target.checked)} /></td>
-              <td><Person username={a.username} /></td>
+              <td><span className="with-notes"><Person username={a.username} />{noted.has(a.username) && <span className="noted" title="Has team notes"><Icon name="note" /><span className="hidden">Has team notes</span></span>}</span></td>
               <td><RoleTag role={a.role} /></td>
               <td className={a.joined ? '' : 'soft'}>{a.joined ? dateText(a.joined) : 'Not recorded'}</td>
               <td className={a.activity === 'week' || a.activity === 'month' ? '' : 'soft'}>{a.activity ? ACTIVE[a.activity] : 'Not known'}</td>
               <td className="number">{sizeText(a.bytes)}</td>
-              <td><Status suspended={a.suspended} /></td>
+              <td><Status suspended={a.suspended} until={a.until} /></td>
               <td><Button kind="icon" icon="right" data-open={a.username} aria-label={`Details of ${a.username}`} onClick={() => open(a.username)} /></td>
             </tr>
           ))}</tbody>
@@ -90,7 +93,8 @@ export function Drawer({ username, close }: { username: string; close(): void })
   return (
     <dialog ref={box} id="drawer" className="drawer" aria-labelledby="drawer-name" onCancel={(e) => { e.preventDefault(); close(); }} onPointerDown={(e) => { if (e.target === box.current && e.clientX < box.current.getBoundingClientRect().left) close(); }}>
       <Button id="drawer-close" kind="icon" icon="close" aria-label="Close" onClick={close} />
-      <div className="drawer-head"><Face username={username} name={a.name} big /><h2 id="drawer-name" dir="auto">{a.name}</h2><p className="soft">@{username}</p>{a.role && <RoleTag role={a.role} />}</div>
+      <div className="drawer-head"><Face username={username} name={a.name} big /><h2 id="drawer-name" dir="auto">{a.name}</h2><p className="soft">@{username}</p>{a.role && <RoleTag role={a.role} />}{data.here.includes(username) && username !== me && <Here />}</div>
+      {a.suspended && <div className="held"><Icon name="stop" /><div><strong>{a.until ? `Suspended until ${timeText(a.until)}` : 'Suspended until someone allows it again'}</strong>{a.why && <p dir="auto">{a.why}</p>}</div></div>}
       <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {data.role === 'owner' && a.role !== 'owner' && <section><h3>Role</h3>
         <Tabs id="role" label="Role" value={a.role ?? 'member'} onChange={(v: Role | 'member') => { if (v !== (a.role ?? 'member')) void deeds.setRole(username, v === 'member' ? null : v); }} options={[['member', 'Member'], ['moderator', ROLES.moderator], ['admin', ROLES.admin]]} />
@@ -98,10 +102,30 @@ export function Drawer({ username, close }: { username: string; close(): void })
       {may ? <section className="acts"><h3>Actions</h3>
         <Button icon="exit" id="one-logout" onClick={() => void deeds.logOut([username])}>Log out everywhere</Button>
         {a.suspended ? <Button icon="check" id="one-allow" onClick={() => void deeds.allow([username])}>Allow again</Button> : <Button icon="stop" id="one-suspend" onClick={() => void deeds.suspend([username])}>Suspend</Button>}
+        {a.suspended && <Button icon="activity" id="one-longer" onClick={() => void deeds.suspend([username])}>Change time or reason</Button>}
         {RANK[data.role] >= RANK.admin && <Button icon="bin" id="one-delete" kind="danger" onClick={() => void deeds.remove(username)}>Delete account</Button>}
       </section> : <p className="soft foot">{username === me ? 'This is your own account.' : 'You cannot change this account: its role is the same as yours or higher.'}</p>}
+      {username !== me && (may || data.role === 'owner') && <Notes username={username} />}
       {reports.length > 0 && <section><h3>Reports</h3><ul className="rows">{reports.map((r) => <li key={r.id}><span className="who"><span dir="auto">{r.reason}</span><small>By {r.reporter}, {agoText(r.ts)}</small></span></li>)}</ul></section>}
       {log.length > 0 && <section><h3>History</h3><ul className="rows">{log.map((l) => <li key={l.id}><Line line={l} /><span className="soft">{agoText(l.ts)}</span></li>)}</ul></section>}
     </dialog>
+  );
+}
+
+/** Portal walon ki aapas ki yaad-dehani. */
+function Notes({ username }: { username: string }) {
+  const { data, me, run } = useDesk();
+  const [text, setText] = useState('');
+  const list = data.notes.filter((n) => n.username === username);
+  const words = text.trim();
+  return (
+    <section id="notes"><h3>Team notes</h3>
+      <form onSubmit={(e) => { e.preventDefault(); if (words) void run(async () => { await api('staff-note', { username, text: words }); setText(''); return 'The note is saved.'; }); }}>
+        <textarea id="note-text" rows={2} maxLength={500} dir="auto" aria-label={`Note about ${username}`} placeholder="Something the team should know" value={text} onChange={(e) => setText(e.target.value)} />
+        {words ? <button className="button main" id="note-save">Save note</button> : <p className="soft">Only the team sees notes. {username} does not.</p>}
+      </form>
+      {list.length > 0 && <ul className="notes">{list.map((n) => <li key={n.id} data-note={n.id}><p dir="auto">{n.text}</p><small>{n.who}, {agoText(n.ts)}</small>
+        {(n.who === me || RANK[data.role] >= RANK.admin) && <Button kind="icon" icon="bin" aria-label="Delete this note" title="Delete this note" onClick={() => void run(async () => { await api('staff-note-delete', { id: n.id }); return 'The note is deleted.'; })} />}</li>)}</ul>}
+    </section>
   );
 }

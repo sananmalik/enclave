@@ -40,7 +40,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 
 ## Who sees whom
 
-- Anyone can create an account. To allow invited people only, open **Settings > Admin > Server** and choose "Only people with an invite link".
+- Anyone can create an account. To allow invited people only, open **Settings > Admin > Invite links** and choose "Only people with an invite link".
 - Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
@@ -51,7 +51,9 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - An announcement is not encrypted. The server stores its text and sends it to everyone who is logged in.
 - Being logged in is not enough to use the portal, even with a role. It asks for the password again, and the server refuses every admin request until then. The page locks after 10 minutes without use, and the server stops accepting its requests 15 minutes after the last one. The password itself is never sent, as with logging in.
 - Moderators can log an account out everywhere or suspend it. Admins can also delete it. Nobody can do this to someone with the same role or a higher one, except the owner, who is above everyone. [Roles](server.md#roles) has the full table. The activity log shows the owner and admins who did what.
-- A suspended account cannot log in until it is allowed again, its unused invite links stop working, and nothing else is deleted.
+- A suspended account cannot log in until its time ends or it is allowed again. Its unused invite links stop working, and nothing else is deleted. The time and the reason are shown to the person only after the correct password, so nobody else can find out that an account is suspended.
+- The team can write notes about an account. They are not encrypted, and the portal hides them from the person they are about and from anyone with the same role as that person or a lower one. They are deleted with the account.
+- The portal shows who made each unused invite link and when it ends, but never the link itself. It also shows which team members have it open now, except those who hide their online status.
 
 ## In detail
 
@@ -137,6 +139,7 @@ When you log out, everything in this table that belongs to your account is eithe
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
 | When an account was created, and whether it is suspended | **Visible to the server**, and in the admin portal. Accounts made before this was added have no date |
+| Why an account is suspended and until when, team notes, and who is looking at a report | **Visible to the server**, and in the admin portal. A reason is erased when the suspension ends, and stays in the activity log |
 | Roles and announcements | **Visible to the server**. Roles are shown in the admin portal, and an announcement to everyone |
 | Activity log of the admin portal | **Visible to the server**: who did what, to which account, and when. Kept for 180 days, and shown to the owner and admins |
 | Daily numbers for the graphs | **Visible to the server**: people active, messages sent and space used on each day, without names. Kept for 400 days |

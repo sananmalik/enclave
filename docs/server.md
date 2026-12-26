@@ -177,13 +177,14 @@ The first account is the owner of the server. On a computer, open **Settings > A
 
 | Page | What it is for |
 |---|---|
-| Overview | Anything that needs attention, the main numbers, and graphs of active people, messages, new accounts and space |
-| Accounts | Search, filter and sort every account, and open one to see its details. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
-| Reports | What people reported, with the same choices |
-| Roles | Who helps you run the server, and what each role can do |
+| Overview | Anything that needs attention, the health of the server, who else is in the portal, and graphs. Click a number to see its graph |
+| Accounts | Search, filter and sort every account, and open one to see its details and the team's notes. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
+| Reports | What people reported, with the same choices. **I am on it** tells the others that you are looking at a report |
+| Invite links | Create an invite link, see and cancel the unused ones, and choose who may create an account |
+| Team | Who helps you run the server, and what each role can do |
 | Announcement | A short message above everyone's chats, for some hours or until you remove it |
 | Activity log | Who did what in the portal in the last 180 days |
-| Server | Who may create an account, unused invite links, space used, free disk space, the last backup and **Back up now** |
+| Server | The last backup and **Back up now**, space used, free disk space, the version, and how long the server has been running |
 
 ### Roles
 
@@ -191,6 +192,7 @@ The first account is the owner of the server. On a computer, open **Settings > A
 |---|---|---|---|
 | See accounts and the overview | Yes | Yes | Yes |
 | Review and dismiss reports | Yes | Yes | Yes |
+| Write team notes about accounts | Yes | Yes | Yes |
 | Suspend accounts and log them out | Yes | Yes | Yes |
 | Delete accounts | Yes | Yes | |
 | Change who can join, and cancel invite links | Yes | Yes | |
@@ -201,15 +203,16 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Hand the server over | Yes | | |
 
 - Nobody can act on someone with the same role or a higher one.
-- There is always exactly one owner. To change it, use **Hand the server over** on the Roles page, which asks for your password. You become an admin. The owner cannot delete their own account before that.
+- There is always exactly one owner. To change it, use **Hand the server over** on the Team page, which asks for your password. You become an admin. The owner cannot delete their own account before that.
 - When updating from an older version, the oldest admin account becomes the owner, and any others stay admins.
 
 ### Using it
 
-- **Suspend** when you need time to decide. The account and its messages stay, scheduled messages wait, and you can allow it again. **Delete** cannot be undone, so you type the username first.
+- **Suspend** for 1, 3, 7 or 30 days, or until someone allows the account again. It opens by itself when the time ends. The account and its messages stay, and scheduled messages wait. The reason you write is shown to the person when they try to log in. **Delete** cannot be undone, so you type the username first.
 - **Log out** helps someone who lost a phone. They log in again with their password.
 - The graphs of active people, messages and space start on the day you update to a version that has them. The server did not count these before.
-- An announcement is not encrypted, so do not write anything private in it.
+- Press **Ctrl K** anywhere to find an account or a page. The portal updates by itself every minute.
+- Announcements, suspension reasons and team notes are not encrypted, so do not write anything private in them.
 - The portal does not show anyone's messages, contacts, groups or devices. [Security](security.md#who-sees-whom) lists what it shows.
 
 ## Good to know

@@ -229,6 +229,17 @@ function fillGaps(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL, target TEXT, more TEXT);
     CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, active INTEGER NOT NULL, messages INTEGER NOT NULL, space INTEGER NOT NULL);
   `);
+  // Version 21. Rokna kab khud khatam ho (khaali: jab tak ijazat na mile) aur kyun. taken: shikayat kaun dekh raha hai.
+  // staff_notes: portal walon ki aapas ki yaad-dehani, account ke sath mit jati hai.
+  add('users', 'suspended_until', 'INTEGER');
+  add('users', 'suspended_why', 'TEXT');
+  add('reports', 'taken', 'TEXT');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS staff_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      who TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS staff_notes_username ON staff_notes (username);
+  `);
 }
 
 export function openDb(path) {
@@ -239,7 +250,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 20) upgrade(db, version);
+    if (version < 21) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -258,7 +269,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 20'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 21'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

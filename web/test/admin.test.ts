@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { agoText, canTouch, initials, joinedIn, pickAccounts, sizeText, slotsFor, ticksFor, valuesFor } from '../src/admin/facts';
+import { agoText, canTouch, changeOf, csvOf, didText, greeting, initials, joinedIn, pickAccounts, sizeText, slotsFor, spanText, termsOf, ticksFor, valuesFor } from '../src/admin/facts';
 import type { Account, Day } from '../src/admin/server';
 
 const DAY = 86_400_000;
-const account = (username: string, more: Partial<Account> = {}): Account => ({ username, name: username, role: null, joined: null, activity: 'week', bytes: 0, suspended: false, ...more });
+const account = (username: string, more: Partial<Account> = {}): Account => ({ username, name: username, role: null, joined: null, activity: 'week', bytes: 0, suspended: false, until: null, why: null, ...more });
 
 test('graph ke khane: din, hafte aur mahine, bina chhoote ya dohraye', () => {
   for (const range of ['week', 'month', 'quarter', 'year'] as const) {
@@ -55,4 +55,22 @@ test('apne barabar ya upar wale par haath nahi, apne aap par bhi nahi', () => {
 test('naam ke harf aur waqt', () => {
   expect([initials('Sara Khan', 's'), initials('Muhammad Abdul Rehman Al Karachi', 'm'), initials('مریم', 'm'), initials('😀', 'zoya'), initials('hina', 'h')]).toEqual(['SK', 'MK', 'م', 'Z', 'H']);
   expect([agoText(0, 30_000), agoText(0, 90 * 60_000), agoText(0, 50 * 3_600_000)]).toEqual(['Just now', '1 hour ago', '2 days ago']);
+});
+test('pehle ke muqable mein: poore din, aaj nahi, aur pehle ka data na ho to kuch nahi', () => {
+  const day = (back: number) => new Date(Date.UTC(2026, 11, 27) - back * DAY).toISOString().slice(0, 10);
+  const days: Day[] = Array.from({ length: 15 }, (_, i) => ({ day: day(14 - i), active: 0, messages: i < 7 ? 10 : i < 14 ? 15 : 999, space: 0 }));
+  expect(changeOf(days, 'messages', 'week', '2026-12-27')).toBe(50);
+  expect(changeOf(days, 'active', 'week', '2026-12-27')).toBe(null); // sifar se muqabla nahi hota
+  expect(changeOf(days.slice(1), 'messages', 'week', '2026-12-27')).toBe(null);
+  expect([changeOf(days, 'messages', 'month', '2026-12-27'), changeOf([], 'messages', 'week', '2026-12-27')]).toEqual([null, null]);
+});
+test('CSV: koi naam Excel mein formula na bane, aur comma ya nayi line khane na tore', () => {
+  expect(csvOf([['=1+1', '@x', '-5', -5, null], ['a,b', 'say "hi"', 'x\ny']])).toBe(`\uFEFF'=1+1,'@x,'-5,-5,\r\n"a,b","say ""hi""","x\ny"\r\n`);
+});
+test('rokne ki muddat aur wajah, waqt ka andaza, salaam', () => {
+  const line = (more: string | null, what = 'suspend') => ({ id: 1, ts: 0, who: 'a', what, target: 'b', more });
+  expect([termsOf(line('{"days":3,"why":"Spam"}')), termsOf(line('{"days":1,"why":null}')), termsOf(line('{"days":null,"why":"Spam"}')), termsOf(line(null)), termsOf(line('kharab')), termsOf(line('{}', 'announce'))]).toEqual(['For 3 days. Spam', 'For 1 day', 'Spam', null, null, null]);
+  expect(didText(line(null, 'note'))).toBe('wrote a note about');
+  expect([spanText(20_000), spanText(3 * 3_600_000), spanText(47 * 3_600_000), spanText(5 * DAY)]).toEqual(['1 minute', '3 hours', '47 hours', '5 days']);
+  expect([2, 9, 14, 20].map(greeting)).toEqual(['Good night', 'Good morning', 'Good afternoon', 'Good evening']);
 });
