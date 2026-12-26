@@ -34,6 +34,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Guessing | Logins, sign-ups, invites and searches for a person are limited in number |
 | The page | A strict content security policy: code, styles and connections only from your own server, and no other website can put Enclave in a frame |
 | Requests | Requests that change something are refused if they come from another website |
+| Transport | After a browser connects over HTTPS, HSTS makes future visits use HTTPS for a year |
 
 [Architecture](architecture.md#encryption) shows the steps of sending a message.
 
