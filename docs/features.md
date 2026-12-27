@@ -137,11 +137,15 @@ These need [email to be set up](server.md#email) on the server.
 ## For whoever runs the server
 
 - A separate admin portal for computers at `/admin`, which asks for the password again and locks itself when it is not used
-- An overview with what needs attention, the health of the server, and who else is in the portal
-- Graphs of active people, messages, new accounts and space, for the last 7 days up to 12 months, with the change since the days before
-- Every account in a table to search, filter and sort, with the profile photos you can already see in your chats
+- An overview that updates by itself: what needs attention, what is happening right now, and the health of the server
+- Graphs of active people, messages, new accounts and space, for the last 7 days up to 12 months, compared with the days before. Also logins and wrong passwords, busy hours, browsers and countries
+- Every graph with a sentence that says what it means, and a table of its numbers
+- Reports and lists as PDF, Excel or CSV, with a preview while you choose what goes in
+- Every account in a table to search, filter and sort, with your own columns and saved views, with the profile photos you can already see in your chats
 - Three roles: the owner, admins and moderators. Nobody can act on someone with the same role or a higher one
 - Reports, with the choices next to them and a mark that shows who is already looking at one
+- A page for each account, with its logins, reports, notes and history
+- Light and dark, and a sidebar that folds away
 - Notes about an account that only the team sees
 - One search for every account and page, with Ctrl K
 - Accounts and the activity log as a CSV file

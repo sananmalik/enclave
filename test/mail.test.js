@@ -307,8 +307,8 @@ test('roka hua account code se nahi khulta, aur portal naye password ke baad ban
   await s.boss.call('reset', { ...s.boss.keys(), ticket: ok.ticket });
   assert.equal((await s.boss.call('admin')).error, 'admin_locked');
   await s.boss.call('admin-open', { authKey: s.boss.authKey });
-  const d = await s.boss.call('admin');
-  assert.deepEqual([d.accounts.find((a) => a.username === 'rokna').mail, d.server.mail.daily, d.server.mail.failed], ['r•••a@mail.test', 100, null]); // owner ko bhi pehle chhupa hua
+  const d = { ...(await s.boss.call('admin')), ...(await s.boss.call('admin-account?username=rokna')) };
+  assert.deepEqual([d.account.mail, d.server.mail.daily, d.server.mail.failed], ['r•••a@mail.test', 100, null]); // owner ko bhi pehle chhupa hua
   assert.ok(!JSON.stringify(d).includes('rokna@') && !JSON.stringify(await s.boss.call('admin-mails')).includes('rokna@')); // poora pata portal mein nahi
 });
 

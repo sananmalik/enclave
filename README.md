@@ -68,7 +68,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 | **Your account** | Confirmed with a code by email, a new password when you forget it, and old messages that open again on your own device |
 | **Privacy** | Disappearing messages, app lock with a PIN, fingerprint or face, contact verification, hidden online status and logged-in devices |
 | **Feels like an app** | Share into a chat from other apps, unread count on the icon, gestures, notifications, dark mode and six colour themes |
-| **For whoever runs it** | An admin portal for a small team, with graphs, server health, security alerts, logs of logins, errors and emails, accounts, reports, invite links, roles, notes and announcements. Open or invite-only sign-up, daily backups with restore, and automatic updates |
+| **For whoever runs it** | An admin portal for a small team, with live graphs, reports as PDF and Excel, server health, security alerts, logs of logins, errors and emails, accounts, reports, invite links, roles, notes and announcements. Open or invite-only sign-up, daily backups with restore, and automatic updates |
 
 The [full feature list](docs/features.md) has the details.
 
@@ -200,4 +200,4 @@ Enclave is open source under the [MIT License](LICENSE). You may use, change and
 
 Copyright © 2026 M. Zeeshan, Naveed Ahmed and Sanan Malik.
 
-Some parts come from others and keep their own licenses: the [Baloo fonts](web/public/baloo-license.txt) (SIL Open Font License), the [emoji data](web/public/emoji-license.txt) (MIT) and [Mediabunny](web/public/video-license.txt) (Mozilla Public License 2.0).
+Some parts come from others and keep their own licenses: the [Baloo fonts](web/public/baloo-license.txt) (SIL Open Font License), the [emoji data](web/public/emoji-license.txt) (MIT), [jsPDF](https://github.com/parallax/jsPDF), [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) and [write-excel-file](https://gitlab.com/catamphetamine/write-excel-file) (all MIT), and [Mediabunny](web/public/video-license.txt) (Mozilla Public License 2.0).

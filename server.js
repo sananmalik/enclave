@@ -12,6 +12,7 @@ import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
 import { createLogs, faultText, KEEP_DAYS, MOST_BLOCKS, netOf, readNet } from './logs.js';
 import { createMailer, isEmail, maskEmail, tidyEmail } from './mail.js';
+import { changed, createPortal } from './portal.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 import { createUpdates, version } from './updates.js';
 
@@ -94,7 +95,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return cache.get(sql);
   };
 
-  const logs = createLogs(q);
+  // Khula hua portal aik connection khula rakhta hai (GET /api/admin-live). Us par sirf "kuch badla" jata hai, kya badla woh khud pooch leta hai.
+  const watchers = new Set();
+  let stirring = null; // { at, timer }
+  const stir = (wait = 700) => {
+    if (!watchers.size || (stirring && stirring.at <= performance.now() + wait)) return;
+    clearTimeout(stirring?.timer);
+    stirring = { at: performance.now() + wait, timer: setTimeout(() => { stirring = null; for (const w of watchers) w.res.write('data: 1\n\n'); }, wait) };
+    stirring.timer.unref();
+  };
+  const logs = createLogs(q, () => stir());
+  const portal = createPortal(q);
   /** Terminal mein bhi, aur portal ke Server log mein bhi. */
   const report = (level, area, text) => { log(text); logs.server(level, area, text); };
   const fault = (e, area = 'server') => { log('server error:', e); logs.server('error', area, faultText(e)); };
@@ -326,6 +337,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   releaser.unref();
   const counter = setInterval(() => safely(countDay), 5 * 60_000);
   counter.unref();
+  const knocker = setInterval(() => safely(keepLive), 25_000);
+  knocker.unref();
 
   // ---------- live connections ----------
   const sockets = new Map(); // username -> Set<WebSocket>
@@ -381,6 +394,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (hidesPresence(name)) return;
     pushAll(friendsOf(name).filter((f) => !hidesPresence(f)), data);
   };
+
+  // ---------- portal ko foran khabar ----------
+  const watchLive = (req, res, me) => {
+    requireStaff(me, req);
+    const id = portalOf(req);
+    if ([...watchers].filter((w) => w.id === id).length >= 6) fail(429, 'too_many');
+    const w = { id, res, session: sessionHash(req) };
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 4000\n\n');
+    watchers.add(w);
+    res.on('close', () => watchers.delete(w));
+  };
+  /** Portal band ya login khatam: connection bhi. Baqi ko halki si dastak, warna beech ka proxy khamosh connection kaat deta hai. */
+  const keepLive = () => { for (const w of watchers) if (portals.get(w.id)?.until > Date.now() && sessionIsActive({ sessionHash: w.session })) w.res.write(':\n\n'); else w.res.end(); };
 
   // ---------- portal ke graphs ----------
   let sent = 0; // pichhli ginti ke baad kitne messages gaye
@@ -650,7 +677,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const users = changes ? usersIn(chat.id) : [];
       return { m, users, arrived: users.filter((u) => sockets.has(u) && setDelivered(chat.id, u, m.id)) };
     });
-    if (users.length) { sent++; pushMessage('message', m); }
+    if (users.length) { sent++; stir(5000); pushMessage('message', m); }
     for (const u of arrived) tellDelivered(chat.id, u, m.id);
     if (!silent) for (const u of users) if (u !== sender) wake(u, chat.id); // khamosh message: notification nahi
     return m;
@@ -719,10 +746,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (!role) q('UPDATE reports SET taken = NULL WHERE taken = ?').run(username);
   };
   /** Portal mein kiya hua har kaam: kis ne, kya, kis ke sath. */
-  const noteDown = (me, what, target = null, more = null) => { q('INSERT INTO admin_log (ts, who, what, target, more) VALUES (?, ?, ?, ?, ?)').run(Date.now(), me.username, what, target, more); };
+  const noteDown = (me, what, target = null, more = null) => { q('INSERT INTO admin_log (ts, who, what, target, more) VALUES (?, ?, ?, ?, ?)').run(Date.now(), me.username, what, target, more); stir(); };
   /** Apni (ya apne barabar wale ki) shikayat khud dekh kar hatayi na ja sake: woh sirf owner ko jati hai. */
   const mayJudge = (me, u) => me.role === 'owner' || rankOf(me) > rankOf(u);
-  const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role FROM reports r JOIN users u USING (username) ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role, u.suspended, u.suspended_until AS until FROM reports r JOIN users u USING (username) ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  const onlineNow = () => JSON.stringify([...sockets.keys()].filter(isOnline));
+  /** Portal ko account ki sirf yeh baatein. Email chhupi hui; moderator ko sirf hai ya nahi. noted: team ke notes hain jo main parh sakta hoon. */
+  const accountsFor = (me, list) => {
+    const noted = new Set(q('SELECT DISTINCT username FROM staff_notes WHERE username IN (SELECT value FROM json_each(?))').all(JSON.stringify(list.map((u) => u.username))).map((r) => r.username));
+    return list.map(({ email, ...u }) => ({ ...u, noted: noted.has(u.username) && mayRead(me, u), ...(mailer.on && { mail: rankOf(me) < RANK.admin ? !!email : !!email && maskEmail(email) }) }));
+  };
+  const bookPage = (page, url) => changed([{ ...page, names: portal.names(page.rows.map((r) => r.username)) }], url.searchParams.get('have'));
   const mayRead = (me, n) => n.username !== me.username && mayJudge(me, n);
   /** Sab users ke liye admin ka paigham. null: koi nahi, ya waqt guzar gaya. */
   const announcement = () => {
@@ -747,12 +781,6 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const endAll = (username) => {
     q('DELETE FROM sessions WHERE username = ?').run(username);
     for (const ws of sockets.get(username) ?? []) ws.close(4001);
-  };
-  /** Admin ko mota andaza hi: chal raha hai ya khaali para hai. Asal waqt nahi, aur jis ne apni last seen chhupai us ka yeh bhi nahi. */
-  const activityOf = (u, now = Date.now()) => {
-    if (u.hide_presence) return 'hidden';
-    const age = isOnline(u.username) ? 0 : now - (u.last_seen ?? u.joined ?? -Infinity);
-    return age < 7 * DAY ? 'week' : age < 30 * DAY ? 'month' : age < Infinity ? 'old' : null;
   };
   const requireOther = (me, username) => {
     if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
@@ -1785,6 +1813,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!reason) fail(400, 'no_reason');
       if (!linkOf(me.username, username) && !visibleTo(me.username).has(username)) fail(404, 'no_user');
       q('INSERT INTO reports (reporter, username, reason, ts) VALUES (?, ?, ?, ?)').run(me.username, username, reason, Date.now());
+      stir();
       pushAll(q('SELECT username, role FROM users WHERE role IS NOT NULL').all().filter((u) => mayJudge(u, about)).map((u) => u.username), { type: 'members' });
       return { ok: true };
     },
@@ -1828,40 +1857,79 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/admin-close'({ me, req }) {
       mustBe(me, 'moderator');
       portals.delete(portalOf(req));
+      keepLive(); // is ka khula hua connection bhi band
+      stir();
       return { ok: true };
     },
-    // Sirf jo server chalane ke liye chahiye. Kis ke kaun dost hain, kis group mein hai, kis device se aata hai: yeh yahan jaan boojh kar nahi.
-    'GET /api/admin'({ me, req }) {
+    // Sirf jo server chalane ke liye chahiye. Kis ke kaun dost hain, kis group mein hai: yeh yahan jaan boojh kar nahi.
+    // Chaar tukre: jo safhe ke paas pehle se hai (?have) woh dobara nahi jata. Baray bohat se khane (accounts, logs) apne apne safhon se aate hain.
+    'GET /api/admin'({ me, req, url }) {
       requireStaff(me, req);
       safely(countDay); // taake graph mein aaj abhi tak ka ho
-      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, u.suspended_until, u.suspended_why, u.email, COALESCE(f.n, 0) AS bytes
-                          FROM users u LEFT JOIN (SELECT owner, SUM(size) AS n FROM files GROUP BY owner) f ON f.owner = u.username`).all();
+      const today = dayOf(Date.now());
+      const online = onlineNow();
       const free = diskFree() + minFreeMb * MB;
       let last = null; // null: backup band hai. 0: abhi tak koi nahi bana
       if (backupPath && backupDays) try { last = lastBackup(backupPath); } catch { last = 0; }
-      return {
-        role: me.role, users: accounts.length, maxUsers, version,
-        accounts: accounts.map((u) => ({
-          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended, until: u.suspended_until, why: u.suspended_why, ...(mailer.on && { mail: rankOf(me) < RANK.admin ? !!u.email : !!u.email && maskEmail(u.email) }),
-        })),
-        online: [...sockets.keys()].filter(isOnline).length, here: inPortal(),
-        notes: q('SELECT n.id, n.username, n.who, n.text, n.ts, u.role FROM staff_notes n JOIN users u USING (username) ORDER BY n.id DESC').all().filter((n) => mayRead(me, n)).map(({ role, ...n }) => n),
-        reports: reportsFor(me).slice(0, 100).map(({ role, ...r }) => r),
-        days: q('SELECT * FROM days ORDER BY day').all(), today: dayOf(Date.now()),
-        files: accounts.reduce((n, u) => n + u.bytes, 0), text: written(), most: maxStorageMb * MB,
-        free: Number.isFinite(free) ? free : null,
-        // Server ki baatein aur kis ne kya kiya: moderator ko nahi.
-        server: rankOf(me) < RANK.admin ? null : {
-          join: setting('join'), announcement: announcement(),
-          invites: q('SELECT hash, inviter, expires FROM invites WHERE expires > ? ORDER BY expires DESC').all(Date.now()).map((i) => ({ id: inviteId(i.hash), by: i.inviter, expires: i.expires })),
-          started: startedAt, memory: process.memoryUsage().rss, node: process.versions.node,
-          backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS,
-          mail: mailer.on ? { ...mailed(), daily: mailer.daily, monthly: mailer.monthly, failed: mailer.failed() } : null,
-          log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500').all(),
-          alerts: logs.alerts(), faults: logs.faults(), blocks: logs.blocks(), keepDays: KEEP_DAYS, myIp: clientIp(req),
-          oneAddress: !trustProxy && !!req.headers['x-forwarded-for'], // aage proxy hai magar server ko bataya nahi: sab log aik hi pate se aate dikhte hain
-        },
+      const { files, ...counts } = portal.counts(online);
+      const reports = reportsFor(me);
+      const [team, newest, heaviest] = [portal.team(online), portal.newest(online), portal.heaviest(online)].map((list) => accountsFor(me, list));
+      // Server ki baatein aur kis ne kya kiya: moderator ko nahi.
+      const server = rankOf(me) < RANK.admin ? null : {
+        join: setting('join'), announcement: announcement(),
+        invites: q('SELECT hash, inviter, expires FROM invites WHERE expires > ? ORDER BY expires DESC').all(Date.now()).map((i) => ({ id: inviteId(i.hash), by: i.inviter, expires: i.expires })),
+        started: startedAt, node: process.versions.node,
+        backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS, messageDays: ttlDays,
+        mail: mailer.on ? { ...mailed(), daily: mailer.daily, monthly: mailer.monthly, failed: mailer.failed() } : null,
+        log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 8').all(), logins: logs.latest(8),
+        alerts: logs.alerts(), faults: logs.faults(), blocks: logs.blocks(), keepDays: KEEP_DAYS, myIp: clientIp(req),
+        oneAddress: !trustProxy && !!req.headers['x-forwarded-for'], // aage proxy hai magar server ko bataya nahi: sab log aik hi pate se aate dikhte hain
       };
+      const days = q('SELECT * FROM days ORDER BY day').all();
+      return changed([
+        { today, day: days.find((d) => d.day === today) ?? null, online: JSON.parse(online).length, here: inPortal(), files, text: written(), free: Number.isFinite(free) ? Math.round(free / (10 * MB)) * 10 * MB : null,
+          memory: server && Math.round(process.memoryUsage().rss / (5 * MB)) * 5 * MB }, // har waqt hilne wale number isi chhote tukre mein
+        { role: me.role, maxUsers, version, most: maxStorageMb * MB, mostEach: maxUserMb * MB, counts, team, newest, heaviest, waiting: reports.length,
+          reports: reports.slice(0, 100).map(({ suspended, ...r }) => ({ ...r, suspended: !!suspended })) },
+        { days: days.filter((d) => d.day < today), joins: portal.joins(Date.now() - GRAPH_DAYS * DAY) },
+        { server },
+        { names: portal.names([me.username, ...reports.flatMap((r) => [r.username, r.reporter, r.taken]), ...(server ? [...server.log.flatMap((l) => [l.who, l.target]), ...server.logins.map((l) => l.username), ...server.invites.map((i) => i.by), ...server.blocks.map((x) => x.who), ...server.alerts.map((a) => a.username)] : [])]) },
+      ], url.searchParams.get('have'));
+    },
+    /** Accounts ka aik safha: ?page ?size ?q ?show ?sort ?down. */
+    'GET /api/admin-accounts'({ me, req, url }) {
+      requireStaff(me, req);
+      const { rows, ...more } = portal.accounts(onlineNow(), url);
+      return changed([{ rows: accountsFor(me, rows), ...more }], url.searchParams.get('have'));
+    },
+    /** Aik account ka poora safha. Logins, browser aur pate sirf owner aur admins ko. */
+    'GET /api/admin-account'({ me, req, url }) {
+      requireStaff(me, req);
+      const username = url.searchParams.get('username');
+      const found = isUsername(username) && portal.one(onlineNow(), username);
+      if (!found) fail(404, 'no_user');
+      const [account] = accountsFor(me, [found]);
+      const reports = q('SELECT r.*, u.name, u.role FROM reports r JOIN users u USING (username) WHERE r.username = ? ORDER BY r.id DESC').all(username).filter((r) => mayJudge(me, r)).map(({ role, name, ...r }) => r);
+      const notes = q('SELECT id, username, who, text, ts FROM staff_notes WHERE username = ? ORDER BY id DESC').all(username).filter((n) => mayRead(me, { ...n, role: found.role }));
+      return changed([{ account, reports, notes, files: portal.filesOf(username), logins: rankOf(me) < RANK.admin ? null : portal.loginsOf(username), names: portal.names([username, ...reports.map((r) => r.reporter), ...notes.map((n) => n.who)]) }], url.searchParams.get('have'));
+    },
+    'GET /api/admin-activity'({ me, req, url }) {
+      requireStaff(me, req, 'admin');
+      const page = portal.activity(url);
+      return changed([{ ...page, names: portal.names([...page.people, ...page.rows.flatMap((l) => [l.who, l.target])]) }], url.searchParams.get('have'));
+    },
+    /** Overview ke baqi graphs. Messages ki ginti sab ko, logins ki sirf owner aur admins ko. */
+    'GET /api/admin-insights'({ me, req, url }) {
+      requireStaff(me, req);
+      const weeks = Math.max(1, Math.min(4, Math.floor((ttlDays || 28) / 7)));
+      return changed([{ hours: portal.hours(weeks * 7), zone: -new Date().getTimezoneOffset() }, { logins: rankOf(me) < RANK.admin ? null : portal.logins() }], url.searchParams.get('have'));
+    },
+    /** File isi browser mein bani, magar team ko pata ho ke kis ne kaunsi list nikali. */
+    'POST /api/admin-export'({ me, req, body }) {
+      requireStaff(me, req);
+      if (!['accounts', 'account', 'activity', 'security', 'server-log', 'emails', 'report', 'chart'].includes(body.what) || !['pdf', 'xlsx', 'csv'].includes(body.format) || !Number.isSafeInteger(body.rows) || body.rows < 0) fail(400, 'bad_request');
+      noteDown(me, 'export', null, JSON.stringify({ what: body.what, format: body.format, rows: body.rows }));
+      return { ok: true };
     },
     /** Tasveerein: sirf un ki jo is shakhs ko apni chat app mein bhi dikhti hain, aur waisi hi lock. Server in mein se koi nahi khol sakta. */
     'GET /api/admin-photos'({ me, req }) {
@@ -1873,9 +1941,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       };
     },
     // Teenon kitabein safha safha: ?page, ?q (dhoond), ?kind. IP address hain, is liye moderator ko nahi.
-    'GET /api/admin-security'({ me, req, url }) { requireStaff(me, req, 'admin'); return logs.securityPage(url); },
-    'GET /api/admin-server-log'({ me, req, url }) { requireStaff(me, req, 'admin'); return logs.serverPage(url); },
-    'GET /api/admin-mails'({ me, req, url }) { requireStaff(me, req, 'admin'); return logs.mailPage(url); },
+    'GET /api/admin-security'({ me, req, url }) { requireStaff(me, req, 'admin'); return bookPage(logs.securityPage(url), url); },
+    'GET /api/admin-server-log'({ me, req, url }) { requireStaff(me, req, 'admin'); return bookPage(logs.serverPage(url), url); },
+    'GET /api/admin-mails'({ me, req, url }) { requireStaff(me, req, 'admin'); return bookPage(logs.mailPage(url), url); },
     /** Is pate se login, naye account aur codes band, itne ghante. Apna pata nahi, aur na us ka jis par mera hukm nahi chalta: warna admin owner ko bahar rakh deta. */
     'POST /api/block-ip'({ me, req, body }) {
       requireStaff(me, req, 'admin');
@@ -1957,6 +2025,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const r = q('SELECT r.id, r.username, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ?').get(Number(body.id) || 0) ?? fail(404, 'no_report');
       if (!mayJudge(me, r)) fail(403, 'higher_role');
       q('UPDATE reports SET taken = ? WHERE id = ?').run(body.on ? me.username : null, r.id);
+      stir();
       return { ok: true };
     },
     /** Kisi account ke baare mein portal walon ki apni yaad-dehani. Us shakhs ko, aur us ke barabar walon ko, nahi dikhti. */
@@ -2182,6 +2251,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (key === 'POST /api/file') return upload(req, currentUser(req) || fail(401, 'signed_out'), url);
       ctx.body = await readBody(req);
     }
+    if (key === 'GET /api/admin-live') return watchLive(req, res, currentUser(req) || fail(401, 'signed_out'));
     if (key === 'GET /api/file') return download(res, currentUser(req) || fail(401, 'signed_out'), url);
     if (Object.hasOwn(open, key)) {
       if (req.method === 'POST' && key !== 'POST /api/logout') refuseBlocked(req);
@@ -2273,6 +2343,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         act();
         const online = isOnline(name);
         if (was === online) return;
+        stir();
         if (online) { push(name, { type: 'presence', username: name, online }); pushPresence(name, { type: 'presence', username: name, online }); return; }
         const lastSeen = Date.now();
         safely(() => q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name)); // disk bhari ho to bhi server na gire
@@ -2342,6 +2413,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     clearTimeout(expiring);
     clearInterval(releaser);
     clearInterval(counter);
+    clearInterval(knocker);
+    clearTimeout(stirring?.timer);
     safely(countDay);
     clearInterval(heartbeat);
     for (const ws of wss.clients) ws.terminate();

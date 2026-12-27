@@ -94,7 +94,7 @@ test('IP address sirf owner aur admins ko; apna haal har shakhs ko, magar ghalat
   for (const [path, body] of [['block-ip', { ip: '203.0.113.1', hours: 1 }], ['unblock-ip', { ip: '203.0.113.1' }], ['alert-seen', { key: 'x' }]]) assert.equal((await nazim.call(path, body)).error, 'not_allowed');
   const seen = await nazim.call('admin');
   assert.ok(seen.server === null && !JSON.stringify(seen).includes('198.51.100.') && !JSON.stringify(seen).includes('•••'));
-  assert.equal(seen.accounts.find((a) => a.username === 'sara').mail, true);
+  assert.equal((await nazim.call('admin-accounts?q=sara')).rows[0].mail, true);
 
   const sara = new s.Client();
   sara.username = 'sara';
@@ -169,12 +169,12 @@ test('kya nahi rok sakte: apna pata, ghalat likhai, yeh computer, aur jahan se a
 });
 
 test('email: portal mein chhupi hui, poori sirf owner ko aur log mein', async () => {
-  assert.equal((await s.boss.call('admin')).accounts.find((a) => a.username === 'sara').mail, 's•••a@mail.test');
+  assert.equal((await s.boss.call('admin-account?username=sara')).account.mail, 's•••a@mail.test');
   assert.equal((await s.boss.call('show-email', { username: 'sara' })).email, 'sara@mail.test');
   assert.equal((await s.boss.call('admin')).server.log[0].what, 'show-email');
   assert.deepEqual([(await s.boss.call('show-email', { username: 'boss' })).error, (await s.boss.call('show-email', { username: 'koi_nahi' })).error], ['no_email', 'no_user']);
   const admin = await s.staff('bara', 'admin');
-  assert.equal((await admin.call('admin')).accounts.find((a) => a.username === 'sara').mail, 's•••a@mail.test');
+  assert.equal((await admin.call('admin-accounts?q=sara')).rows[0].mail, 's•••a@mail.test');
   assert.equal((await admin.call('show-email', { username: 'sara' })).error, 'not_allowed');
 });
 
