@@ -1,6 +1,7 @@
 // Admin ke portal ki teen kitabein: kaun login hua (security), server ka haal, aur emails. Sath mein roke hue pate aur khatre ki ghanti.
 // Kisi message, contact ya group ka yahan zikr nahi aata. Sab kuch 30 din baad khud mit jata hai.
 import { isIP } from 'node:net';
+import { pageOf } from './portal.js';
 
 const DAY = 86_400_000;
 export const KEEP_DAYS = 30;
@@ -8,7 +9,6 @@ const MANY = 15; // din bhar mein aik jagah se (ya aik account par) itne ghalat 
 const MOST_WRONG = 20_000; // ghalat koshishon ki qatarein: koi jaan boojh kar disk na bhar de. Asli login is ginti mein nahi aate
 const MOST_LINES = 5000;
 export const MOST_BLOCKS = 1000;
-const PAGE = 50;
 
 /** Aik ghar ko IPv6 mein arbon pate milte hain, pehla aadha (/64) sab ka aik hota hai: isi ko aik jagah ginte hain. */
 export function netOf(ip) {
@@ -35,15 +35,11 @@ export function faultText(e) {
   return `${e.name}: ${e.message}`.replace(/\s+/g, ' ').slice(0, 300) + (at ? ` (${at})` : '');
 }
 
-export function createLogs(q) {
+/** wrote: kuch naya likha gaya, khule hue portal ko batao. */
+export function createLogs(q, wrote = () => {}) {
   /** Kitab mein na likha ja sake (disk bhar gayi, server band ho raha hai) to asal kaam nahi rukta. */
-  const quietly = (work) => { try { work(); } catch { /* log ke baghair bhi login chalna chahiye */ } };
-  // Safha, dhoond aur kul ginti. Dhoond saadi likhai hai: % aur _ ka koi khaas matlab nahi.
-  const paged = (url) => {
-    const size = Math.min(2000, Math.max(1, Math.trunc(Number(url.searchParams.get('size'))) || PAGE)); // bara safha sirf CSV ke liye
-    const page = Math.min(100_000, Math.max(0, Math.trunc(Number(url.searchParams.get('page'))) || 0));
-    return { size, from: page * size, word: (url.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100), kind: url.searchParams.get('kind') };
-  };
+  const quietly = (work) => { try { work(); wrote(); } catch { /* log ke baghair bhi login chalna chahiye */ } };
+  const paged = (url) => ({ ...pageOf(url), kind: url.searchParams.get('kind') });
   const KINDS = {
     logins: ['login', 'signup', 'suspended'], wrong: ['wrong', 'wrong-code', 'wrong-again', 'held'],
     changes: ['password', 'reset', 'email'], blocked: ['refused'], portal: ['portal'],
@@ -92,6 +88,7 @@ export function createLogs(q) {
       const rows = q("SELECT * FROM mail_log WHERE (?1 IS NULL OR (why IS NULL) = (?1 = 'sent')) AND (?2 = '' OR instr(lower(COALESCE(username, '') || ' ' || address || ' ' || COALESCE(why, '')), ?2)) ORDER BY id DESC LIMIT ?3 OFFSET ?4").all(how, word, size, from);
       return { rows, total, size };
     },
+    latest: (n) => q('SELECT * FROM security_log ORDER BY id DESC LIMIT ?').all(n),
     /** Apna haal, Settings mein. Ghalat password kisi aur ne bhi likha ho sakta hai (naam milta julta): us ka pata nahi dikhate. */
     mine: (username) => q("SELECT id, ts, what, CASE WHEN what IN ('wrong', 'wrong-code', 'held', 'refused') THEN NULL ELSE ip END AS ip, place, device, known FROM security_log WHERE username = ? ORDER BY id DESC LIMIT 30").all(username),
 

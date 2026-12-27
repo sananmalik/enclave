@@ -224,14 +224,14 @@ The first account is the owner of the server. On a computer, open **Settings > A
 
 | Page | What it is for |
 |---|---|
-| Overview | Security alerts at the top, anything else that needs attention, the health of the server, who else is in the portal, and graphs. Click a number to see its graph |
-| Accounts | Search, filter and sort every account, and open one to see its details and the team's notes. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
+| Overview | Security alerts, the numbers that matter with their graphs, what is happening right now, logins, busy hours, browsers, countries, space, and the health of the server. Click a number to see its graph. **Export report** makes one file of all of it |
+| Accounts | Search, filter and sort every account, choose the columns, and save a search as a view. Open one for a page with its details, logins, reports, the team's notes and what the team did. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
 | Reports | What people reported, with the same choices. **I am on it** tells the others that you are looking at a report |
 | Invite links | Create an invite link, see and cancel the unused ones, and choose who may create an account |
 | Team | Who helps you run the server, and what each role can do |
 | Announcement | A short message above everyone's chats, for some hours or until you remove it |
 | Security log | Who logged in, when and from where, wrong passwords, and changed passwords and addresses. Click an address to see only that one, and block it for an hour up to 30 days |
-| Activity log | Who did what in the portal in the last 180 days |
+| Activity log | Who did what in the portal in the last 180 days, with a search |
 | Server | The last backup and **Back up now**, space used, free disk space, the version, emails sent, and how long the server has been running |
 | Server log | Restarts, backups, errors and warnings, with a search |
 | Emails | Which email went to whom, whether it was sent, and if not, why |
@@ -240,7 +240,7 @@ The first account is the owner of the server. On a computer, open **Settings > A
 
 | | Owner | Admin | Moderator |
 |---|---|---|---|
-| See accounts and the overview | Yes | Yes | Yes |
+| See accounts and the overview, and export them | Yes | Yes | Yes |
 | Review and dismiss reports | Yes | Yes | Yes |
 | Write team notes about accounts | Yes | Yes | Yes |
 | Suspend accounts and log them out | Yes | Yes | Yes |
@@ -263,7 +263,8 @@ The first account is the owner of the server. On a computer, open **Settings > A
 - **Suspend** for 1, 3, 7 or 30 days, or until someone allows the account again. It opens by itself when the time ends. The account and its messages stay, and scheduled messages wait. The reason you write is shown to the person when they try to log in. **Delete** cannot be undone, so you type the username first.
 - **Log out** helps someone who lost a phone. They log in again with their password.
 - The graphs of active people, messages and space start on the day you update to a version that has them. The server did not count these before.
-- Press **Ctrl K** anywhere to find an account or a page. The portal updates by itself every minute.
+- Press **Ctrl K** anywhere to find an account or a page. The Overview updates by itself as things happen.
+- **Export** saves a list or a graph as PDF, Excel or CSV, and shows the file while you choose its columns. A list keeps the search and filter you have set. The file holds names and, for admins, internet addresses, so share it with care. The activity log says who saved it.
 - Announcements, suspension reasons and team notes are not encrypted, so do not write anything private in them.
 - **Alerts** appear after 15 wrong passwords in a day from one address, or for one account from several addresses, and when someone on the team logs in on a new device or sets a new password by email. **Seen** removes an alert for the whole team, until it happens again.
 - **Blocking an address** stops logins, new accounts and codes from it. Start with a short time: on mobile internet many people can share one address.

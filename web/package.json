@@ -10,10 +10,13 @@
     "build": "tsc --noEmit && vitest run && vite build"
   },
   "dependencies": {
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "mediabunny": "^1.66.8",
     "qrcode-generator": "^1.4.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "write-excel-file": "^4.1.23",
     "zustand": "^5.1.1"
   },
   "devDependencies": {

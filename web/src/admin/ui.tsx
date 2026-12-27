@@ -1,8 +1,9 @@
-import { createContext, use, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { createContext, use, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { hue } from '../lib/format';
 import type { Role } from '../types';
-import { csvOf, initials, ROLES, timeText } from './facts';
+import { initials, ROLES, timeText } from './facts';
 import type { Data } from './server';
+import { isGone, nameOf, prefetch } from './store';
 
 export interface Question { title: string; text: string; yes: string; danger?: boolean; word?: string; password?: boolean; suspend?: boolean; block?: string }
 export interface Answer { password: string; days: number | null; why: string; ip: string; hours: number }
@@ -16,8 +17,16 @@ export interface Desk {
   ask(q: Question): Promise<Answer | null>;
   /** run ke baghair aayi hui ghalti: band ho gaya to password, warna likh do. */
   trouble(e: unknown): void;
-  /** Aik account ki poori patti kholna. */
+  /** Aik account ka safha kholna. */
   open(username: string): void;
+  /** Har taazgi par barhta hai: khule hue safhe apni cheez dobara poochte hain. */
+  tick: number;
+  /** Server khud batata hai ke kuch badla. */
+  live: boolean;
+  /** Neeche chhoti si khabar. */
+  say(text: string): void;
+  /** File ke upar: kis ne, kab banayi. */
+  by(): string;
 }
 export const DeskContext = createContext<Desk | null>(null);
 export const useDesk = () => use(DeskContext)!;
@@ -30,6 +39,8 @@ const ICONS = {
   activity: 'M12 20a8 8 0 100-16 8 8 0 000 16zM12 8v4l3 2',
   announce: 'M4 10v4h3l9 4.500v-13L7 10zM19 9.500a3.500 3.500 0 010 5M8 14.500l1 5h2.500l-1-3.700',
   server: 'M5 4h14v6.500H5zM5 13.500h14V20H5zM8.500 7.300h.01M8.500 16.800h.01',
+  bars: 'M5 20V11M12 20V4M19 20v-6', table: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 10v9', columns: 'M4 5h16v14H4zM9.300 5v14M14.700 5v14', star: 'M12 4l2.500 5.200 5.500.8-4 4 1 5.600-5-2.700-5 2.700 1-5.600-4-4 5.500-.8z', file: 'M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 13h6M9 16.500h6',
+  sun: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M18.400 5.600l-1.100 1.100M6.700 17.300l-1.100 1.100', moon: 'M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z', screen: 'M4 5h16v11H4zM9 20h6M12 16v4', side: 'M4 5h16v14H4zM9.500 5v14', globe: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM3.500 12h17M12 3.500c4.500 5 4.500 12 0 17M12 3.500c-4.500 5-4.500 12 0 17', phone: 'M7 3.500h10v17H7zM11 17.500h2',
   lock: 'M5 10.500h14V20H5zM8 10.500V8a4 4 0 018 0v2.500', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', refresh: 'M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 3.500v4h-4',
   search: 'M11 17.500a6.500 6.500 0 100-13 6.500 6.500 0 000 13zM16 16l4.500 4.500', close: 'M6 6l12 12M18 6L6 18', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7',
   warn: 'M12 4.500l8.500 15h-17zM12 10v4.500M12 17.200v.01', check: 'M5 12.500l4.500 4.500L19 7.500', exit: 'M10 4H5v16h5M14.500 7.500L19 12l-4.500 4.500M19 12H9.500',
@@ -53,26 +64,36 @@ export const Button = ({ kind = '', icon, children, ...rest }: ButtonProps & { k
   <button type="button" {...rest} className={`button ${kind}`}>{icon && <Icon name={icon} />}{children}</button>
 );
 /** Chat app wala paanch-kona: khul saki to tasveer, warna naam ke harf. */
-export function Face({ username, name, big }: { username: string; name: string; big?: boolean }) {
+export function Face({ username, big }: { username: string; big?: boolean }) {
   const photo = useDesk().photos.get(username);
-  return <span className={`face h${hue(username)}${big ? ' big' : ''}`} aria-hidden="true">{photo ? <img src={photo} alt="" /> : <b>{initials(name, username)}</b>}</span>;
+  return <span className={`face h${hue(username)}${big ? ' big' : ''}`} aria-hidden="true">{photo ? <img src={photo} alt="" /> : <b>{initials(nameOf(username), username)}</b>}</span>;
 }
+/** Aik account ka safha. */
+export const accountPath = (username: string) => `admin-account?username=${username}`;
 /** Tasveer, naam aur username. Mit chuke account ka sirf username bacha hota hai. */
 export function Person({ username, open }: { username: string; open?: boolean }) {
-  const desk = useDesk();
-  const a = desk.data.accounts.find((x) => x.username === username);
-  const inside = <><Face username={username} name={a?.name ?? username} /><span className="who"><strong dir="auto">{a?.name ?? username}</strong><small>{a ? `@${username}` : 'Account deleted'}</small></span></>;
-  return open && a ? <button type="button" className="person" onClick={() => desk.open(username)}>{inside}</button> : <span className="person">{inside}</span>;
+  const gone = isGone(username);
+  const inside = <><Face username={username} /><span className="who"><strong dir="auto">{nameOf(username)}</strong><small>{gone ? 'Account deleted' : `@${username}`}</small></span></>;
+  return open && !gone ? <a className="person" href={`#account/${username}`} onPointerEnter={() => prefetch(accountPath(username))}>{inside}</a> : <span className="person">{inside}</span>;
 }
 export const RoleTag = ({ role }: { role: Role | null }) => (role ? <span className={`tag ${role}`}>{ROLES[role]}</span> : <span className="soft">Member</span>);
 export const Status = ({ suspended, until }: { suspended: boolean; until?: number | null }) => <span className={`status${suspended ? ' bad' : ''}`} title={suspended ? (until ? `Until ${timeText(until)}` : 'Until someone allows it again') : undefined}><Icon name={suspended ? 'stop' : 'check'} />{suspended ? 'Suspended' : 'Active'}</span>;
 /** Is waqt portal khola hua hai. */
-export const Here = () => <span className="here"><i />In the portal now</span>;
-/** File isi browser mein banti hai, server ko pata bhi nahi chalta. */
-export function saveCsv(name: string, rows: (string | number | null)[][]) {
-  const url = URL.createObjectURL(new Blob([csvOf(rows)], { type: 'text/csv' }));
-  Object.assign(document.createElement('a'), { href: url, download: `enclave-${name}-${new Date().toISOString().slice(0, 10)}.csv` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+export const Here = () => <span className="here" title="In the portal at this moment"><i />Here now</span>;
+/** Dabane par khulne wali chhoti fehrist. Bahar dabane ya Escape se band. */
+export function Menu({ icon, label, children, id, badge }: { icon: IconName; label: string; children: ReactNode; id: string; badge?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); box.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('pointerdown', out);
+    document.addEventListener('focusin', out);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('focusin', out); document.removeEventListener('keydown', key); };
+  }, [open]);
+  return <div ref={box} className="menu"><Button id={id} icon={icon} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>{label}{badge}</Button>{open && <div className="menu-box">{children}</div>}</div>;
 }
 
 export const Card = ({ title, note, side, className = '', children }: { title?: ReactNode; note?: ReactNode; side?: ReactNode; className?: string; children: ReactNode }) => (

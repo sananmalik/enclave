@@ -43,16 +43,27 @@ const honestHover = {
   },
 };
 
+/** jsPDF HTML ko PDF banane ke liye teen bari libraries mangwati hai. Hum HTML nahi dete, is liye khali. */
+const noHtmlInPdf = {
+  name: 'no-html-in-pdf',
+  enforce: 'pre' as const,
+  resolveId: (id: string) => (['html2canvas', 'dompurify', 'canvg'].includes(id) ? '\0nothing' : undefined),
+  load: (id: string) => (id === '\0nothing' ? 'export default null;' : undefined),
+};
+
 const target = ['chrome111', 'safari16.4', 'firefox114'];
 /** Admin ka portal (admin.html, src/admin) alag banta hai: us ka React aur code apni file mein rehta hai, chat app ka aik harf bhi nahi badalta. */
 const buildPortal = () => build({
   configFile: false,
   root: fileURLToPath(new URL('.', import.meta.url)),
   logLevel: 'warn',
-  plugins: [react()],
+  plugins: [react(), noHtmlInPdf],
   build: {
     outDir: out, emptyOutDir: false, copyPublicDir: false, target, modulePreload: { polyfill: false }, assetsInlineLimit: 0,
-    rollupOptions: { input: { admin: fileURLToPath(new URL('admin.html', import.meta.url)) }, output: { entryFileNames: 'admin.js', chunkFileNames: 'admin-[name].js', assetFileNames: 'admin[extname]' } },
+    rollupOptions: { input: { admin: fileURLToPath(new URL('admin.html', import.meta.url)) }, output: { entryFileNames: 'admin.js', chunkFileNames: 'admin-[name].js', assetFileNames: 'admin[extname]',
+      // admin.js ka pata ?v= ke sath hota hai. Koi tukra usi se kuch mangwaye to browser use naya samajh kar poora portal dobara chala deta hai.
+      // Is liye admin.js mein sirf shuruat, aur mushtarka code apni file mein.
+      codeSplitting: { groups: [{ name: 'portal', test: (id: string) => !/[\\/]admin[\\/](main\.tsx|pdf\.ts|xlsx\.ts)|[\\/](jspdf|jspdf-autotable|write-excel-file|fflate|fast-png|iobuffer|pako)[\\/]|nothing|admin\.html/.test(id) }] } } },
   },
 });
 

@@ -142,7 +142,7 @@ test('koi bhi account bana sakta hai; admin yeh band kar sakta hai; account khud
 
   assert.equal((await omar.call('report', { username: 'zoya', reason: 'x' })).error, 'no_user'); // jaante hi nahi
   assert.equal((await sara.call('report', { username: 'zoya', reason: ' tang karna ' })).status, 200);
-  const { reports, users } = await ali.call('admin');
+  const { reports, counts: { all: users } } = await ali.call('admin');
   assert.deepEqual([reports.length, reports[0].username, reports[0].reporter, reports[0].reason, users], [1, 'zoya', 'sara', 'tang karna', 4]);
 
   await zoya.call('send', { chat: 'sara:zoya', ...sealed('sara', 'zoya') });
@@ -161,9 +161,9 @@ test('admin: accounts ki list mein sirf zaroori baatein, aur rokna, log out, inv
   const boss = ali, c = new Client(), d = new Client();
   c.ip = d.ip = '203.0.113.40';
   for (const [x, n] of [[c, 'kamran'], [d, 'danish']]) assert.equal((await x.signup(n)).status, 200);
-  const row = async (n) => (await boss.call('admin')).accounts.find((a) => a.username === n);
+  const row = async (n) => (await boss.call('admin-accounts?size=2000')).rows.find((a) => a.username === n);
   const mine = await row('kamran');
-  assert.deepEqual(Object.keys(mine).sort(), ['activity', 'bytes', 'joined', 'name', 'role', 'suspended', 'until', 'username', 'why']); // is se zyada kuch nahi: na dost, na group, na device, na asal last seen
+  assert.deepEqual(Object.keys(mine).sort(), ['activity', 'bytes', 'joined', 'name', 'noted', 'role', 'suspended', 'until', 'username', 'why']); // is se zyada kuch nahi: na dost, na group, na device, na asal last seen
   assert.deepEqual([mine.activity, mine.bytes, mine.role, mine.suspended], ['week', 0, null, false]);
   assert.ok(Date.now() - mine.joined < 60_000);
 
@@ -172,7 +172,7 @@ test('admin: accounts ki list mein sirf zaroori baatein, aur rokna, log out, inv
   for (const [ago, is] of [[1, 'week'], [8, 'month'], [40, 'old']]) { seen(ago); assert.equal((await row('danish')).activity, is); }
   assert.equal((await d.call('privacy', { hidePresence: true, noReceipts: false })).status, 200);
   assert.equal((await row('danish')).activity, 'hidden');
-  assert.equal(JSON.stringify(await boss.call('admin')).includes('last_seen'), false);
+  for (const path of ['admin', 'admin-accounts?size=2000', 'admin-account?username=danish']) assert.doesNotMatch(JSON.stringify(await boss.call(path)), /last_seen|hide_presence|"act"|auth_hash|wrapped_key/);
 
   // Aam user yeh kuch nahi kar sakta
   for (const [path, body] of [['suspend', { username: 'danish', on: true }], ['log-out-user', { username: 'danish' }], ['cancel-invites', {}]]) assert.equal((await c.call(path, body)).error, 'not_admin', path);
@@ -330,13 +330,13 @@ async function staff(username, role, ip = '203.0.113.60') {
 test('roles: moderator, admin aur owner, har aik sirf apni hadd tak', async () => {
   await ali.call('admin-open', { authKey: ali.authKey });
   const [mod, mod2, adm, adm2, aam] = [await staff('mod_a', 'moderator'), await staff('mod_b', 'moderator'), await staff('adm_a', 'admin'), await staff('adm_b', 'admin'), await staff('aam_a')];
-  const roles = async () => Object.fromEntries((await ali.call('admin')).accounts.filter((a) => a.role).map((a) => [a.username, a.role]));
+  const roles = async () => Object.fromEntries((await ali.call('admin')).team.filter((a) => a.role).map((a) => [a.username, a.role]));
   assert.deepEqual(await roles(), { ali: 'owner', mod_a: 'moderator', mod_b: 'moderator', adm_a: 'admin', adm_b: 'admin' });
   assert.deepEqual([(await mod.call('me')).me.role, (await aam.call('me')).me.role, (await ali.call('me')).me.role], ['moderator', null, 'owner']);
 
   // Moderator: accounts aur reports. Server ki baatein aur log us ke jawab mein hain hi nahi
   const seen = await mod.call('admin');
-  assert.deepEqual([seen.status, seen.server, seen.accounts.length > 4], [200, null, true]);
+  assert.deepEqual([seen.status, seen.server, seen.counts.all > 4], [200, null, true]);
   for (const [path, body] of [['remove', { username: 'aam_a' }], ['cancel-invites', {}], ['join-mode', { join: 'invite' }], ['announce', { text: 'x', hours: 1 }], ['backup-now', {}], ['role', { username: 'aam_a', role: 'admin' }], ['hand-over', { username: 'mod_a', authKey: mod.authKey }]]) {
     assert.equal((await mod.call(path, body)).error, 'not_allowed', path);
   }
@@ -430,7 +430,7 @@ test('announcement: sab ko foran, waqt par khatam, aur hatana', async () => {
   live.ws.close();
 });
 test('graphs: har din ki sirf ginti, kisi ka naam nahi', async () => {
-  const today = async () => { const { days, today } = await ali.call('admin'); return days.find((d) => d.day === today); };
+  const today = async () => { const { day, today } = await ali.call('admin'); assert.equal(day.day, today); return day; };
   const before = await today();
   assert.deepEqual(Object.keys(before).sort(), ['active', 'day', 'messages', 'space']);
   const [x, y] = [await staff('ginti_x', null, '203.0.113.62'), await staff('ginti_y', null, '203.0.113.62')];
@@ -477,7 +477,7 @@ test('rokna muddat aur wajah ke sath: waqt poora hote hi khud khulta hai', async
   await ali.call('admin-open', { authKey: ali.authKey });
   const c = await staff('muddat_a', null, '203.0.113.70');
   const login = () => c.call('login', { username: 'muddat_a', authKey: c.authKey });
-  const row = async () => (await ali.call('admin')).accounts.find((a) => a.username === 'muddat_a');
+  const row = async () => (await ali.call('admin-account?username=muddat_a')).account;
   for (const days of [0, 2, -1, '3', {}, 1e9]) assert.equal((await ali.call('suspend', { username: 'muddat_a', on: true, days })).error, 'bad_request', String(days));
   assert.equal((await ali.call('suspend', { username: 'muddat_a', on: true, days: 3, why: 'x'.repeat(201) })).error, 'too_long');
   assert.equal((await login()).status, 200); // mana kiya hua hukm kuch nahi karta
@@ -507,7 +507,7 @@ test('team: notes, shikayat apne zimme lena, kaun portal mein hai, aur aik aik i
   await ali.call('admin-open', { authKey: ali.authKey });
   const ip = '203.0.113.71';
   const [mod, adm, aam] = [await staff('team_m', 'moderator', ip), await staff('team_a', 'admin', ip), await staff('team_x', null, ip)];
-  const notes = async (c) => (await c.call('admin')).notes.map((n) => [n.username, n.who, n.text]);
+  const notes = async (c) => (await Promise.all(['team_x', 'team_m'].map(async (u) => (await c.call(`admin-account?username=${u}`)).notes))).flat().map((n) => [n.username, n.who, n.text]);
   assert.equal((await aam.call('staff-note', { username: 'team_m', text: 'x' })).error, 'not_admin');
   assert.equal((await mod.call('staff-note', { username: 'team_x', text: ' <b>Dhyan</b> rakhein ' })).status, 200);
   assert.equal((await adm.call('staff-note', { username: 'team_m', text: 'Naya moderator' })).status, 200);
@@ -519,10 +519,10 @@ test('team: notes, shikayat apne zimme lena, kaun portal mein hai, aur aik aik i
   assert.equal((await notes(adm)).length, 2);
   assert.equal((await notes(ali)).length, 2);
   assert.equal(JSON.stringify(await aam.call('me')).includes('Dhyan'), false);
-  const about = (await adm.call('admin')).notes;
+  const about = (await adm.call('admin-account?username=team_m')).notes;
   assert.equal((await mod.call('staff-note-delete', { id: about.find((n) => n.username === 'team_m').id })).error, 'higher_role');
   assert.equal((await ali.call('staff-note', { username: 'team_x', text: 'Doosra' })).status, 200);
-  const other = (await ali.call('admin')).notes.find((n) => n.text === 'Doosra').id;
+  const other = (await ali.call('admin-account?username=team_x')).notes.find((n) => n.text === 'Doosra').id;
   assert.equal((await mod.call('staff-note-delete', { id: other })).error, 'not_allowed');
   assert.equal((await adm.call('staff-note-delete', { id: other })).status, 200);
   const put = app.db.prepare("INSERT INTO staff_notes (username, who, text, ts) VALUES ('team_x', 'ali', 'x', 1)");
@@ -555,11 +555,11 @@ test('team: notes, shikayat apne zimme lena, kaun portal mein hai, aur aik aik i
 
   // Invite links: aik band karo to baqi chalte rahen
   const [one, two] = [(await adm.call('invite', {})).code, (await adm.call('invite', {})).code];
-  const { server, online } = await adm.call('admin');
+  const { server, online, memory } = await adm.call('admin');
   const mine = server.invites.filter((i) => i.by === 'team_a');
   assert.deepEqual([mine.length, Object.keys(mine[0]).sort(), typeof online], [2, ['by', 'expires', 'id'], 'number']);
   for (const code of [one, two]) assert.equal(JSON.stringify(server).includes(code), false); // code khud kabhi nahi
-  assert.ok(server.started <= Date.now() && server.memory > 0 && /^\d+\./.test(server.node));
+  assert.ok(server.started <= Date.now() && memory > 0 && /^\d+\./.test(server.node));
   assert.equal((await mod.call('cancel-invite', { id: mine[0].id })).error, 'not_admin');
   assert.equal((await adm.call('cancel-invite', { id: mine[0].id })).status, 200);
   assert.equal((await adm.call('admin')).server.invites.filter((i) => i.by === 'team_a').length, 1);

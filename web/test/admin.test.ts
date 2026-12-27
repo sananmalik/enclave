@@ -1,10 +1,11 @@
 import { describe, expect, it, test } from 'vitest';
-import { agoText, alertText, canTouch, changeOf, csvOf, didText, greeting, hoursText, initials, joinedIn, letterText, pickAccounts, sizeText, slotsFor, spanText, termsOf, ticksFor, valuesFor, whyText } from '../src/admin/facts';
+import { agoText, alertText, canTouch, changeOf, csvOf, didText, greeting, hoursText, initials, letterText, busiest, gridOf, hourText, partText, ranksOf, sizeText, slotsBefore, slotsFor, spanText, sumIn, termsOf, ticksFor, valuesFor, whyText } from '../src/admin/facts';
 import { ipText, placeText, whatOf } from '../src/lib/watch';
+import { cellText, csvText, levelOf, tableOf, type Paper } from '../src/admin/paper';
 import type { Account, Alert, Day } from '../src/admin/server';
 
 const DAY = 86_400_000;
-const account = (username: string, more: Partial<Account> = {}): Account => ({ username, name: username, role: null, joined: null, activity: 'week', bytes: 0, suspended: false, until: null, why: null, ...more });
+const account = (username: string, more: Partial<Account> = {}): Account => ({ username, name: username, role: null, joined: null, activity: 'week', bytes: 0, suspended: false, until: null, why: null, noted: false, ...more });
 
 test('graph ke khane: din, hafte aur mahine, bina chhoote ya dohraye', () => {
   for (const range of ['week', 'month', 'quarter', 'year'] as const) {
@@ -25,10 +26,32 @@ test('ginti shuru hone se pehle kuch nahi (sifar nahi), beech ka khaali din sifa
   expect(valuesFor(slotsFor('year', today), days, 'active', 'average', today).at(-1)).toBe(1.5); // chaar din, chhe log
   expect(valuesFor(slots, [], 'messages', 'sum', today)).toEqual(Array(7).fill(null));
 });
-test('naye accounts: jis browser ki ghari aage ho us ka aaj bhi aaj mein', () => {
-  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
+test('rozana ki ginti khanon mein: naye accounts, logins', () => {
   const slots = slotsFor('week', '2026-12-27');
-  expect(joinedIn(slots, [account('a', { joined: at(2026, 12, 27) }), account('b', { joined: at(2026, 12, 28) }), account('c', { joined: at(2026, 12, 21) }), account('d', { joined: at(2026, 12, 1) }), account('e')], '2026-12-27')).toEqual([1, 0, 0, 0, 0, 0, 2]);
+  const list = [{ day: '2026-12-01', n: 9 }, { day: '2026-12-21', n: 1 }, { day: '2026-12-27', n: 2 }];
+  expect(sumIn(slots, list)).toEqual([1, 0, 0, 0, 0, 0, 2]);
+  expect(sumIn(slots, list, '2026-12-23')).toEqual([null, null, 0, 0, 0, 0, 2]);
+});
+test('pehle wale khane: utne hi, theek un se pehle, aur koi din do dafa nahi', () => {
+  for (const range of ['week', 'month', 'quarter'] as const) {
+    const [now, old] = [slotsFor(range, '2026-03-01'), slotsBefore(range, '2026-03-01')];
+    expect([old.length, Date.parse(now[0]!.from) - Date.parse(old.at(-1)!.to)]).toEqual([now.length, DAY]);
+    expect(old.some((s) => s.label === 'Today so far')).toBe(false);
+  }
+  expect([slotsBefore('year', '2026-02-28')[0]!.from, slotsBefore('year', '2026-02-28').at(-1)!.from]).toEqual(['2024-03-01', '2025-02-01']);
+});
+test('hafte ka naqsha: peer pehle, aur sab se zyada kab', () => {
+  const grid = gridOf([{ day: 0, hour: 21, n: 5 }, { day: 5, hour: 22, n: 30 }, { day: 5, hour: 9, n: 3 }]);
+  expect([grid.length, grid[6]![21], grid[4]![22]]).toEqual([7, 5, 30]);
+  expect(busiest(grid)).toEqual({ day: 'Friday', from: 20 });
+  expect(busiest(gridOf([{ day: 1, hour: 1, n: 3 }]))).toBe(null); // itne se koi andaza nahi
+  expect([0, 11, 12, 21, 24].map(hourText)).toEqual(['12 am', '11 am', '12 pm', '9 pm', '12 am']);
+});
+test('ranks: aik jaise jor kar, baqi Other mein', () => {
+  const list = [{ name: 'Chrome', n: 3 }, { name: 'Safari', n: 4 }, { name: 'Chrome', n: 5 }, { name: 'Edge', n: 1 }, { name: 'Opera', n: 1 }];
+  expect(ranksOf(list, 3)).toEqual([{ name: 'Chrome', n: 8 }, { name: 'Safari', n: 4 }, { name: 'Other', n: 2 }]);
+  expect(ranksOf(list, 4).map((r) => r.name)).toEqual(['Chrome', 'Safari', 'Edge', 'Opera']);
+  expect([partText(1, 3), partText(1, 1000), partText(0, 5), partText(0, 0)]).toEqual(['33%', 'less than 1%', '0%', '0%']);
 });
 test('kinare ke number saaf', () => {
   expect(ticksFor(3, true)).toEqual([0, 1, 2, 3]);
@@ -36,15 +59,6 @@ test('kinare ke number saaf', () => {
   expect(ticksFor(0, true)).toEqual([0, 1]);
   for (const n of [1, 2, 7, 11, 99, 640, 12_345]) { const t = ticksFor(n, true); expect(t.at(-1)! >= n && t.length <= 6 && t.every(Number.isInteger)).toBe(true); }
   expect(ticksFor(1.8 * 1000 * 1_048_576, false).map(sizeText)).toEqual(['0 MB', '500 MB', '1 GB', '1.5 GB', '2 GB']);
-});
-test('accounts: talash, khana aur tarteeb', () => {
-  const all = [account('zed', { name: 'Ali', bytes: 5, role: 'admin' }), account('bee', { name: 'Omar', bytes: 9, suspended: true }), account('cat', { name: 'Sara', activity: 'old' })];
-  const names = (o: object) => pickAccounts(all, { word: '', show: 'all', sort: 'name', down: false, ...o }).map((a) => a.username);
-  expect(names({})).toEqual(['zed', 'bee', 'cat']);
-  expect(names({ word: '@BEE' })).toEqual(['bee']);
-  expect(names({ word: 'sar' })).toEqual(['cat']);
-  expect(names({ sort: 'bytes', down: true })).toEqual(['bee', 'zed', 'cat']);
-  expect([names({ show: 'staff' }), names({ show: 'suspended' }), names({ show: 'quiet' }), names({ sort: 'role' })[0]]).toEqual([['zed'], ['bee'], ['cat'], 'zed']);
 });
 test('apne barabar ya upar wale par haath nahi, apne aap par bhi nahi', () => {
   expect(canTouch('moderator', 'me', account('x'))).toBe(true);
@@ -105,4 +119,16 @@ describe('kitabein: security, emails, ghanti', () => {
     expect([letterText('reset'), letterText('toString')]).toEqual(['Code for a new password', 'toString']);
     expect([whyText('422 validation_error'), whyText('no answer'), whyText('403'), whyText('500'), whyText('418')]).toEqual(['Resend did not accept this address.', 'Resend did not answer.', 'Resend refused the key or the domain.', 'Resend had a problem of its own.', 'Resend refused the email.']);
   });
+});
+
+test('file: har graph table bhi hai, aur CSV mein number aur tareekh saaf', () => {
+  const ts = new Date(2026, 11, 27, 9, 5).getTime();
+  const paper: Paper = { title: 'T', lines: [], blocks: [{ kind: 'tiles', tiles: [] }, { kind: 'table', title: 'T', columns: [{ label: 'Name' }, { label: 'When', kind: 'time' }, { label: 'Files', kind: 'size' }], rows: [['=1+1', ts, 5_242_880], ['Ali, "A"', null, 0]] }] };
+  const lines = csvText(paper).replace('\uFEFF', '').trim().split(/\r?\n/);
+  expect(lines[0]).toBe('Name,When,Files (MB)');
+  expect(lines[1]).toMatch(/^"?'=1\+1"?,.*2026-12-27 09:05.*,5$/); // naam formula nahi banta
+  expect(lines[2]).toBe('"Ali, ""A""",,0');
+  const graph = tableOf({ kind: 'graph', title: 'G', note: '', bars: true, unit: 'number', slots: slotsFor('week', '2026-12-27'), series: [{ name: 'A', look: 'main', values: [null, 1, 2, 3, 4, 5, 6] }] });
+  expect([graph.columns.map((c) => c.label), graph.rows.length, graph.rows[0]![1], graph.rows[6]![1]]).toEqual([['When', 'A'], 7, null, 6]);
+  expect([levelOf(0, 9), levelOf(1, 900), levelOf(900, 900), cellText(1234, 'number')]).toEqual([0, 1, 4, '1,234']);
 });

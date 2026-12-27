@@ -10,6 +10,7 @@ import { createApp } from '../server.js';
 
 const SOURCE = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const LOGS = readFileSync(new URL('../logs.js', import.meta.url), 'utf8');
+const PORTAL = readFileSync(new URL('../portal.js', import.meta.url), 'utf8');
 const b = (n) => randomBytes(n).toString('base64url');
 const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntries(users.map((u) => [u, b(104)])) });
 
@@ -151,8 +152,9 @@ const VALID = {
   'unblock-ip': () => ({ ip: '203.0.113.9' }),
   'alert-seen': () => ({ key: 'ip 203.0.113.9' }),
   'show-email': () => ({ username: 'laila' }),
+  'admin-export': () => ({ what: 'accounts', format: 'pdf', rows: 3 }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email']);
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */
@@ -192,8 +194,8 @@ test('address, cookie aur headers par hamla', async () => {
       }
     }
   }
-  for (const path of ['admin-security', 'admin-server-log', 'admin-mails']) {
-    for (const field of ['page', 'q', 'kind', 'size', 'ip', 'who']) {
+  for (const path of ['admin', 'admin-security', 'admin-server-log', 'admin-mails', 'admin-accounts', 'admin-activity', 'admin-insights']) {
+    for (const field of ['page', 'q', 'kind', 'size', 'ip', 'who', 'show', 'sort', 'down', 'target', 'have']) {
       for (const attack of words) {
         const r = await call('ali', `${path}?${new URLSearchParams({ [field]: attack })}`);
         unharmed(r, `${path}.${field} = ${attack}`);
@@ -201,6 +203,7 @@ test('address, cookie aur headers par hamla', async () => {
       }
     }
   }
+  for (const attack of words) assert.equal((await call('ali', `admin-account?${new URLSearchParams({ username: attack })}`)).status, 404, attack);
   for (const attack of words.filter((a) => !a.includes('\0'))) {
     unharmed(await call('sara', `file?chat=${encodeURIComponent(attack)}`, { raw: 'x' }), `upload ${attack}`);
     assert.equal((await call(null, 'me', { headers: { cookie: `sid=${attack}` } })).status, 401, attack);
@@ -249,7 +252,7 @@ test('Wall ki sahi request qubool hoti hai, yani us par hamla query tak pohancht
 
 // ---------- pehredar ----------
 // Query mein sirf yeh jur sakta hai. Sab code ke apne pakke lafz hain; user ki likhi cheez hamesha ? se jati hai.
-const ALLOWED = new Set(['NOT_HIDDEN', 'withGone(url)', "brief ? ' AND NOT silent' : ''", 't']);
+const ALLOWED = new Set(['NOT_HIDDEN', 'PEOPLE', 'withGone(url)', "brief ? ' AND NOT silent' : ''", 't']);
 function rawQueries(source) {
   const bad = [];
   for (const { index, 0: head } of source.matchAll(/(?<![\w$.])q\(\s*|\.(?:prepare|exec)\(\s*/g)) {
@@ -263,10 +266,12 @@ function rawQueries(source) {
   }
   return bad;
 }
-test('server.js aur logs.js mein koi query user ki likhai jor kar nahi banti', () => {
+test('server.js, logs.js aur portal.js mein koi query user ki likhai jor kar nahi banti', () => {
   assert.deepEqual(rawQueries(SOURCE), []);
   assert.deepEqual(rawQueries(LOGS), []);
+  assert.deepEqual(rawQueries(PORTAL), []);
   // Jo cheezein jurne ki ijazat hai woh khud bhi pakki likhai hain.
+  assert.match(PORTAL, /const PEOPLE = `[^`$]*`;/);
   assert.match(SOURCE, /const NOT_HIDDEN = '[^'$]*';/);
   assert.match(SOURCE, /const withGone = \(url\) => \(url\.searchParams\.has\('gone'\) \? '' : ' AND NOT gone'\);/);
   assert.match(SOURCE, /for \(const t of \[(?:'[a-z]+'(?:, )?)+\]\) q\(`DELETE FROM \$\{t\} WHERE message = \?`\)/);

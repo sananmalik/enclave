@@ -1,35 +1,49 @@
 import { useState } from 'react';
-import { clockText, didText, KINDS, termsOf, timeText } from './facts';
-import type { LogLine } from './server';
-import { Button, Card, Empty, Face, saveCsv, Tabs, useDesk } from './ui';
+import { clockText, didText, KINDS, termsOf, type Kind } from './facts';
+import { SaveButton, type Field } from './Save';
+import type { LogLine, Page } from './server';
+import { isGone, nameOf, prefetch, urlOf, useData } from './store';
+import { entries, Nothing, Pager, SearchBox, useSearch } from './table';
+import { accountPath, Card, Face, Tabs, useDesk } from './ui';
 
 export function Line({ line }: { line: LogLine }) {
-  const { data: { accounts } } = useDesk();
   const more = line.what === 'announce' ? line.more : termsOf(line);
-  const name = (u: string) => accounts.find((a) => a.username === u)?.name ?? u;
-  return <span className="person"><Face username={line.who} name={name(line.who)} /><span className="who"><span><strong dir="auto">{name(line.who)}</strong> {didText(line)}{line.target && <> <strong>{line.target}</strong></>}</span>{more && <small dir="auto">{more}</small>}</span></span>;
+  const { target } = line;
+  return <span className="person"><Face username={line.who} /><span className="who"><span><strong dir="auto">{nameOf(line.who)}</strong> {didText(line)}{target && <> {isGone(target) ? <strong>{target}</strong> : <a href={`#account/${target}`} onPointerEnter={() => prefetch(accountPath(target))}><strong dir="auto">{nameOf(target)}</strong></a>}</>}</span>{more && <small dir="auto">{more}</small>}</span></span>;
 }
 const dayName = (ts: number) => {
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 86_400_000);
   return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : new Date(ts).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 };
+const FIELDS: Field<LogLine>[] = [
+  { id: 'ts', label: 'When', kind: 'time', value: (l) => l.ts }, { id: 'who', label: 'Who', value: (l) => nameOf(l.who) }, { id: 'what', label: 'What', value: didText }, { id: 'target', label: 'Account', value: (l) => l.target },
+  { id: 'more', label: 'Details', value: (l) => (l.what === 'announce' ? l.more : termsOf(l)) },
+];
 export function Activity() {
   const { data } = useDesk();
-  const { log, logDays } = data.server!;
-  const [kind, setKind] = useState('all');
+  const { logDays } = data.server!;
+  const [kind, setKind] = useState<Kind>('all');
   const [who, setWho] = useState('');
-  const people = [...new Set(log.map((l) => l.who))].sort();
-  const list = log.filter((l) => (kind === 'all' || KINDS[kind]![1].includes(l.what)) && (!who || l.who === who));
+  const [page, setPage] = useState(0);
+  const { word, setWord, q, setNow } = useSearch(() => setPage(0));
+  const query = { kind: kind === 'all' ? null : kind, who, q };
+  const at = (n: number) => urlOf('admin-activity', { ...query, page: n });
+  const { got, old } = useData<Page<LogLine>>(at(page));
   const days = new Map<string, LogLine[]>();
-  for (const l of list) { const day = dayName(l.ts); days.set(day, [...(days.get(day) ?? []), l]); }
+  for (const l of got?.rows ?? []) { const day = dayName(l.ts); if (days.has(day)) days.get(day)!.push(l); else days.set(day, [l]); }
+  const clear = () => { setKind('all'); setWho(''); setNow(''); setPage(0); };
   return (
     <>
-      <div className="bar"><Tabs id="kind" label="Kind" value={kind} onChange={setKind} options={Object.entries(KINDS).map(([id, [label]]) => [id, label])} />
-        <select id="who" aria-label="Done by" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Done by anyone</option>{people.map((p) => <option key={p}>{p}</option>)}</select>
-        <Button id="log-csv" icon="save" disabled={!list.length} onClick={() => saveCsv('activity', [['When', 'Who', 'What', 'Account', 'Details'], ...list.map((l) => [timeText(l.ts), l.who, didText(l), l.target, l.what === 'announce' ? l.more : termsOf(l)])])}>Download CSV</Button></div>
-      {[...days].map(([day, lines]) => <Card key={day} title={day}><ul className="rows log">{lines.map((l) => <li key={l.id}><Line line={l} /><time className="soft" dateTime={new Date(l.ts).toISOString()}>{clockText(l.ts)}</time></li>)}</ul></Card>)}
-      {!list.length && <Card><Empty icon="activity" title={log.length ? 'Nothing matches' : 'Nothing yet'}>{log.length ? 'Choose another kind or person.' : 'Everything done on this page is listed here, with who did it and when.'}</Empty></Card>}
-      <p className="soft foot">The log keeps {logDays} days and shows the latest 500 entries. Nobody can edit it here.</p>
+      <div className="bar"><Tabs id="kind" label="Kind" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={Object.entries(KINDS) as [Kind, string][]} /></div>
+      <Card className={`flush${old ? ' old' : ''}`}>
+        <div className="picked"><SearchBox word={word} setWord={setWord} hint="Search the activity log" /><select id="who" aria-label="Done by" value={who} onChange={(e) => { setWho(e.target.value); setPage(0); }}><option value="">Done by anyone</option>{got?.people?.map((p) => <option key={p} value={p}>{nameOf(p)}</option>)}</select>
+          <span className="total" role="status">{got && entries(got.total)}</span>
+          <SaveButton what="activity" name="activity" title="Activity log" about={[KINDS[kind], who && `by ${nameOf(who)}`, q && `search: ${q}`].filter(Boolean).join(', ')} fields={FIELDS} path="admin-activity" query={query} first={got} /></div>
+        {[...days].map(([day, lines]) => lines.length > 0 && <section key={day} className="day"><h3>{day}</h3><ul className="rows log">{lines.map((l) => <li key={l.id}><Line line={l} /><time className="soft" dateTime={new Date(l.ts).toISOString()}>{clockText(l.ts)}</time></li>)}</ul></section>)}
+        <Nothing got={got} icon="activity" asked={!!q || !!who || kind !== 'all'} clear={clear}>Everything done on this page is listed here, with who did it and when.</Nothing>
+        {got && <Pager got={got} page={page} setPage={setPage} near={(n) => prefetch(at(n))} newest />}
+      </Card>
+      <p className="soft foot">The log keeps {logDays} days. Nobody can edit it here.</p>
     </>
   );
 }

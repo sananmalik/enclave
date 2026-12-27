@@ -1,7 +1,7 @@
 // Ginti, tareekh aur graph ke khane. Koi DOM nahi: test/admin.test.ts isay seedha jaanchta hai.
 import type { Role } from '../types';
 import { ipText, placeText } from '../lib/watch';
-import type { Account, Alert, Day, LogLine } from './server';
+import type { Account, Alert, Day, Insights, LogLine } from './server';
 
 export const DAY = 86_400_000;
 const MB = 1_048_576;
@@ -38,28 +38,13 @@ export const RANK: Record<Role, number> = { moderator: 1, admin: 2, owner: 3 };
 export const ROLES: Record<Role, string> = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator' };
 export const rank = (role: Role | null) => (role ? RANK[role] : 0);
 /** Kya main is account par kuch kar sakta hoon? Server bhi yehi jaanchta hai. */
-export const canTouch = (mine: Role, me: string, a: Account) => a.username !== me && rank(a.role) < RANK[mine];
+export const canTouch = (mine: Role, me: string, a: Pick<Account, 'username' | 'role'>) => a.username !== me && rank(a.role) < RANK[mine];
 
 // ---------- accounts ----------
 export const ACTIVE = { week: 'This week', month: 'This month', old: 'Over a month ago', hidden: 'Hidden by them' };
-const ORDER = ['week', 'month', 'old', null, 'hidden'];
 export type Sort = 'name' | 'role' | 'joined' | 'activity' | 'bytes' | 'status';
-export const FILTERS = {
-  all: ['All', () => true], staff: ['With a role', (a) => !!a.role], fresh: ['New', (a, now) => (a.joined ?? 0) > now - 30 * DAY],
-  quiet: ['Not active', (a) => a.activity === 'old'], suspended: ['Suspended', (a) => a.suspended],
-} satisfies Record<string, [string, (a: Account, now: number) => boolean]>;
+export const FILTERS = { all: 'All', staff: 'With a role', fresh: 'New', quiet: 'Not active', suspended: 'Suspended' };
 export type Filter = keyof typeof FILTERS;
-const KEY: Record<Sort, (a: Account) => string | number> = {
-  name: (a) => a.name, role: (a) => -rank(a.role), joined: (a) => a.joined ?? 0, activity: (a) => ORDER.indexOf(a.activity), bytes: (a) => a.bytes, status: (a) => Number(!a.suspended),
-};
-export function pickAccounts(all: Account[], { word, show, sort, down }: { word: string; show: Filter; sort: Sort; down: boolean }, now = Date.now()) {
-  const w = word.trim().toLowerCase().replace(/^@/, '');
-  const key = KEY[sort];
-  return all.filter((a) => (!w || a.username.includes(w) || a.name.toLowerCase().includes(w)) && FILTERS[show][1](a, now)).sort((a, b) => {
-    const [x, y] = [key(a), key(b)];
-    return (typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number)) * (down ? -1 : 1) || (a.username < b.username ? -1 : 1);
-  });
-}
 
 // ---------- graphs ----------
 export const RANGES = { week: '7 days', month: '30 days', quarter: '3 months', year: '12 months' };
@@ -98,7 +83,6 @@ export function valuesFor(slots: Slot[], days: Day[], key: 'active' | 'messages'
     return Math.round((sum / ((at(z) - at(a)) / DAY + 1)) * 10) / 10;
   });
 }
-const localDay = (ts: number) => { const d = new Date(ts); return dayAt(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
 /** Aakhri n poore din un se pehle ke n dinon ke muqable mein, feesad. Aaj adhoora hai, is liye ginti mein nahi. null: muqable ka data nahi. */
 export function changeOf(days: Day[], key: 'active' | 'messages', range: Range, today: string): number | null {
   const n = { week: 7, month: 30, quarter: 91, year: 365 }[range];
@@ -108,17 +92,42 @@ export function changeOf(days: Day[], key: 'active' | 'messages', range: Range, 
   const before = sum(from(2 * n), from(n));
   return before ? Math.round((sum(from(n), today) / before - 1) * 100) : null;
 }
-/** Naye accounts: yeh pehle se maloom hai (joined), is liye purane dinon ka bhi dikhta hai. */
-export function joinedIn(slots: Slot[], accounts: Account[], today: string): number[] {
-  const out = slots.map(() => 0);
-  for (const { joined } of accounts) {
-    if (!joined) continue;
-    const day = localDay(joined) > today ? today : localDay(joined); // is browser ki ghari server se aage ho sakti hai
-    const i = slots.findIndex((s) => day >= s.from && day <= s.to);
-    if (i >= 0) out[i]!++;
-  }
-  return out;
+/** Rozana ki ginti (naye accounts, logins) khanon mein. since: is din se pehle ki ginti rakhi hi nahi jati. */
+export const sumIn = (slots: Slot[], list: { day: string; n: number }[], since = ''): (number | null)[] =>
+  slots.map(({ from, to }) => (to < since ? null : list.reduce((t, d) => (d.day >= from && d.day <= to ? t + d.n : t), 0)));
+/** Theek itne hi khane, un se pehle ke: "pehle ke muqable mein" wali lakeer. */
+export function slotsBefore(range: Range, today: string): Slot[] {
+  if (range === 'year') return slotsFor('year', dayAt(Date.UTC(Number(today.slice(0, 4)) - 1, Number(today.slice(5, 7)) - 1, 1)));
+  return slotsFor(range, dayAt(at(today) - { week: 7, month: 30, quarter: 91 }[range] * DAY)).map((s) => (s.label === 'Today so far' ? { ...s, label: say(s.to, { weekday: 'short', day: 'numeric', month: 'short' }) } : s));
 }
+
+// ---------- kab zyada log likhte hain ----------
+export const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** 0 to 23 ko 9 pm jaisa. */
+export const hourText = (h: number) => `${h % 12 || 12} ${h % 24 < 12 ? 'am' : 'pm'}`;
+/** Server itwar se ginta hai (0), hum peer se: 7 qatarein, 24 khane. */
+export function gridOf(slots: Insights['hours']['slots']): number[][] {
+  const grid = WEEK.map(() => Array<number>(24).fill(0));
+  for (const { day, hour, n } of slots) grid[(day + 6) % 7]![hour] = n;
+  return grid;
+}
+/** Sab se zyada kab: din, aur woh teen ghante jin mein sab se zyada likha gaya. Bohat kam data ho to kuch nahi kehte. */
+export function busiest(grid: number[][]): { day: string; from: number } | null {
+  const days = grid.map((r) => r.reduce((a, b) => a + b, 0));
+  if (days.reduce((a, b) => a + b, 0) < 30) return null;
+  const hours = Array.from({ length: 24 }, (_, h) => [0, 1, 2].reduce((t, k) => t + grid.reduce((n, r) => n + r[(h + k) % 24]!, 0), 0));
+  return { day: WEEK[days.indexOf(Math.max(...days))]!, from: hours.indexOf(Math.max(...hours)) };
+}
+/** Aik jaisi cheezein jor kar, bari se chhoti; baqi sab "Other" mein. */
+export function ranksOf(list: { name: string; n: number }[], most = 5): { name: string; n: number }[] {
+  const by = new Map<string, number>();
+  for (const { name, n } of list) by.set(name, (by.get(name) ?? 0) + n);
+  const all = [...by].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  if (all.length <= most) return all;
+  return [...all.slice(0, most - 1), { name: 'Other', n: all.slice(most - 1).reduce((t, r) => t + r.n, 0) }];
+}
+export const partText = (n: number, of: number) => { const p = of ? (n / of) * 100 : 0; return p > 0 && p < 1 ? 'less than 1%' : `${Math.round(p)}%`; };
+
 /** Graph ke kinare par saaf number: 0, 5, 10. Jagah ho to poore MB ya GB. */
 export function ticksFor(most: number, whole: boolean): number[] {
   if (!whole && most >= 1024) { const unit = most >= GB ? GB : most >= MB ? MB : 1024; return ticksFor(most / unit, false).map((t) => t * unit); }
@@ -135,8 +144,12 @@ export function ticksFor(most: number, whole: boolean): number[] {
 // ---------- kis ne kya kiya ----------
 /** Rokne ke sath likha hua: kitne din, aur kyun. */
 export function termsOf(l: LogLine): string | null {
-  if (!l.more || !['suspend', 'block-ip', 'unblock-ip', 'seen'].includes(l.what)) return null;
+  if (!l.more || !['suspend', 'block-ip', 'unblock-ip', 'seen', 'export'].includes(l.what)) return null;
   try {
+    if (l.what === 'export') {
+      const { what, rows, format } = JSON.parse(l.more) as { what: string; rows: number; format: string };
+      return `${Object.hasOwn(FILES, what) ? FILES[what] : what}, ${format === 'xlsx' ? 'Excel' : format.toUpperCase()}${rows ? `, ${count(rows, 'row')}` : ''}`;
+    }
     if (l.what !== 'suspend') {
       const { ip, hours, why } = JSON.parse(l.more) as { ip?: string | null; hours?: number; why?: string | null };
       return [ip && ipText(ip), hours && `For ${hoursText(hours)}`, why].filter(Boolean).join('. ') || null;
@@ -147,19 +160,20 @@ export function termsOf(l: LogLine): string | null {
 }
 /** 1 hour, 7 days. */
 export const hoursText = (h: number) => (h < 24 ? count(h, 'hour') : count(Math.round(h / 24), 'day'));
+/** Nikali hui files ke naam. */
+export const FILES: Record<string, string> = { accounts: 'Accounts', account: 'One account', activity: 'Activity log', security: 'Security log', 'server-log': 'Server log', emails: 'Emails', report: 'Server report', chart: 'Chart' };
 const DID: Record<string, (l: LogLine) => string> = {
   note: () => 'wrote a note about', 'note-gone': () => 'deleted a note about', 'cancel-invite': () => 'cancelled an invite link',
   suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about', remove: () => 'deleted the account',
   'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
-  announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup',
+  announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup', export: () => 'downloaded a file',
   'block-ip': () => 'blocked an internet address', 'unblock-ip': () => 'unblocked an internet address', seen: (l) => (l.target ? 'marked an alert as seen, about' : 'marked an alert as seen'), 'show-email': () => 'opened the email address of',
   role: (l) => (l.more === 'admin' || l.more === 'moderator' ? `gave the ${ROLES[l.more]} role to` : 'took away the role of'), 'hand-over': () => 'handed the server over to',
 };
 export const didText = (l: LogLine) => (Object.hasOwn(DID, l.what) ? DID[l.what]!(l) : l.what);
-export const KINDS: Record<string, [string, string[]]> = {
-  all: ['Everything', []], accounts: ['Accounts', ['suspend', 'allow', 'log-out', 'remove', 'note', 'note-gone', 'show-email']], reports: ['Reports', ['dismiss']],
-  roles: ['Roles', ['role', 'hand-over']], security: ['Security', ['block-ip', 'unblock-ip', 'seen']], server: ['Server', ['cancel-invite', 'cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup']],
-};
+/** Khane; kaunsa kaam kis mein aata hai, yeh server jaanta hai (portal.js). */
+export const KINDS = { all: 'Everything', accounts: 'Accounts', reports: 'Reports', roles: 'Roles', security: 'Security', server: 'Server', exports: 'Downloads' };
+export type Kind = keyof typeof KINDS;
 export const initials = (name: string, username: string) => {
   const words = name.split(/\s+/).map((w) => /[\p{L}\p{N}]/u.exec(w)?.[0]).filter((c): c is string => !!c);
   const [a = username[0]!, z] = [words[0], words.length > 1 ? words.at(-1) : undefined];

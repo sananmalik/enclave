@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Role } from '../types';
-import { Accounts, Drawer } from './Accounts';
+import { AccountPage } from './Account';
+import { Accounts } from './Accounts';
 import { Activity } from './Activity';
 import { Announce } from './Announce';
-import { clockText, count, RANK, ROLES } from './facts';
+import { clockText, count, RANK, ROLES, timeText } from './facts';
 import { Find } from './Find';
 import { Invites } from './Invites';
 import { Overview } from './Overview';
@@ -12,22 +13,23 @@ import { Roles } from './Roles';
 import { Mails, Security, ServerLog } from './Logs';
 import { api, keyOf, openPhotos, Problem, type Data } from './server';
 import { ServerPage } from './ServerPage';
+import { forget, load as loadPage, nameOf, prefetch, useKept } from './store';
 import { Button, DeskContext, Face, Icon, Logo, type Answer, type Desk, type IconName, type Question } from './ui';
 
 const IDLE = 10 * 60_000; // itni der haath na lage to khud band
 const FRESH = 60_000; // khula ho to itni der baad khud taaza
-const PAGES: { id: string; title: string; icon: IconName; needs: Role; group?: string; words: string; Page: () => React.ReactNode }[] = [
+const PAGES: { id: string; title: string; icon: IconName; needs: Role; group?: string; words: string; warm?: string; Page: () => React.ReactNode }[] = [
   { id: 'overview', title: 'Overview', icon: 'overview', needs: 'moderator', words: 'dashboard graphs home health', Page: Overview },
-  { id: 'accounts', title: 'Accounts', icon: 'accounts', needs: 'moderator', group: 'People', words: 'users members suspend delete', Page: Accounts },
+  { id: 'accounts', title: 'Accounts', icon: 'accounts', needs: 'moderator', group: 'People', words: 'users members suspend delete', warm: 'admin-accounts?sort=name&size=50', Page: Accounts },
   { id: 'reports', title: 'Reports', icon: 'reports', needs: 'moderator', words: 'complaints', Page: Reports },
   { id: 'invites', title: 'Invite links', icon: 'invite', needs: 'admin', words: 'join sign up new account who can', Page: Invites },
   { id: 'roles', title: 'Team', icon: 'roles', needs: 'moderator', words: 'roles owner admin moderator', Page: Roles },
-  { id: 'security', title: 'Security log', icon: 'shield', needs: 'admin', group: 'Security', words: 'logins wrong password ip address block device history', Page: Security },
-  { id: 'activity', title: 'Activity log', icon: 'activity', needs: 'admin', words: 'history who did what team', Page: Activity },
+  { id: 'security', title: 'Security log', icon: 'shield', needs: 'admin', group: 'Security', words: 'logins wrong password ip address block device history', warm: 'admin-security', Page: Security },
+  { id: 'activity', title: 'Activity log', icon: 'activity', needs: 'admin', words: 'history who did what team', warm: 'admin-activity', Page: Activity },
   { id: 'announcement', title: 'Announcement', icon: 'announce', needs: 'admin', group: 'Server', words: 'message to everyone', Page: Announce },
   { id: 'server', title: 'Server', icon: 'server', needs: 'admin', words: 'backup space version memory disk', Page: ServerPage },
-  { id: 'log', title: 'Server log', icon: 'lines', needs: 'admin', words: 'errors warnings crash restart', Page: ServerLog },
-  { id: 'emails', title: 'Emails', icon: 'mail', needs: 'admin', words: 'email log codes sent failed resend', Page: Mails },
+  { id: 'log', title: 'Server log', icon: 'lines', needs: 'admin', words: 'errors warnings crash restart', warm: 'admin-server-log', Page: ServerLog },
+  { id: 'emails', title: 'Emails', icon: 'mail', needs: 'admin', words: 'email log codes sent failed resend', warm: 'admin-mails', Page: Mails },
 ];
 interface Me { username: string; name: string; role: Role }
 type Gate = { text: string; me?: Me };
@@ -46,6 +48,7 @@ export function Portal() {
   }, []);
   useEffect(() => void start(), [start]);
   const shut = useCallback((text: string) => {
+    forget(); // yaad rakha hua sab data bhi
     api('admin-close', {}).catch(() => {}); // server khud bhi 15 minute mein band kar deta hai
     setOpen(null);
     setGate((g) => ({ ...g, text }));
@@ -72,7 +75,7 @@ function GateCard({ text, me, onOpen, restart }: Gate & { onOpen(d: Data): void;
     await new Promise((r) => { setTimeout(r, 30); }); // key banane se pehle button badla hua dikhe
     try {
       await api('admin-open', { authKey: await keyOf(me!.username, value) });
-      onOpen(await api<Data>('admin'));
+      onOpen(await loadPage<Data>('admin'));
     } catch (err) {
       setBusy(false);
       if (err instanceof Problem && (err.code === 'signed_out' || err.code === 'not_admin')) return restart();
@@ -110,17 +113,21 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const [asking, setAsking] = useState<(Question & { done(answer: Answer | null): void }) | null>(null);
   const [finding, setFinding] = useState(false);
-  const [account, setAccount] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const [live, setLive] = useState(false);
+  const [slim, setSlim] = useKept('slim', false);
   const alive = useRef(true);
   const working = useRef(false);
   const main = useRef<HTMLElement>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
+  const version = useRef(first.version);
   const seen = useRef(first.reports.map((r) => r.id));
   const rung = useRef(first.server?.alerts.map((a) => a.key) ?? []);
   const load = useCallback(async () => {
-    const got = await api<Data>('admin');
+    const got = await loadPage<Data>('admin');
     if (!alive.current) return;
+    if (got.version !== version.current) return location.reload(); // server naya ho gaya: safha bhi naya
     const old = new Set(seen.current);
     seen.current = got.reports.map((r) => r.id);
     const more = seen.current.filter((id) => !old.has(id)).length;
@@ -131,6 +138,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
     else if (more) setNotice({ text: more === 1 ? 'A new report came in.' : `${more} new reports came in.`, bad: false });
     setData(got);
     setLoadedAt(Date.now());
+    setTick((n) => n + 1);
   }, []);
   /** Koi bhi ghalti: band ho gaya to password, login hi nahi to bata do, warna likh do. */
   const trouble = useCallback((e: unknown) => {
@@ -167,7 +175,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
     return () => clearTimeout(t);
   }, [notice]);
   useEffect(() => {
-    const move = () => { setHash(pageNow()); setNotice(null); setAccount(null); main.current?.scrollTo(0, 0); };
+    const move = () => { setHash(pageNow()); setNotice(null); main.current?.scrollTo(0, 0); };
     addEventListener('hashchange', move);
     return () => removeEventListener('hashchange', move);
   }, []);
@@ -206,32 +214,56 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
     return () => { off.abort(); clearInterval(t); };
   }, [shut, load, trouble]);
 
+  // Server ka ishara: kuch badla. Kya badla woh load() poochta hai, aur sirf wohi aata hai. Yeh raasta band ho to har minute wala chalta rehta hai.
+  useEffect(() => {
+    let source: EventSource | null = null;
+    let again = 0, soon = 0, missed = false;
+    const look = () => {
+      soon = 0;
+      if (document.hidden) { missed = true; return; }
+      if (working.current) { soon = window.setTimeout(look, 800); return; }
+      load().catch((e: unknown) => { if (!(e instanceof Problem && e.code === 'offline')) trouble(e); });
+    };
+    const open = () => {
+      source = new EventSource('/api/admin-live');
+      source.onopen = () => setLive(true);
+      source.onmessage = () => { soon ||= window.setTimeout(look, 150); };
+      source.onerror = () => { setLive(false); if (source?.readyState === EventSource.CLOSED) again = window.setTimeout(open, 15_000); };
+    };
+    const back = () => { if (!document.hidden && missed) { missed = false; look(); } };
+    document.addEventListener('visibilitychange', back);
+    open();
+    return () => { document.removeEventListener('visibilitychange', back); clearTimeout(again); clearTimeout(soon); source?.close(); };
+  }, [load, trouble]);
+
   const pages = PAGES.filter((p) => RANK[data.role] >= RANK[p.needs]);
-  const page = pages.find((p) => p.id === hash.split('?')[0]) ?? pages[0]!; // address mein kuch bhi likha ho, safha isi list se
+  const [place, about] = hash.split(/[/?]/);
+  const one = place === 'account' && !!about; // #account/<username>
+  const page = pages.find((p) => p.id === (one ? 'accounts' : place)) ?? pages[0]!; // address mein kuch bhi likha ho, safha isi list se
   const alerts = data.server?.alerts.length ?? 0;
-  const waiting = data.reports.length + alerts;
-  useEffect(() => { document.title = `${waiting ? `(${waiting}) ` : ''}${page.title} - Enclave Admin`; }, [page, waiting]);
-  const desk = useMemo<Desk>(() => ({ data, me, photos, run, ask, trouble, open: setAccount }), [data, me, photos, run, ask, trouble]);
-  const mine = data.accounts.find((a) => a.username === me);
+  const waiting = data.waiting + alerts;
+  useEffect(() => { document.title = `${waiting ? `(${waiting}) ` : ''}${one ? nameOf(about) : page.title} - Enclave Admin`; }, [page, waiting, one, about]);
+  const desk = useMemo<Desk>(() => ({ data, me, photos, run, ask, trouble, tick, live,
+    open: (username) => { location.hash = `account/${username}`; }, say: (text) => setNotice({ text, bad: false }), by: () => `Made by ${nameOf(me)}, ${timeText(Date.now())}` }), [data, me, photos, run, ask, trouble, tick, live]);
   return (
     <DeskContext value={desk}>
-      <div id="portal" className="portal" aria-busy={busy}>
+      <div id="portal" className={`portal${slim ? ' slim' : ''}`} aria-busy={busy}>
         <aside>
-          <a className="brand" href="#overview"><Logo /><span>Enclave</span><small>Admin</small></a>
+          <a className="brand" href="#overview" aria-label="Enclave Admin, overview"><Logo /><span>Enclave</span><small>Admin</small></a>
           <nav aria-label="Admin pages">
-            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined}><Icon name={p.icon} />{p.title}{p.id === 'reports' && data.reports.length > 0 && <b id="count" aria-label={count(data.reports.length, 'report')}>{data.reports.length}</b>}{p.id === 'security' && alerts > 0 && <b id="alert-count" aria-label={count(alerts, 'alert')}>{alerts}</b>}</a></Fragment>)}
+            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined} title={slim ? p.title : undefined} onPointerEnter={() => { if (p.warm) prefetch(p.warm); }}><Icon name={p.icon} /><span>{p.title}</span>{p.id === 'reports' && data.waiting > 0 && <b id="count" aria-label={count(data.waiting, 'report')}>{data.waiting}</b>}{p.id === 'security' && alerts > 0 && <b id="alert-count" aria-label={count(alerts, 'alert')}>{alerts}</b>}</a></Fragment>)}
           </nav>
-          <div className="mine"><Face username={me} name={mine?.name ?? me} /><span className="who"><strong dir="auto">{mine?.name ?? me}</strong><small>{ROLES[data.role]}</small></span>
+          <Theme />
+          <div className="mine"><a href={`#account/${me}`} aria-label="Your account"><Face username={me} /></a><span className="who"><strong dir="auto">{nameOf(me)}</strong><small>{ROLES[data.role]}</small></span>
             <Button id="lock" kind="icon" icon="lock" aria-label="Lock" title="Lock" onClick={() => shut('Locked. Enter your password to continue.')} /></div>
         </aside>
         <main ref={main} id="main">
-          <header className="top"><h1>{page.title}</h1>
+          <header className="top"><Button id="slim" kind="icon" icon="side" aria-pressed={slim} aria-label={slim ? 'Show the names in the menu' : 'Make the menu narrow'} title={slim ? 'Wide menu' : 'Narrow menu'} onClick={() => setSlim(!slim)} /><h1>{one ? 'Account' : page.title}</h1>
             <button type="button" id="find-all" className="find-all" onClick={() => setFinding(true)}><Icon name="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
-            <Button id="refresh" kind="icon" icon="refresh" disabled={busy} aria-label="Refresh" title={`Updated ${clockText(loadedAt)}. It updates by itself every minute.`} onClick={() => void run(async () => 'Up to date.')} /><a className="button" href="/"><Icon name="out" />Open Enclave</a></header>
-          <div id="view" key={hash.startsWith(page.id) ? hash : page.id}><page.Page /></div>
+            <Button id="refresh" kind="icon" icon="refresh" disabled={busy} aria-label="Refresh" title={`Updated ${clockText(loadedAt)}. It updates by itself.`} onClick={() => void run(async () => 'Up to date.')} /><a className="button" href="/"><Icon name="out" />Open Enclave</a></header>
+          <div id="view" key={one || hash.startsWith(page.id) ? hash : page.id}>{one ? <AccountPage /> : <page.Page />}</div>
         </main>
         <div className="notices" role="status">{notice && <p id="notice" className={notice.bad ? 'bad' : ''}><Icon name={notice.bad ? 'warn' : 'check'} /><span>{notice.text}</span><Button kind="icon" icon="close" aria-label="Close" onClick={() => setNotice(null)} /></p>}</div>
-        {account && <Drawer key={account} username={account} close={() => setAccount(null)} />}
         {finding && <Find places={pages} close={() => setFinding(false)} />}
         {asking && <Ask {...asking} close={(answer) => { asking.done(answer); setAsking(null); }} />}
       </div>
@@ -266,4 +298,16 @@ function Ask({ title, text, yes, danger, word, password, suspend, block, close }
       </form>
     </dialog>
   );
+}
+
+type Look = 'system' | 'light' | 'dark';
+/** Portal ka apna rang. Chuna na ho to chat app wala, warna computer ka. */
+function Theme() {
+  const [look, setLook] = useKept<Look>('theme', (localStorage.getItem('baithak.theme') as Look | null) ?? 'system');
+  const choose = (to: Look) => {
+    setLook(to);
+    const go = () => { if (to === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = to; };
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
+  };
+  return <div className="theme" role="group" aria-label="Colours">{([['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['system', 'screen', 'Same as this computer']] as const).map(([id, icon, label]) => <button key={id} type="button" data-theme-is={id} aria-pressed={look === id} aria-label={label} title={label} onClick={() => choose(id)}><Icon name={icon} /></button>)}</div>;
 }

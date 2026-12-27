@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import type { Role } from '../types';
 import { useDeeds } from './deeds';
-import { count, pickAccounts, RANK, rank, ROLES } from './facts';
+import { count, RANK, rank, ROLES } from './facts';
+import type { Account, Page } from './server';
+import { urlOf, useData } from './store';
+import { useSearch } from './table';
 import { Button, Card, Here, Icon, Person, RoleTag, Tabs, useDesk } from './ui';
 
 const CAN: [string, Role][] = [
-  ['See accounts and the overview', 'moderator'], ['Review and dismiss reports', 'moderator'], ['Write team notes about accounts', 'moderator'], ['Suspend accounts and log them out', 'moderator'],
-  ['Delete accounts', 'admin'], ['Change who can join, and cancel invite links', 'admin'], ['Publish announcements', 'admin'], ['Start a backup', 'admin'], ['See the activity log', 'admin'],
+  ['See accounts and the overview, and export them', 'moderator'], ['Review and dismiss reports', 'moderator'], ['Write team notes about accounts', 'moderator'], ['Suspend accounts and log them out', 'moderator'],
+  ['Delete accounts', 'admin'], ['Change who can join, and cancel invite links', 'admin'], ['Publish announcements', 'admin'], ['Start a backup', 'admin'], ['See the activity, security and server logs', 'admin'], ['See internet addresses and block them', 'admin'],
+  ['Open the full email address of an account', 'owner'],
   ['Give and take away roles', 'owner'], ['Hand the server over', 'owner'],
 ];
 const ORDER: Role[] = ['owner', 'admin', 'moderator'];
@@ -14,7 +18,7 @@ export function Roles() {
   const { data } = useDesk();
   const deeds = useDeeds();
   const owner = data.role === 'owner';
-  const staff = data.accounts.filter((a) => a.role).sort((a, b) => rank(b.role) - rank(a.role) || a.name.localeCompare(b.name));
+  const staff = data.team.toSorted((a, b) => rank(b.role) - rank(a.role) || a.name.localeCompare(b.name));
   const [next, setNext] = useState('');
   const heirs = staff.filter((a) => a.role !== 'owner' && !a.suspended);
   return (
@@ -40,22 +44,20 @@ export function Roles() {
 
 /** Naam likho, shakhs chuno, role do. */
 function Give() {
-  const { data } = useDesk();
   const deeds = useDeeds();
-  const [word, setWord] = useState('');
-  const [who, setWho] = useState<string | null>(null);
+  const { word, setWord, q, setNow } = useSearch();
+  const [chosen, setChosen] = useState<Account | null>(null);
   const [role, setRole] = useState<'admin' | 'moderator'>('moderator');
-  const open = data.accounts.filter((a) => !a.role && !a.suspended);
-  const list = word.trim() ? pickAccounts(open, { word, show: 'all', sort: 'name', down: false }).slice(0, 5) : [];
-  const chosen = open.find((a) => a.username === who);
+  const { got, old } = useData<Page<Account>>(urlOf('admin-accounts', { show: 'free', q, size: 5 }));
+  const list = word.trim() && q ? got?.rows ?? [] : [];
   return (
     <Card title="Give someone a role">
-      {chosen ? <div className="chosen"><Person username={chosen.username} /><Button kind="icon" icon="close" aria-label="Choose someone else" onClick={() => setWho(null)} /></div> : <>
+      {chosen ? <div className="chosen"><Person username={chosen.username} /><Button kind="icon" icon="close" aria-label="Choose someone else" onClick={() => setChosen(null)} /></div> : <>
         <label className="search"><Icon name="search" /><input id="give-find" type="search" placeholder="Search name or username" aria-label="Search for a person" autoComplete="off" value={word} onChange={(e) => setWord(e.target.value)} /></label>
-        {list.length > 0 && <ul className="rows picks">{list.map((a) => <li key={a.username}><button type="button" data-give={a.username} onClick={() => setWho(a.username)}><Person username={a.username} /></button></li>)}</ul>}
-        {word.trim() && !list.length && <p className="soft">Nobody matches. Suspended accounts cannot get a role.</p>}</>}
+        {list.length > 0 && <ul className="rows picks">{list.map((a) => <li key={a.username}><button type="button" data-give={a.username} onClick={() => setChosen(a)}><Person username={a.username} /></button></li>)}</ul>}
+        {q && word.trim() === q && !old && got && !list.length && <p className="soft">Nobody matches. Suspended accounts cannot get a role.</p>}</>}
       <Tabs id="give-role" label="Role" value={role} onChange={(v) => setRole(v)} options={[['moderator', 'Moderator'], ['admin', 'Admin']]} />
-      <Button id="give" kind="main" disabled={!chosen} onClick={() => void deeds.setRole(chosen!.username, role).then((done) => { if (done) { setWho(null); setWord(''); } })}>Give role</Button>
+      <Button id="give" kind="main" disabled={!chosen} onClick={() => void deeds.setRole(chosen!.username, role).then((done) => { if (done) { setChosen(null); setNow(''); } })}>Give role</Button>
     </Card>
   );
 }
