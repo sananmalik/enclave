@@ -65,6 +65,20 @@ it('doosri tab ka log out, wapas login aur koi aur account pehchana jata hai', a
   await b.set({ username: 'sara', secretKey: sara.secretKey });
   expect(a.get()).toBeNull();
 });
+it('doosri tab mein naya login ho chuka: purani tab sirf khud nikalti hai, naya login rehta hai', async () => {
+  const a = await tab();
+  await a.set({ username: 'ali', secretKey: ali.secretKey });
+  const b = await tab();
+  await b.load();
+  b.clear();
+  expect(a.owner()).toBeNull();
+  await b.set({ username: 'sara', secretKey: sara.secretKey });
+  expect(a.owner()).toBe('sara');
+  a.leave();
+  expect(a.last()).toBeNull();
+  expect(b.get()?.secretKey).toBe(sara.secretKey);
+  expect((await (await tab()).load())?.secretKey).toBe(sara.secretKey);
+});
 it('log out par taala bhi mit jata hai: purana dabba phir nahi khulta', async () => {
   const a = await tab();
   await a.set({ username: 'ali', secretKey: ali.secretKey });

@@ -5,6 +5,7 @@ import { MOODS, moodNow, type MoodId } from '../lib/mood';
 import { toast, usePhone } from '../lib/motion';
 import { PLACES, type Page, type Place } from '../lib/places';
 import { api, codeOf, errorText } from '../lib/net';
+import { session } from '../lib/session';
 import { loadUsage, useUsage } from '../state/library';
 import { unsent } from '../state/outbox';
 import { closeSettings, goSettings, loadDevices } from '../state/settings';
@@ -13,7 +14,7 @@ import { setMood, signOut } from '../state/sync';
 import { Dock } from '../screens/Nav';
 import { Avatar, Button, Icon, IconButton, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
-import { Install } from '../ui/Install';
+import { inApp, Install } from '../ui/Install';
 import { Group, Inside, Opt } from '../ui/Set';
 import { AboutPage } from './About';
 import { needsHelp, Notifications, useHealth } from './Notifications';
@@ -111,7 +112,8 @@ function Menu({ shown }: { shown: Page | null }) {
   const left = guards?.filter((g) => !g.ok).length ?? 0;
   const here = (page: Page) => ({ id: `settings-${page}`, 'aria-current': shown === page ? 'page' as const : undefined, onClick: () => goSettings(page) });
   const logout = async () => {
-    if (unsent() && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
+    const left = unsent() ? 'Some messages have not been sent yet, and they will be lost.' : session.get()?.guest ? 'Nothing stays on this device.' : 'You will need your password to come back.';
+    if (!await ask(inApp() ? left : `${left} Every Enclave tab in this browser logs out too.`, 'Log out', true, 'Log out of Enclave?')) return;
     try {
       await api('logout', {});
     } catch (e) {

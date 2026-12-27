@@ -47,12 +47,12 @@ export async function openShelf() {
     store = opened;
   } catch { /* private window */ }
 }
-/** Log out: poori almari khatam. */
-export function closeShelf() {
+/** Log out: poori almari khatam. shared na ho to sirf is tab ki yaad se: almari ab doosri tab ke login ki hai. */
+export function closeShelf(shared: boolean) {
   store = null;
   all.clear();
   waiting = 0;
-  if (typeof caches !== 'undefined') caches.delete(NAME).catch(() => {});
+  if (shared && typeof caches !== 'undefined') caches.delete(NAME).catch(() => {});
 }
 
 // Kaun si file kis message ki hai. Sirf yehi rakhi jati hain: view-once, stories aur wall ka yahan zikr hi nahi hota.

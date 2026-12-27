@@ -33,7 +33,7 @@ export interface Ui {
   preview: File[] | null;
   camera: 'chat' | 'face' | null; // tasveer kis ke liye
   group: { chat: string | null } | null;
-  confirm: { text: string; yes: string; danger: boolean } | null;
+  confirm: { text: string; yes: string; danger: boolean; title?: string } | null;
   settings: SettingsPage | null;
   character: boolean; // apna character banana
   birthday: boolean; // apni saalgirah chunna
@@ -160,9 +160,10 @@ export const useMe = () => useApp((s) => s.me!);
 
 // Sawal: jawab dialog band hone par milta hai.
 let answer: ((yes: boolean) => void) | null = null;
-export function ask(text: string, yes: string, danger = true): Promise<boolean> {
+/** title: bara sawal, apne kirdaar ke saath. */
+export function ask(text: string, yes: string, danger = true, title?: string): Promise<boolean> {
   answer?.(false);
-  set({ confirm: { text, yes, danger } });
+  set({ confirm: { text, yes, danger, title } });
   return new Promise((resolve) => { answer = resolve; });
 }
 export function answered(yes: boolean) {

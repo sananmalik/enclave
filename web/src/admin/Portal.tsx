@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { isLogin, session } from '../lib/session';
 import type { Role } from '../types';
 import { AccountPage } from './Account';
 import { Accounts } from './Accounts';
@@ -41,6 +42,8 @@ type Gate = { text: string; me?: Me };
 export function Portal() {
   const [gate, setGate] = useState<Gate>({ text: 'Loading…' });
   const [open, setOpen] = useState<Data | null>(null); // null: band hai
+  const who = useRef<string | null>(null);
+  useEffect(() => { who.current = gate.me?.username ?? null; }, [gate]);
   const start = useCallback(async () => {
     setOpen(null);
     try {
@@ -51,6 +54,12 @@ export function Portal() {
     }
   }, []);
   useEffect(() => void start(), [start]);
+  // Doosri tab mein log out hua, ya kisi aur account se login: yeh safha us account ka nahi raha.
+  useEffect(() => {
+    const onLogin = (e: StorageEvent) => { if (isLogin(e) && session.owner() !== who.current) { forget(); void start(); } };
+    addEventListener('storage', onLogin);
+    return () => removeEventListener('storage', onLogin);
+  }, [start]);
   const shut = useCallback((text: string) => {
     forget(); // yaad rakha hua sab data bhi
     api('admin-close', {}).catch(() => {}); // server khud bhi 15 minute mein band kar deta hai

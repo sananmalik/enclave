@@ -62,9 +62,9 @@ export function forgetFile(id: string) {
   urls.get(id)?.then((f) => URL.revokeObjectURL(f.url), () => {});
   urls.delete(id);
 }
-export function forgetFiles() {
+export function forgetFiles(shared: boolean) {
   stopTransfers();
-  closeShelf();
+  closeShelf(shared);
   for (const job of urls.values()) job.then((f) => URL.revokeObjectURL(f.url), () => {});
   urls.clear();
   for (const job of small.values()) job.then((url) => URL.revokeObjectURL(url), () => {});

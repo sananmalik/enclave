@@ -19,7 +19,7 @@ import { keepDrafts } from './state/drafts';
 import { finishRecording } from './state/recorder';
 import { get, set } from './state/store';
 import type { FreshList } from './types';
-import { heardElsewhere, openFromOutside, setWanted, signOut, start, watchConnection, groupLink } from './state/sync';
+import { heardElsewhere, openFromOutside, setWanted, signOut, start, watchConnection, groupLink, watchLogin } from './state/sync';
 import { watchTheme } from './state/theme';
 import { Boundary } from './ui/Boundary';
 import { watchInstall } from './ui/Install';
@@ -99,17 +99,20 @@ addEventListener('hashchange', () => {
 });
 api<{ join: string; mail?: boolean }>('info').then(({ join, mail }) => set({ joinOpen: join === 'open', mailOn: !!mail }), () => {});
 
-// Login kholne aur encryption ki file aane tak list ki request nikal chuki hoti hai.
-const early = session.any() ? api<FreshList>(listPath()) : null;
-early?.catch(() => {});
-if (!early || !await session.load()) {
-  if (early) signOut(); // likha tha magar khula nahi: us ka adhoora saman bhi hatao
-  set({ phase: 'auth', auth: invite ? 'signup' : 'login', inviteCode: invite });
-} else {
+/** Is browser mein likhe hue login se andar: safha khulne par, ya jab doosri tab mein login ho. */
+let entering = false;
+async function enter(code = '') {
+  // Login kholne aur encryption ki file aane tak list ki request nikal chuki hoti hai.
+  const early = session.any() ? api<FreshList>(listPath()) : null;
+  early?.catch(() => {});
+  if (!early || !await session.load()) {
+    if (early) signOut(); // likha tha magar khula nahi: us ka adhoora saman bhi hatao
+    return set({ phase: 'auth', auth: code ? 'signup' : 'login', inviteCode: code });
+  }
   try {
     await crypt.ready;
     await start(early);
-    linkWhileSignedIn(invite);
+    linkWhileSignedIn(code);
   } catch (e) {
     if (codeOf(e) === 'signed_out') signOut();
     else {
@@ -121,3 +124,9 @@ if (!early || !await session.load()) {
     }
   }
 }
+watchLogin(() => {
+  if (entering) return;
+  entering = true;
+  void enter().finally(() => { entering = false; });
+});
+await enter(invite);

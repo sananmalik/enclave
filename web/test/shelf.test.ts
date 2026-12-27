@@ -25,7 +25,7 @@ const own = (id: number, chat = 'a:b', ends = 0) => ({ chat, id, ends });
 const bytes = (n: number, fill = 7) => new Uint8Array(n).fill(fill);
 
 let turn = 0; // mite hue message yaad rehte hain: har test ke apne number
-beforeEach(async () => { full = false; closeShelf(); await settle(); await openShelf(); turn += 100; });
+beforeEach(async () => { full = false; closeShelf(true); await settle(); await openShelf(); turn += 100; });
 
 test('pata: likha hua wapas wohi, aur kharab pata null', () => {
   const k: Kept = { chat: 'g:abc_-', id: 12, ends: 0, size: 99, at: 5 };
@@ -83,7 +83,7 @@ test('waqt poora: na dikhti hai na rehti hai', async () => {
 test('log out aur "clear": kuch nahi bachta, raste wali file bhi nahi', async () => {
   keepFile('x', bytes(5), own(turn)); await settle(); emptyShelf(); await settle();
   expect(shelfSize().files).toBe(0);
-  keepFile('y', bytes(5), own(turn + 1)); closeShelf(); await settle();
+  keepFile('y', bytes(5), own(turn + 1)); closeShelf(true); await settle();
   expect(disk.get('enclave-files')?.size ?? 0).toBe(0);
   keepFile('z', bytes(5), own(turn + 2)); await settle();
   expect(isKept('z')).toBe(false);
