@@ -20,11 +20,12 @@ import { StoryMaker, StoryViewer } from './dialogs/Story';
 import { LockScreen, PinDialog } from './dialogs/Lock';
 import { ChangePassword, DeleteAccount, EmailAddress } from './dialogs/Account';
 import { Settings } from './dialogs/Settings';
-import { shift, useWide } from './lib/motion';
+import { onPhone, shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
 import { Sidebar } from './screens/Sidebar';
-import { useApp } from './state/store';
+import { get, useApp } from './state/store';
+import { land } from './lib/landing';
 import { session } from './lib/session';
 import { HomeGhost } from './ui/Ghost';
 
@@ -38,7 +39,9 @@ export function App() {
   }, [phase]);
   const ghost = late && phase === 'boot';
   useLayoutEffect(() => {
-    document.getElementById('boot')!.hidden = phase !== 'boot' || ghost;
+    const boot = document.getElementById('boot')!;
+    if (phase === 'boot' && !ghost) boot.hidden = false;
+    else land(boot, get().locked || (!!get().current && onPhone())); // tala ya chat upar ho to logo ki jagah nazar nahi aati
     if (phase === 'boot') return;
     document.documentElement.dataset.ready = ''; // theme.js ko: app chal pari
     sessionStorage.removeItem('baithak.boot');

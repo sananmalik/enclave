@@ -107,7 +107,7 @@ export function passage(way: Way, tint: string, room: DOMRect, door: () => Eleme
 /** Kamra tang ya khula hua: andar ki cheezein nayi jagah tak khisakti hain. */
 export function shift(app: HTMLElement, flag: string) {
   if (calm()) return;
-  const parts = [...app.querySelectorAll<HTMLElement>('.scroll, #composer, #context')];
+  const parts = [...app.querySelectorAll<HTMLElement>('.scroll, #composer')];
   const x = () => parts.map((p) => p.getBoundingClientRect()).map((r) => r.x + r.width / 2);
   const now = x();
   app.classList.toggle(flag);

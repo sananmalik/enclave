@@ -3,7 +3,10 @@
 import { readFileSync } from 'node:fs';
 
 const API = 'https://api.resend.com/emails';
-const LOGO = readFileSync(new URL('./public/icon-192.png', import.meta.url)).toString('base64');
+// Khat ke upar ki tasveer: naam aur kirdaar. Email ke andar hi jati hai, is liye kholne par kahin se kuch mangwana nahi parta.
+const TOP = { signup: 'people', have: 'people', reset: 'key', password: 'lock', email: 'letter', moved: 'letter' };
+const SKY = { people: '#c3e0fb', key: '#f9bdb1', lock: '#f9bdb1', letter: '#334480' }; // tasveer band ho to yeh rang
+const ART = Object.fromEntries(Object.keys(SKY).map((name) => [name, readFileSync(new URL(`./mail/${name}.png`, import.meta.url)).toString('base64')]));
 const RETRY = [1000, 4000];
 
 /** Saada pata. Bracket, comma aur quotes nahi: woh aik khane mein do pate likhne ke kaam aate hain. */
@@ -28,27 +31,30 @@ const NOTE = {
 export function letter(kind, { who = '', to = '', code = '', site = '' } = {}) {
   const [subject, title, first, last] = (CODE[kind] ?? NOTE[kind]).map((t) => t.replace('{who}', who).replace('{to}', to));
   const digits = code && `${code.slice(0, 3)} ${code.slice(3)}`;
+  const font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+  const top = TOP[kind];
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${safe(subject)}</title>
 <style>
 :root { color-scheme: light dark; }
-@media (max-width: 480px) { .card { padding: 28px 22px !important; } .code { font-size: 36px !important; } }
-@media (prefers-color-scheme: dark) { .page { background: #10131c !important; } .card { background: #1b2030 !important; } .ink { color: #f3f4f8 !important; } .soft { color: #a9b0c3 !important; } .code { background: #2a3350 !important; color: #ffffff !important; } }
+@media (max-width: 480px) { .in { padding: 25px 22px 26px !important; } .code { font-size: 38px !important; } }
+@media (prefers-color-scheme: dark) { .page { background: #0e1429 !important; } .card { background: #1c2444 !important; } .ink { color: #eff2fb !important; } .soft { color: #a5afd0 !important; } .box { background: #3b3016 !important; } .code { color: #ffd05c !important; } .note { background: #232c4e !important; } }
 </style></head>
-<body class="page" style="margin:0;padding:0;background:#eef1f8;">
+<body class="page" style="margin:0;padding:0;background:#eef3fa;">
 <div style="display:none;max-height:0;overflow:hidden;">${safe(code ? 'It works for 10 minutes.' : first)}</div>
-<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f8;"><tr><td align="center" style="padding:32px 14px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-<tr><td align="center" style="padding:0 0 18px;"><img src="cid:logo" width="56" height="56" alt="" style="display:block;border-radius:14px;"><div class="ink" style="padding-top:10px;font-size:20px;font-weight:700;color:#171b2a;">Enclave</div></td></tr>
-<tr><td class="card" style="padding:34px 36px;border-radius:22px;background:#ffffff;">
-<h1 class="ink" style="margin:0 0 10px;font-size:23px;line-height:1.3;font-weight:700;color:#171b2a;">${safe(title)}</h1>
-<p class="ink" style="margin:0;font-size:16px;line-height:1.55;color:#171b2a;">${safe(first)}</p>${code && `
-<div class="code" style="margin:24px 0 12px;padding:20px 8px;border-radius:16px;background:#e8edfc;text-align:center;font-family:Consolas,Menlo,'Courier New',monospace;font-size:42px;line-height:1.1;font-weight:700;letter-spacing:4px;white-space:nowrap;color:#2445b0;">${digits}</div>
-<p class="soft" style="margin:0;text-align:center;font-size:15px;color:#5d6478;">Works for 10 minutes, one time.</p>`}
-<p class="soft" style="margin:24px 0 0;font-size:14px;line-height:1.55;color:#5d6478;">${safe(last)}</p>
-</td></tr>
-<tr><td class="soft" align="center" style="padding:18px 10px 0;font-size:13px;line-height:1.5;color:#5d6478;">Sent automatically${site && ` by ${safe(site)}`}. Replies are not read.</td></tr>
-</table></td></tr></table></body></html>`;
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" style="background:#eef3fa;"><tr><td align="center" style="padding:28px 14px;">
+<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:26px;overflow:hidden;${font}">
+<tr><td style="padding:0;border-radius:26px 26px 0 0;background:${SKY[top]};font-size:26px;font-weight:800;color:${top === 'letter' ? '#ffffff' : '#1e2547'};"><img src="cid:top" width="480" alt="Enclave" style="display:block;width:100%;height:auto;border:0;border-radius:26px 26px 0 0;"></td></tr>
+<tr><td class="in" style="padding:30px 36px 32px;">
+<h1 class="ink" style="margin:0 0 8px;font-size:25px;line-height:1.25;font-weight:800;color:#1e2547;">${safe(title)}</h1>
+<p class="ink" style="margin:0;font-size:16px;line-height:1.55;color:#1e2547;">${safe(first)}</p>${code && `
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0;"><tr><td class="box" align="center" style="padding:19px 8px 16px;border-radius:20px;background:#ffefc2;">
+<div class="code" style="font-family:Consolas,Menlo,'Courier New',monospace;font-size:44px;line-height:1.1;font-weight:700;letter-spacing:4px;white-space:nowrap;color:#1e2547;">${digits}</div>
+<div class="soft" style="padding-top:7px;font-size:14px;color:#555f82;">Works for 10 minutes, one time.</div></td></tr></table>`}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;"><tr><td class="note soft" style="padding:13px 16px;border-radius:16px;background:#eef3fa;font-size:14px;line-height:1.5;color:#555f82;">${safe(last)}</td></tr></table>
+</td></tr></table>
+<div class="soft" style="padding:16px 10px 0;font-size:13px;line-height:1.5;color:#555f82;${font}">Sent automatically${site && ` by ${safe(site)}`}. Replies are not read.</div>
+</td></tr></table></body></html>`;
   const text = [title, first, ...(code ? [digits, 'Works for 10 minutes, one time.'] : []), last, `Enclave${site && ` (${site})`}`].join('\n\n');
   return { subject: code ? `${digits} is your Enclave code` : subject, html, text };
 }
@@ -61,7 +67,7 @@ export function createMailer({ key = '', from = '', daily = 100, monthly = 3000,
     on: !!key && !!site, daily, monthly, failed: () => failed,
     /** true: Resend ne le li. Na li to tell ko wajah. Masroof ho ya jawab na de to do dafa aur; pehchan (Idempotency-Key) wohi, is liye do nahi jatin. */
     async send(kind, to, facts, id, tell = () => {}) {
-      const body = JSON.stringify({ from, to: [to], ...letter(kind, { ...facts, site }), attachments: [{ filename: 'logo.png', content: LOGO, content_type: 'image/png', content_id: 'logo' }] });
+      const body = JSON.stringify({ from, to: [to], ...letter(kind, { ...facts, site }), attachments: [{ filename: 'enclave.png', content: ART[TOP[kind]], content_type: 'image/png', content_id: 'top' }] });
       for (let turn = 0; ; turn++) {
         let why;
         let again = true;

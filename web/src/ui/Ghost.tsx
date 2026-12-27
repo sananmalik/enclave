@@ -1,10 +1,11 @@
 // Jab tak asli cheez aaye, us ki jagah us jaisi shakal: soye hue saaye, bulbule, qataarein.
 // Pehle lamhe kuch nahi dikhta (style.css, .ghosts): tez internet par yeh jhalak kar shor na machaye.
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '../state/store';
 import { greeting } from '../lib/format';
 import { usePhone } from '../lib/motion';
-import { Icon, type IconName } from './basics';
+import { homeCards } from '../lib/local';
+import { Icon, Logo, Wordmark, type IconName } from './basics';
 import { BODY } from './shape';
 
 const Ghosts = ({ id, className, children }: { id: string; className: string; children: ReactNode }) => (
@@ -33,12 +34,15 @@ export function HomeGhost() {
   const compact = useApp((s) => s.compact);
   const phone = usePhone();
   const nav = (icon: IconName, name: string, on = false) => <button type="button" className="nav" id={`tab-${name.toLowerCase()}`} disabled aria-pressed={on}><Icon name={icon} /><span>{name}</span></button>;
+  const [cards] = useState(() => (compact ? 0 : Math.min(3, homeCards.last())));
+  const hello = greeting(new Date().getHours());
   const me = <span className="my-door ghosts"><span className="avatar small"><Face /></span></span>;
   return (
     <div className="app"><aside className="side">
-      {!phone && <div className="rail" aria-hidden="true">{me}{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}{nav('board', 'Wall')}</div>}
-      <div className="floor"><div className={`chats calm${compact ? ' compact' : ''}`}>
-        <header className="salam"><div className="salam-words"><h1>{greeting(new Date().getHours())}</h1><p className="tally">Opening your chats</p></div>{phone && me}</header>
+      {!phone && <div className="rail" aria-hidden="true"><span className="home-mark"><Logo /><b>Enclave</b></span>{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}{nav('board', 'Wall')}<span className="rail-gap" />{me}</div>}
+      <div className="floor"><div className={`chats calm${compact ? ' compact' : ''}${cards ? '' : ' calm'}`}>
+        <header className="salam"><div className="salam-words"><h1>{phone ? <span className="head-mark"><Logo /><Wordmark /></span> : hello}</h1><p className="tally">{phone ? hello : 'Opening your chats'}</p></div>{phone && me}</header>
+        {cards > 0 && <div className="ghosts cards" aria-hidden="true">{Array.from({ length: cards }, (_, i) => <div key={i} className={`row-chat card k${[4, 1, 2][i]}`} style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide="44%" /><Bar wide="76%" /></span></div>)}</div>}
         <div className="sift" aria-hidden="true" />
         <Ghosts id="home-ghost" className="rows">
           {NAMES.map((wide, i) => <div key={i} className="row-chat" style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide={wide} /><Bar wide="84%" /></span></div>)}

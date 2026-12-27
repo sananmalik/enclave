@@ -6,6 +6,7 @@ COPY --chown=node:node package.json package-lock.json ./
 USER node
 RUN npm ci --omit=dev
 COPY --chown=node:node *.js ./
+COPY --chown=node:node mail ./mail
 COPY --chown=node:node public ./public
 ENV DB_PATH=/data/baithak.db PORT=3000
 EXPOSE 3000

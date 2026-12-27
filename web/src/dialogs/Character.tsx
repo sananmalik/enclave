@@ -5,7 +5,7 @@ import { calm, move, SPRING, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { set, useApp, useMe } from '../state/store';
 import { resync, saveProfile } from '../state/sync';
-import { Avatar, Button, IconButton } from '../ui/basics';
+import { Avatar, Button, Doing, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 
 const close = () => set({ character: false });
@@ -52,7 +52,7 @@ function Maker() {
       {tab === 'colour' && <p className="hint">Chats with you take this colour too. With Automatic, each chat keeps its own colour.</p>}
       {me.photo && <p className="hint">Saving replaces your profile photo with this character.</p>}
       <div className="row">
-        <Button id="character-save" className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button>
+        <Button id="character-save" className="primary" disabled={busy} onClick={() => void save()}>{busy ? <Doing>Saving</Doing> : 'Save'}</Button>
         <Button id="character-surprise" className="quiet" onClick={() => wear(surprise())}>Surprise me</Button>
         <Button id="character-first" className="quiet" disabled={same(look, first)} onClick={() => wear(first)}>Original</Button>
       </div>

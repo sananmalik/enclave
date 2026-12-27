@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { minutes } from '../lib/format';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
@@ -10,9 +10,11 @@ import { CANCEL_AT, finishRecording, holdToRecord, LIMIT, pauseRecording, record
 import { membersOf, personName, previewIn } from '../state/select';
 import { emptyDraft, endEdit, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
-import { Button, Icon, IconButton } from '../ui/basics';
+import { Button, Face, Icon, IconButton } from '../ui/basics';
 import { EmojiPicker, warmEmoji } from '../ui/EmojiPicker';
 import { Callers, choicesFor, written, type Choice } from './Mention';
+
+const TWO_LINES = 56; // aik satar 28 hai, upar neeche 14
 
 export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const { text, reply, edit } = useApp((s) => s.drafts.get(chat.id) ?? emptyDraft);
@@ -24,7 +26,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const slowed = chat.kind === 'group' && chat.slow > 0 && chat.owner !== me && !chat.admins.includes(me ?? '');
   const box = useRef<HTMLTextAreaElement>(null);
   const mouse = useRef(false);
-  const last = useRef({ length: 0, line: Infinity }); // pichhli likhai kitni lambi thi, aur khaali khane ki unchai
+  const last = useRef({ length: 0, line: Infinity, tall: 0 }); // pichhli likhai kitni lambi thi, aur khaali khane ki unchai
   const group = chat.kind === 'group';
   // @ ke baad jo likha ja raha hai; null = koi naam nahi likha ja raha
   const [word, setWord] = useState<string | null>(null);
@@ -54,8 +56,13 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     // Poora naapna mehnga hai (lambi chat ka layout bhi dobara banta hai): sirf tab jab likhai khane se bahar ho, ya pehle se kam hui ho.
     const less = text.length < last.current.length;
     last.current.length = text.length;
-    if (!outside && t.style.height && t.scrollHeight <= t.clientHeight && !(less && t.clientHeight > last.current.line)) return;
+    // Do satrein hui: likhai poori chaurai le leti hai, buttons neeche (.box[data-tall]). Wapsi sirf tab jab likhai us se bhi kam ho jaye: warna aik harf par baar baar badalta.
+    const room = t.parentElement!;
+    const back = last.current.tall > 0 && text.length < last.current.tall;
+    if (back) { last.current.tall = 0; delete room.dataset.tall; }
+    if (!back && !outside && t.style.height && t.scrollHeight <= t.clientHeight && !(less && t.clientHeight > last.current.line)) return;
     t.style.height = 'auto';
+    if (!last.current.tall && t.scrollHeight > TWO_LINES) { last.current.tall = text.length; room.dataset.tall = ''; }
     const high = Math.min(t.scrollHeight, 132);
     if (high) last.current.line = Math.min(last.current.line, high);
     t.style.height = `${high}px`;
@@ -92,12 +99,15 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   };
   const hasText = !!text.trim();
   const about2 = edit ?? reply;
-  return (
-    <>
-      <div id="context" className="context" hidden={!about2}>
-        <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewIn(get(), chat, about2.content)}</span></div>
+  const strip = about2 && (
+      <div id="context" className="context">
+        {edit ? <Icon name="edit" /> : <Face username={reply!.from} />}
+        <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{previewIn(get(), chat, about2.content)}</span></div>
         <IconButton id="context-close" icon="close" label="Cancel" onClick={() => (edit ? endEdit(chat.id) : patchDraft(chat.id, { reply: null }))} />
       </div>
+  );
+  return (
+    <>
       {(hushed || slowed) && (
         <div id="send-notes" className="send-notes">
           {hushed && <span className="chip">🔕 Sending without sound<IconButton icon="close" label="Turn off silent sending" onClick={() => toggleHush(chat.id)} /></span>}
@@ -108,6 +118,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
       <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
+          {!recording && strip}
           <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onPointerEnter={() => { warmEmoji().catch(() => {}); }} onClick={() => set({ emoji: !get().emoji })} />
           <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={reply ? 'Reply' : 'Message'} aria-label="Message" disabled={blocked}
             aria-autocomplete={group ? 'list' : undefined} aria-controls={choices.length ? 'mention-list' : undefined} aria-activedescendant={choices.length ? `mention-${Math.min(at, choices.length - 1)}` : undefined}
@@ -139,9 +150,9 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
         <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>
         <Button id="mic" className="primary send" aria-label="Record a voice note" title="Record a voice note" hidden={hasText || !!edit} onContextMenu={(e) => e.preventDefault()}
           // Daba kar bolna sirf ungli se. Mouse aur keyboard: aik click, phir haath khali.
-          onPointerDown={(e) => { mouse.current = e.pointerType === 'mouse'; if (!mouse.current && e.button === 0 && !blocked) holdToRecord(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch'); }} onClick={(e) => { if (mouse.current || !e.detail) void record(); }}><Icon name="mic" /></Button>
+          onPointerDown={(e) => { mouse.current = e.pointerType === 'mouse'; if (!mouse.current && e.button === 0 && !blocked) holdToRecord(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch'); }} onClick={(e) => { if (mouse.current || !e.detail) void record(); }}><Icon name="voice" /></Button>
       </form>
-      {recording && <Recording />}
+      {recording && <Recording strip={strip} />}
     </>
   );
 }
@@ -171,14 +182,15 @@ function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: St
   );
 }
 
-function Recording() {
+function Recording({ strip }: { strip: ReactNode }) {
   const { seconds, levels, paused, hearing, hold } = useMeter();
   const send = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!hold && hasMouse()) send.current?.focus({ preventScroll: true }); }, [!hold]); // Enter seedha bhej de
-  if (hold) return <Holding seconds={seconds} levels={levels} left={hold.left} />;
+  if (hold) return <Holding strip={strip} seconds={seconds} levels={levels} left={hold.left} />;
   return (
     <div id="recording" className={`composer recording${paused ? ' paused' : ''}`}>
       <div className="box">
+        {strip}
         <IconButton id="rec-cancel" className="danger" icon="bin" label="Discard recording" onClick={() => void finishRecording(false)} />
         <span className="rec-dot" aria-hidden="true" />
         <span id="rec-time" className={`rec-time${seconds > LIMIT - 60 ? ' late' : ''}`} role="timer">{minutes(seconds)}</span>
@@ -193,17 +205,18 @@ function Recording() {
   );
 }
 /** Ungli mic par hai: baayein khiskana = radd, upar = haath chhor kar bolna. */
-function Holding({ seconds, levels, left }: { seconds: number; levels: { n: number; level: number }[]; left: number }) {
+function Holding({ strip, seconds, levels, left }: { strip: ReactNode; seconds: number; levels: { n: number; level: number }[]; left: number }) {
   return (
     <div id="recording" className="composer recording holding" style={{ '--left': `${-Math.min(left, CANCEL_AT)}px`, '--stay': 1 - Math.min(1, left / CANCEL_AT) } as React.CSSProperties}>
       <div className="box">
+        {strip}
         <span className="rec-dot" aria-hidden="true" />
         <span id="rec-time" className="rec-time" role="timer">{minutes(seconds)}</span>
         <span className="rec-wave" aria-hidden="true">{levels.map((l) => <Bar key={l.n} level={l.level} />)}</span>
         <span className="slide-off"><Icon name="back" />Slide to cancel</span>
       </div>
       <span className="hold-lock" aria-hidden="true"><Icon name="lock" /><Icon name="down" className="up" /></span>
-      <span className="primary send hold-mic"><Icon name="mic" /></span>
+      <span className="primary send hold-mic"><Icon name="voice" /></span>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { coolPin, warmPin } from '../lib/pin';
 import { checkPin, removePin, setFinger, setPin } from '../state/actions';
 import { ask, get, set, useApp, useMe } from '../state/store';
 import { signOut } from '../state/sync';
-import { Avatar, Button, Icon } from '../ui/basics';
+import { Avatar, Button, Doing, Icon } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 
 const SHORT = 4;
@@ -179,7 +179,7 @@ function PinSteps({ what }: { what: 'on' | 'off' | 'change' }) {
         <span className="pin-badge"><Avatar seed={me.username} className="glad" /><i><Icon name={fingerIcon} /></i></span>
         <h2 id="pin-title">App lock is on</h2>
         <p className={bad ? 'pin-note error' : 'pin-note'} role={bad ? 'alert' : undefined}>{bad || `Use ${finger.name} to open Enclave faster? Your PIN keeps working too.`}</p>
-        <Button id="finger-yes" className="primary" disabled={busy} onClick={() => void withFinger()}>{busy ? 'Waiting for your device…' : `Turn on ${finger.name}`}</Button>
+        <Button id="finger-yes" className="primary" disabled={busy} onClick={() => void withFinger()}>{busy ? <Doing>Waiting for your device</Doing> : `Turn on ${finger.name}`}</Button>
         <Button id="finger-no" className="quiet" disabled={busy} onClick={close}>Not now</Button>
       </div>
     );

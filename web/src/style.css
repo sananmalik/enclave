@@ -104,13 +104,18 @@ label input { color: var(--ink); font-weight: 500; }
 .logo { width: 84px; height: 84px; stroke: none; }
 .logo .wall { fill: var(--lapis); } .logo .word { fill: var(--lamp); } .logo .wink { fill: var(--dark); } .logo .grin { stroke: var(--dark); }
 .logo.drawn { overflow: visible; }
-.logo.drawn .wall { stroke: var(--lapis); stroke-width: 14; stroke-dasharray: 1; animation: draw .9s var(--glide) backwards, fill 1s backwards; }
-.logo.drawn .word, .logo.drawn .grin { animation: fade .3s .6s backwards; }
+.logo.drawn .wall { stroke: var(--lapis); stroke-width: 14; stroke-dasharray: 1; animation: draw .5s var(--glide) backwards, fill .6s backwards; }
+.logo.drawn .word, .logo.drawn .grin { animation: fade .25s .35s backwards; }
 .logo.drawn .wink { transform-box: fill-box; transform-origin: 50% 50%; animation: wink 2.4s 1s infinite; }
 @keyframes wink { 0%, 90%, 100% { transform: none; } 95% { transform: scaleY(.1); } }
 @keyframes fill { 0%, 55% { fill-opacity: 0; } }
-.boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--soft); background: var(--panel); }
-.boot p { max-width: calc(100vw - 56px); text-align: center; animation: rise .4s 1s backwards; }
+.boot { position: fixed; inset: 0; isolation: isolate; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--soft); } .boot::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--panel); }
+.boot .logo { width: 112px; height: 112px; } .boot .wordmark { color: var(--ink); font-size: 36px; animation: rise .35s .3s backwards; } .boot .trio { margin-top: 10px; color: var(--lapis); animation: fade .3s .9s backwards; }
+/* logo ur kar apni jagah: lib/landing.ts */
+.boot.off { z-index: 9; pointer-events: none; } .boot.off::before { opacity: 0; transition: opacity .3s .06s; } .boot.off > :not(.logo) { opacity: 0; transition: opacity .12s; } [data-landing] #root .logo { visibility: hidden; }
+.trio { display: inline-flex; gap: .3em; } .trio i { width: 12px; height: 11.5px; background: currentColor; -webkit-mask: var(--pent); mask: var(--pent); animation: trio 1s ease-in-out infinite; } .trio i:nth-child(2) { animation-delay: .14s; } .trio i:nth-child(3) { animation-delay: .28s; } @keyframes trio { 0%, 60%, 100% { transform: none; opacity: .45; } 28% { transform: translateY(-55%); opacity: 1; } }
+.doing { display: inline-flex; align-items: baseline; gap: .42em; } .doing .trio { gap: .2em; } .doing .trio i { width: .44em; height: .42em; }
+.boot p { max-width: calc(100vw - 56px); text-align: center; animation: rise .3s backwards; }
 
 /* kirdaar. Tasveer ho to paanch-kone mein tasveer, warna chehra: jaaga = online, soya = online nahi */
 .avatar { position: relative; isolation: isolate; flex: none; width: 46px; height: 44px; display: grid; place-items: center; }
@@ -248,6 +253,7 @@ label input { color: var(--ink); font-weight: 500; }
 /* Ungli ke ishare: list ko kheench kar taaza, qatar khiskana. Browser ka apna "kheench kar reload" nahi chalta. */
 .chats, .stories, .board { overscroll-behavior-y: contain; }
 .pull-sign { position: absolute; z-index: 4; left: 50%; top: calc(env(safe-area-inset-top) + 96px); display: grid; place-items: center; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: var(--field); color: var(--soft); opacity: 0; transform: translateY(-40px); pointer-events: none; }
+.pull-sign.going { opacity: 1; transform: none; width: 74px; margin-left: -37px; border-radius: 18px; background: var(--sheet); color: var(--accent); box-shadow: 0 6px 18px rgb(24 32 70 / .13); transition: opacity .15s .1s; }
 .pull-sign svg { width: 20px; height: 20px; transition: transform .15s; }
 .side.pulling .pull-sign { opacity: 1; } .side.pull-ready .pull-sign { color: var(--accent); } .side.pull-ready .pull-sign svg { transform: rotate(180deg); }
 .row-sign { position: absolute; top: 50%; display: grid; place-items: center; width: 32px; height: 32px; margin-top: -16px; color: var(--soft); opacity: 0; pointer-events: none; }
@@ -287,10 +293,11 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
    Rang sirf naye message ka hai: .cards. Baqi chats tiles hain, ya .compact mein qataarein. --face kirdaar ki chaurai. */
 .side { --pad: max(48px, (100% - 1560px) / 2); --top: 34px; --foot: 40px; } .in-chat .side { --pad: 14px; --top: 24px; --foot: 20px; }
 .side > .floor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
-.rail { flex: none; width: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: calc(26px + env(safe-area-inset-top)) 0 max(18px, env(safe-area-inset-bottom)) env(safe-area-inset-left); overflow: hidden auto; scrollbar-width: none; } .rail-gap { flex: 1; } .rail .my-door { margin: 0 0 16px; } .rail .plus-spot { margin-bottom: 6px; }
+.rail { flex: none; width: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: calc(26px + env(safe-area-inset-top)) 0 max(18px, env(safe-area-inset-bottom)) env(safe-area-inset-left); overflow: hidden auto; scrollbar-width: none; } .rail-gap { flex: 1; } .rail .my-door { margin: 8px 0 0; } .home-mark { flex: none; display: grid; justify-items: center; gap: 3px; margin: 0 0 14px; padding: 2px 4px 0; border-radius: 16px; color: var(--ink); } .home-mark .logo { width: 48px; height: 48px; transition: transform .3s var(--hop); } .home-mark b { font-size: 15px; font-weight: 800; line-height: 1.1; letter-spacing: -.01em; } button.home-mark:hover .logo { transform: rotate(-6deg) scale(1.07); } button.home-mark:hover .wink { transform-box: fill-box; transform-origin: 50% 50%; animation: wink 2.4s infinite; }
+.head-mark { display: flex; align-items: center; gap: .3em; } .head-mark .logo { width: 1.24em; height: 1.24em; margin-top: -.18em; } .head-mark .wordmark { font-size: inherit; } .tally .now { margin-left: .5em; font-weight: 600; color: var(--ink); } .rail .plus-spot { margin-bottom: 6px; }
 .nav { position: relative; isolation: isolate; flex: none; display: grid; justify-items: center; gap: 2px; width: 70px; padding: 9px 0 5px; border-radius: 20px; color: var(--soft); font-size: calc(13.5px * min(var(--text), 1.12)); font-weight: 600; line-height: 1.25; } .nav svg { width: 25px; height: 25px; transition: transform .26s var(--hop); } .nav:hover { color: var(--ink); } .nav:active svg { transform: scale(.86); }
 .nav[id^=tab][aria-pressed=true] { --lit: var(--lamp); color: var(--ink); } .nav::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; } .rail .nav[id^=tab][aria-pressed=true]::before { background: var(--sheet); } [data-dark] .rail .nav[id^=tab][aria-pressed=true]::before { background: color-mix(in oklab, var(--sheet), #fff 9%); }
-:is(#i-chats, #i-ring, #i-board) path:first-child { fill: var(--lit, none); transition: fill .2s; }
+:is(#i-chats, #i-ring, #i-board) path:first-child, .lit { fill: var(--lit, none); transition: fill .2s; }
 .nav .badge { position: absolute; right: 8px; top: 0; min-width: 25px; height: 24px; padding: 5px 2px 0; font-size: 12.5px; line-height: 15px; animation: pop .36s var(--hop); }
 .dock { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-around; max-width: 480px; height: 66px; margin: 0 auto; border-radius: 33px; background: var(--sheet); box-shadow: 0 10px 30px rgb(24 32 70 / .2); animation: rise .24s var(--glide); } [data-dark] .dock { background: color-mix(in oklab, var(--sheet), #fff 4%); box-shadow: 0 10px 30px rgb(0 0 0 / .45); } .dock .nav { width: 62px; padding: 6px 0 2px; font-size: calc(13px * min(var(--text), 1.08)); } .dock .nav .badge { right: 3px; top: -4px; }
 .my-door { position: relative; z-index: 1; flex: none; padding: 2px; border-radius: 16px; } .my-door .avatar { width: 50px; height: 48px; transition: transform .26s var(--hop); } .my-door:hover .avatar { transform: scale(1.07); }
@@ -347,7 +354,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .chats .notify-strip { width: fit-content; max-width: 100%; margin: 14px 0 0; } .chats .hits { max-height: none; margin-top: 18px; padding: 4px 0 12px; overflow: visible; } .chats .hits > :is(h3, .hint) { margin-inline: 0; padding-inline: 8px; } .chats .hit { max-width: 760px; }
 .in-chat .chat { border-radius: 28px; } .in-chat .chat:not(.waiting) { margin: 10px 10px 10px 0; }
 @media (min-width: 761px) and (max-width: 1100px) { .side { --pad: 28px; } .list-switch span, .go-open { display: none; } .search { flex-basis: 220px; } }
-@media (min-width: 761px) and (max-height: 620px) { .side { --top: 18px; } .rail { gap: 3px; padding-block: 12px 10px; } .rail .my-door, .rail .plus-spot { margin-bottom: 2px; } .rail .my-door .avatar { width: 40px; height: 38px; } .rail .nav { width: 52px; padding: 8px 0; } .rail .nav > span { display: none; } .rail .nav .badge { right: -2px; min-width: 21px; height: 20px; padding-top: 4px; font-size: 11.5px; line-height: 13px; } .rail .plus-spot .send { width: 50px; height: 48px; } .salam { min-height: 60px; } }
+@media (min-width: 761px) and (max-height: 620px) { .side { --top: 18px; } .rail { gap: 3px; padding-block: 12px 10px; } .rail .plus-spot { margin-bottom: 2px; } .rail .my-door { margin-top: 2px; } .home-mark { margin-bottom: 4px; } .home-mark .logo { width: 40px; height: 40px; } .home-mark b { display: none; } .rail .my-door .avatar { width: 40px; height: 38px; } .rail .nav { width: 52px; padding: 8px 0; } .rail .nav > span { display: none; } .rail .nav .badge { right: -2px; min-width: 21px; height: 20px; padding-top: 4px; font-size: 11.5px; line-height: 13px; } .rail .plus-spot .send { width: 50px; height: 48px; } .salam { min-height: 60px; } }
 @media (max-width: 760px) {
   .side, .in-chat .side { --pad: 18px; --top: 16px; --foot: calc(98px + env(safe-area-inset-bottom)); }
   .salam, .in-chat .salam { min-height: 0; margin: 0; } .salam h1, .in-chat .salam h1 { font-size: calc(min(26px, 6.4vw) * var(--text)); } .tally, .in-chat .tally { margin-top: 3px; font-size: calc(15.5px * var(--text)); }
@@ -608,6 +615,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .wave-hello span { font-size: calc(26px * var(--text)); line-height: 1; transform-origin: 70% 80%; } .wave-hello:hover span { animation: hello .7s ease-in-out; }
 @keyframes hello { 20%, 60% { transform: rotate(16deg); } 40%, 80% { transform: rotate(-10deg); } }
 .unread-line { color: var(--say); } .unread-line::after { background: currentColor; }
+/* home ke saaye: rangeen card, soye hue kirdaar */
+.ghosts.cards { pointer-events: none; } .ghosts.cards > .card { width: auto; } .ghosts.cards .card > .avatar > svg { fill: color-mix(in oklab, var(--body) 50%, transparent); } .ghosts.cards .row-main { width: 70%; }
 /* saaye: pehle lamha khaali, phir narmi se. Sirf opacity chalti hai */
 .ghosts { --ghost: color-mix(in oklab, var(--ink) 11%, transparent); animation: fade .3s .2s backwards; pointer-events: none; }
 .ghosts > :not(.sr) { animation: ghost 1.1s calc(var(--turn, 0s) + .2s) ease-in-out infinite alternate; } @keyframes ghost { from { opacity: 1; } to { opacity: .45; } }
@@ -742,13 +751,15 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .to-mention { bottom: 148px; background: var(--lamp); color: var(--on-lamp); font-size: calc(22px * var(--text)); font-weight: 700; padding-top: 2px; }
 /* likhne ki patti: ghar ki neeche wali patti jaisi, kamre se zara uthi hui */
 /* --edge aik hi jagah: likhne ki patti, jawab, emoji ka dabba aur @ ki list hamesha aik seedh mein */
-.composer, .context, .tray-at, .callers { --edge: max(clamp(20px, 7%, 96px), (100% - 820px) / 2); }
+.composer, .tray-at, .callers { --edge: max(clamp(20px, 7%, 96px), (100% - 820px) / 2); }
 .composer { flex: none; display: flex; align-items: flex-end; gap: 10px; margin: 0 var(--edge); padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
-.composer .box { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px; border-radius: 26px; background: var(--sheet); box-shadow: 0 6px 22px rgb(24 32 70 / .13); transition: box-shadow .16s; }
+.composer .box { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 8px 9px; border-radius: 28px; background: var(--sheet); box-shadow: 0 6px 22px rgb(24 32 70 / .13); transition: box-shadow .16s; }
 .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(24 32 70 / .13), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
 [data-dark] .composer .box { box-shadow: 0 6px 22px rgb(0 0 0 / .34); } [data-dark] .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(0 0 0 / .34), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
 .composer textarea { flex: 1; min-width: 0; resize: none; padding: 9px 4px 5px; font-size: calc(20px * var(--text)); font-weight: 600; line-height: 28px; color: var(--say); caret-color: var(--say); background: none; border: 0; border-radius: 0; outline: 0; overflow-y: auto; scrollbar-width: none; }
 .composer textarea::placeholder { color: var(--soft); font-weight: 500; }
+/* do satrein hui: likhai poori chaurai mein, buttons us ke neeche */
+.box[data-tall] textarea { order: -1; flex: 1 0 100%; padding-inline: 9px; } .box[data-tall] .icon { animation: rise .16s var(--glide); }
 /* @: group ke saathi likhne ke khane ke upar aa khare hote hain */
 .callers { position: relative; z-index: 2; height: 0; width: 100%; }
 .callers-row { position: absolute; bottom: 6px; left: var(--edge); max-width: calc(100% - 2 * var(--edge)); display: flex; gap: 2px; padding: 8px; overflow-x: auto; scrollbar-width: none; border-radius: 24px; background: var(--sheet); box-shadow: 0 10px 30px rgb(24 32 70 / .16); transform-origin: 20% 100%; animation: speak .24s var(--hop); }
@@ -757,14 +768,15 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .callers-row [aria-selected=true] { background: var(--hover); } .callers-row [aria-selected=true] .avatar > svg { transform: translateY(-5px) scale(1.06); }
 .mention { display: inline-block; max-width: 100%; padding: .1em .36em 0; border-radius: .42em; font-weight: 700; line-height: 1.16; text-align: start; background: color-mix(in oklab, var(--body) 34%, transparent); } button.mention:hover { background: color-mix(in oklab, var(--body) 55%, transparent); }
 .mention.me { background: var(--lamp); color: var(--on-lamp); }
-@media (min-width: 761px) { .composer .box { padding: 4px 7px; border-radius: 25px; } .composer .icon { height: 40px; } .composer textarea { padding-block: 8px 4px; font-size: calc(18.5px * var(--text)); } .composer .send { width: 56px; height: 53px; padding-top: 5px; } }
-.composer .box .icon:not(.danger) { color: var(--soft); } .composer .box .icon:not(.danger):hover { color: var(--ink); } /* likhai saamne, buttons us ke peeche */
+@media (min-width: 761px) { .composer .icon { height: 40px; } .composer textarea { padding-block: 8px 4px; font-size: calc(18.5px * var(--text)); } .composer .send { width: 60px; height: 57px; padding-top: 5px; } }
+.composer .box .icon:not(.danger) { --lit: color-mix(in oklab, var(--body) 46%, var(--sheet)); color: var(--soft); } .composer .box .icon:not(.danger):hover { --lit: var(--lamp); color: var(--ink); } /* likhai saamne, buttons us ke peeche */
+.composer .box .icon svg { width: 25px; height: 25px; transition: transform .24s var(--hop); } .composer .box > .icon:hover svg { transform: scale(1.1) rotate(-5deg); } .composer .box > .icon:active svg { transform: scale(.88); }
 .composer .box .icon[aria-expanded=true] { color: var(--say); background: var(--field); }
 .send { width: 62px; height: 59px; padding: 6px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp) !important; color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); }
 .send { transition: transform .22s var(--hop); } .send:hover { transform: scale(1.08); } .send:active { transform: scale(.94); } .send:focus-visible { background: var(--lapis) !important; color: #fff; }
-.send svg { width: 24px; height: 24px; animation: turn .18s var(--glide); }
-#send svg, #rec-send svg { margin-left: 2px; }
-.cut-line { stroke: var(--lamp); stroke-width: 1.8; } .send:focus-visible .cut-line { stroke: var(--lapis); }
+.send svg { width: 25px; height: 25px; animation: turn .18s var(--glide); }
+#send svg, #rec-send svg { margin-left: 2px; } #mic svg, .hold-mic svg { width: 29px; height: 29px; }
+.cut-line { stroke: var(--cut, var(--lamp)); stroke-width: 1.8; } .send:focus-visible { --cut: var(--lapis); } .hold-mic { --cut: var(--stop); } .bare { stroke: none; }
 @keyframes turn { from { opacity: 0; transform: scale(.5); } }
 #send:active svg { transform: translateY(-6px); transition: transform .1s; }
 .recording .box { align-items: center; gap: 13px; }
@@ -780,9 +792,9 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .rec-wave { flex: 1; height: 42px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; color: var(--say); }
 .recording:not(.holding) .rec-wave { background: radial-gradient(circle, color-mix(in oklab, currentColor 26%, transparent) 1.6px, transparent 2px) right center / 7px 7px repeat-x; } /* khaali rasta: abhi bola nahi gaya */
 .rec-wave i { border-radius: 2px; flex: none; width: 4px; min-height: 4px; background: currentColor; }
-.context { display: flex; align-items: center; gap: 8px; margin: 6px var(--edge) 0; padding: 8px 8px 6px 14px; border-radius: 20px; background: var(--sheet); animation: rise .18s var(--glide); }
-.context > div { flex: 1; min-width: 0; display: grid; padding: 1px 0 0 12px; border-left: 4px solid var(--say); font-size: calc(16px * var(--text)); line-height: 1.3; }
-.context strong { font-weight: 600; }
+.context { order: -2; flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 11px; margin: 0 0 7px; padding: 7px 6px 6px 10px; border-radius: 21px; background: color-mix(in oklab, var(--body) 24%, var(--sheet)); animation: rise .18s var(--glide); } .context .avatar { width: 36px; height: 34px; } .context > svg { width: 21px; height: 21px; margin: 0 4px; color: var(--say); }
+.context > div { flex: 1; min-width: 0; display: grid; font-size: calc(16px * var(--text)); line-height: 1.3; }
+.context strong { font-weight: 700; color: var(--say); }
 .context span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
 /* tamam emoji: sirf nazar aane wali qataarein banti hain, is liye qataar ki oonchai pakki hai (lib/emoji-find.ts) */
 .picker { display: flex; flex-direction: column; min-height: 0; height: min(316px, 50dvh); padding: 10px 10px 0; }
@@ -1024,7 +1036,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 /* chauri screen: maloomat kamre ke sath, usi ke rang mein */
 .app.beside { padding-right: 382px; }
 @media (min-width: 1500px) {
-  .open { --pic: 1.18; } .messages { margin-inline: max(-20px, (100% - 940px) / 2); } .composer, .context, .tray-at, .callers { --edge: max(clamp(20px, 7%, 96px), (100% - 900px) / 2); }
+  .open { --pic: 1.18; } .messages { margin-inline: max(-20px, (100% - 940px) / 2); } .composer, .tray-at, .callers { --edge: max(clamp(20px, 7%, 96px), (100% - 900px) / 2); }
   .bubble { padding: 9px 15px 6px; font-size: calc(18px * var(--text)); } .meta { font-size: calc(13.5px * var(--text)); } .album { width: min(450px, 100%); } .open .to-end { right: max(18px, (100% - 900px) / 2 - 62px); }
 }
 .page.right.beside { background: var(--deep); position: fixed; z-index: 4; inset: 10px 10px 10px auto; width: 372px; height: auto; max-height: none; border-radius: 28px; box-shadow: none; }
@@ -1050,7 +1062,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .message { max-width: 90%; } .mine { max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
   .poll { padding: 16px 12px 12px; } .poll-q { font-size: calc(23px * var(--text)); } .poll-option { gap: 9px; padding-inline: 10px 11px; font-size: calc(17px * var(--text)); } .poll-share { min-width: 0; }
 
-  .composer, .context, .callers { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 5px 5px; gap: 0; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: calc(18px * var(--text)); padding-inline: 4px; } .send { width: 56px; height: 53px; }
+  .composer, .callers { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 6px; gap: 0; border-radius: 27px; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: calc(18px * var(--text)); padding-inline: 4px; } .send { width: 56px; height: 53px; }
   .page { width: 100vw; }
   .bottom { width: 100vw; max-width: none; margin-bottom: 0; padding-bottom: max(22px, env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; transform: translateY(100%); opacity: 1; }
   .bottom[open] { transform: none; }
