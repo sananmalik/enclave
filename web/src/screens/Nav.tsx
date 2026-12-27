@@ -96,7 +96,7 @@ export function Rail() {
     <nav className="rail" aria-label="Chats, stories or wall">
       <HomeMark />{tabs.chats}{tabs.stories}{tabs.wall}
       <span className="rail-gap" />
-      <Plus /><SnowSwitch words />
+      <SnowSwitch words /><Plus />{/* barf ka button chat mein chhup jata hai: + ke upar ho to baqi apni jagah rehte hain */}
       <Button id="lock-now-home" className="nav" title={lock.label} aria-label={lock.label} onClick={lock.press}><Icon name="lock" /><span>Lock</span></Button>
       <MyDoor />
     </nav>
