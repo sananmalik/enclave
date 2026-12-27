@@ -1,5 +1,5 @@
 // App ka taala: lock screen, aur PIN lagane, badalne aur hatane ka dabba. Settings wala hissa SetSecurity.tsx mein hai.
-// Taala lagte hi aap ka kirdaar apni khirki mein so jata hai. Khule to jaagta hai aur batti jal uthti hai.
+// Taala lagte hi aap ka kirdaar so jata hai aur us ke gird halke ghere saans lete hain. Hindsa likho to woh hilta hai; khule to jaagta hai aur ghere batti ban jate hain.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { askFinger, canFinger, fingerName, prompting, stopFinger } from '../lib/finger';
 import { OLD_PIN_MB } from '../lib/crypto';
@@ -52,7 +52,7 @@ function useWait() {
 }
 
 /** Hindson ka takhta. length: itne poore hote hi khud bhej do; na ho to button (send) se. onPin false de to ghalat: khaane hil kar khaali. */
-function PinPad({ length, send, off = false, onType, onPin, onFinger }: { length?: number; send?: string; off?: boolean; onType(): void; onPin(pin: string): Promise<boolean>; onFinger?: () => void }) {
+function PinPad({ length, send, off = false, onType, onDigit, onPin, onFinger }: { length?: number; send?: string; off?: boolean; onType(): void; onDigit?(): void; onPin(pin: string): Promise<boolean>; onFinger?: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   const typed = useRef(''); // tez likhne par state peeche reh jati hai, yeh nahi
   const [count, setCount] = useState(0);
@@ -73,6 +73,7 @@ function PinPad({ length, send, off = false, onType, onPin, onFinger }: { length
     if (!free || typed.current.length >= most) return;
     if (!typed.current) onType(); // naya PIN shuru: purani ghalti ka paigham hatao
     write(typed.current + d);
+    onDigit?.();
     if (typed.current.length === length) void check();
   };
   const erase = () => { if (free) write(typed.current.slice(0, -1)); };
@@ -119,7 +120,9 @@ function PinPad({ length, send, off = false, onType, onPin, onFinger }: { length
     </div>
   );
 }
-const PRESS: Keyframe[] = [{ transform: 'scale(.88)' }, { transform: 'none' }];
+const PRESS: Keyframe[] = [{ transform: 'scale(.84)' }, { transform: 'none' }];
+/** Neend mein halki si karwat. */
+const STIR: Keyframe[] = [{ transform: 'none' }, { transform: 'translateY(-3%) rotate(-2.5deg)', offset: 0.35 }, { transform: 'none' }];
 const PRESSED = { duration: 260, easing: SPRING };
 
 // ---------- lagana, badalna, hatana ----------
@@ -210,6 +213,7 @@ export function LockScreen() {
   const me = useApp((s) => s.me);
   const wait = useWait();
   const ref = useRef<HTMLDialogElement>(null);
+  const face = useRef<HTMLSpanElement>(null);
   const [turn, setTurn] = useState({ locked, times: 0, shown: locked }); // shown: khulte waqt bhi andar ka hissa rahe, jab tak parda uth na jaye
   const [bad, setBad] = useState('');
   const [sad, setSad] = useState(false);
@@ -270,7 +274,7 @@ export function LockScreen() {
   }, [locked]);
 
   const forgot = async () => {
-    if (await ask('Logging out signs you out, clears the chats saved on this device and turns off app lock. You can log in again with your password. Continue?', 'Log out')) signOut();
+    if (await ask('Log out, then log in again with your password. This turns off app lock and clears the chats saved on this device.', 'Log out', true, 'Forgot your PIN?')) signOut();
   };
   const lock = turn.shown ? appLock.get() : null;
   const hint = !lock?.finger ? 'Enter your PIN' : finger.name === 'fingerprint' ? 'Use your fingerprint or PIN' : `Use ${finger.name} or your PIN`;
@@ -279,11 +283,11 @@ export function LockScreen() {
       {turn.shown && me && (
         <div className="lock-box" key={turn.times}>
           <div className="lock-top">
-            <span className={`lock-window${locked ? '' : ' lit'}${sad ? ' no' : ''}`}><i /><Avatar seed={me.username} asleep={locked && !sad} sad={sad} /></span>
-            <h2 id="lock-title">Enclave is locked</h2>
-            <p className={bad || wait.waiting ? 'pin-note error' : 'pin-note'} role={bad ? 'alert' : undefined}>{wait.waiting ? wait.text : bad || hint}</p>
+            <span className={`lock-window${locked ? '' : ' lit'}${sad ? ' no' : ''}`} ref={face}><Avatar seed={me.username} asleep={locked && !sad} sad={sad} /></span>
+            <h2 id="lock-title" className="sr">Enclave is locked</h2>
+            <p key={bad} className={bad || wait.waiting ? 'pin-note error' : 'pin-note'} role={bad ? 'alert' : undefined}>{wait.waiting ? wait.text : bad || hint}</p>
           </div>
-          <PinPad off={wait.waiting} length={lock?.len} send={lock?.len ? undefined : 'Unlock'} onType={() => setBad('')} onFinger={lock?.finger ? () => void scan(true) : undefined}
+          <PinPad off={wait.waiting} length={lock?.len} send={lock?.len ? undefined : 'Unlock'} onType={() => setBad('')} onDigit={() => move(face.current?.querySelector<HTMLElement>('.avatar'), STIR, { duration: 320 })} onFinger={lock?.finger ? () => void scan(true) : undefined}
             onPin={async (pin) => {
               const right = await checkPin(pin);
               if (!get().locked) return true; // is dauran ungli se khul gaya
@@ -293,7 +297,7 @@ export function LockScreen() {
               setBad('That PIN is not correct.');
               return false;
             }} />
-          <Button id="lock-forgot" className="lock-forgot" onClick={() => void forgot()}>Forgot PIN? Log out</Button>
+          <Button id="lock-forgot" className="lock-forgot" onClick={() => void forgot()}>Forgot PIN?</Button>
         </div>
       )}
     </dialog>
