@@ -5,7 +5,7 @@ import { isUsername } from '../lib/format';
 import { mine } from '../lib/mine';
 import { api, failure } from '../lib/net';
 import type { Session } from '../lib/session';
-import { Button, Icon } from './basics';
+import { Button, Doing, Icon } from './basics';
 import { CodeStep } from './Code';
 import { MIN, Password, Row } from './fields';
 import { useForm } from './form';
@@ -38,7 +38,7 @@ export function Recover({ start = '', open, onDone, onBack }: { start?: string; 
       <p className="hint">{open ? 'We send a code to the email address of your account. Your messages stay as they are.' : 'We send a code to the email address of your account. With it you choose a new password.'}</p>
       {!open && <Row name="who" label="Username or email" autoComplete="username" enterKeyHint="send" maxLength={254} value={who} onChange={(e) => setWho(e.target.value)} autoFocus />}
       {first.error}
-      <button className="primary" disabled={first.busy}>{first.busy ? 'Sending…' : 'Send code'}</button>
+      <button className="primary" disabled={first.busy}>{first.busy ? <Doing>Sending</Doing> : 'Send code'}</button>
       <Button className="link" data-back onClick={onBack}><Icon name="back" />{open ? 'I remember it' : 'Back to login'}</Button>
     </form>
   );
@@ -83,7 +83,7 @@ export function Recover({ start = '', open, onDone, onBack }: { start?: string; 
       <input type="text" name="username" autoComplete="username" value={step.proof.username} readOnly hidden />
       <Password fresh focus label={`New password for @${step.proof.username}`} />
       {last.error}
-      <button className="primary" disabled={last.busy}>{last.busy ? 'Saving…' : open ? 'Change password' : 'Save and log in'}</button>
+      <button className="primary" disabled={last.busy}>{last.busy ? <Doing>Saving</Doing> : open ? 'Change password' : 'Save and log in'}</button>
     </form>
   );
 }

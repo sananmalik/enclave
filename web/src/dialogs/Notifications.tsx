@@ -4,7 +4,7 @@ import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import { health, keepPush, markTest, pushReady, useNew, type Health } from '../state/notify';
 import { set, useApp } from '../state/store';
-import { Button, IconButton, Toned } from '../ui/basics';
+import { Button, Doing, IconButton, Toned } from '../ui/basics';
 
 /** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
 export function useHealth(often = false) {
@@ -73,7 +73,7 @@ export function Notifications() {
           {now.allowed && <Check ok={ready} title="When Enclave is closed">{ready ? 'You will still be notified' : ready === null ? 'Checking…' : 'This browser can only notify you while Enclave is open'}</Check>}
         </>}
       </ul></div>
-      <Button id="test-notification" className="set-main" disabled={busy || !now.allowed} onClick={() => void test()}>{busy ? 'Sending…' : 'Send a test notification'}</Button>
+      <Button id="test-notification" className="set-main" disabled={busy || !now.allowed} onClick={() => void test()}>{busy ? <Doing>Sending</Doing> : 'Send a test notification'}</Button>
       <p className="hint">The test comes from your server, the same way a real message does.</p>
     </div>
   );

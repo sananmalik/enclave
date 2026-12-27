@@ -6,7 +6,7 @@ import { errorText, failure } from '../lib/net';
 import type { Scheduled as Waiting } from '../types';
 import { cancelScheduled, clearScheduled, loadScheduled, scheduleMessage } from '../state/actions';
 import { set, useApp } from '../state/store';
-import { Button, IconButton } from '../ui/basics';
+import { Button, Doing, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 
@@ -40,7 +40,7 @@ function ScheduleForm({ chat }: { chat: string }) {
       <label>Send at <input name="when" type="datetime-local" defaultValue={localTime(soon)} min={localTime(Date.now())} /></label>
       <p className="hint">It is locked now and sent at this time, even if your device is off. People who join a group after now cannot read it.</p>
       {error}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Scheduling…' : 'Schedule'}</button><Button className="quiet" onClick={close}>Cancel</Button></div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Scheduling</Doing> : 'Schedule'}</button><Button className="quiet" onClick={close}>Cancel</Button></div>
     </form>
   );
 }

@@ -15,7 +15,8 @@ import { get, set, useApp, useMe } from '../state/store';
 import { Board } from './Board';
 import { Dock, Head, Rail, SnowSwitch } from './Nav';
 import { Stories } from './Stories';
-import { Avatar, Button, Face, Icon, IconButton, Tick, type IconName } from '../ui/basics';
+import { homeCards } from '../lib/local';
+import { Avatar, Button, Face, Icon, IconButton, Tick, Trio, type IconName } from '../ui/basics';
 import { Boundary } from '../ui/Boundary';
 import { MoodSign } from '../ui/Mood';
 import { Night, useNight } from '../ui/Night';
@@ -101,7 +102,7 @@ export function Sidebar() {
   );
   return (
     <aside ref={side} className={`side${winter.shown || night ? ' scenic' : ''}`}>
-      <span className="pull-sign" aria-hidden="true"><Icon name="down" /></span>
+      <span className={`pull-sign${busy && phone ? ' going' : ''}`} aria-hidden="true">{busy && phone ? <Trio /> : <Icon name="down" />}</span>
       {night && <Night />}
       {winter.shown && <Winter people={home && !search.trim()} on={winter.on} />}
       {!phone && <Rail />}
@@ -159,6 +160,7 @@ function Home({ head, search, setSearch, filter: chosen, setFilter }: { head: Re
       && (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id))))), [me, people, chats, current, front, archived, folder, removed, marked, filter, search]);
   // Naye messages rangeen card par. Chhanto ya talash karo to bhi card apni jagah rehte hain: warna patti ungli ke neeche se nikal jaye.
   const news = useMemo(() => (compact ? [] : chatList({ me, people, chats, current, front, marked }, 'unread', '').filter((c) => !archived[c.id] && !isRemoved({ removed, current }, c)).slice(0, CARDS)), [compact, me, people, chats, current, front, archived, removed, marked]);
+  useEffect(() => { if (!compact) homeCards.keep(news.length); }, [compact, news.length]); // saaye (Ghost.tsx) agli dafa itne hi card dikhayein
   const rest = word || (filter !== 'all' && filter !== 'unread') ? list : list.filter((c) => !news.includes(c));
   const alone = !list.length && !word && filter === 'all';
   const stored = useMemo(() => Object.keys(archived).some((id) => chats.has(id)), [archived, chats]);

@@ -10,7 +10,7 @@ import { session, type Session } from '../lib/session';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
-import { Avatar, Button, Icon, Logo, Wordmark } from '../ui/basics';
+import { Avatar, Button, Doing, Icon, Logo, Wordmark } from '../ui/basics';
 import { CodeStep } from '../ui/Code';
 import { MIN, Password, Row, type Field } from '../ui/fields';
 import { useForm } from '../ui/form';
@@ -84,7 +84,7 @@ function AuthForm({ id, away, title, label, busyLabel, children, action, onFeel 
       }}>
       {children(wrongs)}
       {error}
-      <button className="primary" disabled={busy}>{busy ? busyLabel : label}</button>
+      <button className="primary" disabled={busy}>{busy ? <Doing>{busyLabel}</Doing> : label}</button>
     </form>
   );
 }
@@ -199,7 +199,7 @@ export function Auth() {
             {VIEWS.map(([id, label]) => <Button key={id} data-show={id} aria-pressed={auth === id} onClick={() => set({ auth: id })}>{label}</Button>)}
           </div>
         )}
-        <AuthForm id="login" away={!!step} title="Log in" label="Log in" busyLabel="Logging in…" action={login} onFeel={setFeel}>{(wrongs) => <>
+        <AuthForm id="login" away={!!step} title="Log in" label="Log in" busyLabel="Logging in" action={login} onFeel={setFeel}>{(wrongs) => <>
           <Username wrong={wrongs.username} value={username} onValue={setUsername} />
           <Password wrong={wrongs.password} />
           {mailOn && <label className="guest"><input type="checkbox" name="guest" value="1" /><span>This is not my device<small>Nothing stays here after you log out</small></span></label>}
@@ -212,7 +212,7 @@ export function Auth() {
             We sent a 6-digit code to <b dir="ltr">{step.form.email}</b>
           </CodeStep>
         )}
-        <AuthForm id="signup" away={!!step} title="Create your account" label={mailOn ? 'Continue' : 'Create account'} busyLabel={mailOn ? 'Sending a code…' : 'Creating account…'} action={join} onFeel={setFeel}>{(wrongs) => <>
+        <AuthForm id="signup" away={!!step} title="Create your account" label={mailOn ? 'Continue' : 'Create account'} busyLabel={mailOn ? 'Sending a code' : 'Creating account'} action={join} onFeel={setFeel}>{(wrongs) => <>
           <Row name="name" label="Your name" wrong={wrongs.name} autoComplete="name" autoCapitalize="words" maxLength={40} enterKeyHint="next" dir="auto" />
           <Username fresh wrong={wrongs.username} value={username} onValue={setUsername} />
           {mailOn && <Row name="email" label="Email" type="email" inputMode="email" wrong={wrongs.email} autoComplete="email" maxLength={254} enterKeyHint="next" hint="Only for codes. Others do not see it" />}

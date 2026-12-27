@@ -5,7 +5,7 @@ import { toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { set, useApp, useMe } from '../state/store';
 import { resync, saveProfile } from '../state/sync';
-import { Button, IconButton } from '../ui/basics';
+import { Button, Doing, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -43,7 +43,7 @@ function Picker() {
         {Array.from({ length: 31 }, (_, i) => <Button key={i} disabled={i >= last} aria-pressed={day === i + 1} onClick={() => setDay(i + 1)}>{i + 1}</Button>)}
       </div>
       <div className="row">
-        <Button id="birthday-save" className="primary" disabled={busy || !day || !month} onClick={() => void save({ day, month })}>{busy ? 'Saving…' : 'Save'}</Button>
+        <Button id="birthday-save" className="primary" disabled={busy || !day || !month} onClick={() => void save({ day, month })}>{busy ? <Doing>Saving</Doing> : 'Save'}</Button>
         {was && <Button id="birthday-remove" className="quiet" disabled={busy} onClick={() => void save(null)}>Remove</Button>}
       </div>
     </>

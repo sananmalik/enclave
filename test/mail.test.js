@@ -122,7 +122,7 @@ test('naya account: email par code, sahi code ke baghair account nahi', async ()
   const mail = s.box.at(-1);
   assert.deepEqual([mail.url, mail.to, mail.headers.Authorization], ['https://api.resend.com/emails', 'hina@mail.test', 'Bearer re_test']);
   assert.match(mail.code, /^\d{6}$/);
-  assert.ok(!mail.html.includes('hina') && mail.files[0].content_id === 'logo');
+  assert.ok(!mail.html.includes('hina') && mail.files[0].content_id === 'top' && mail.html.includes('cid:top'));
   assert.ok(!JSON.stringify(s.app.db.prepare('SELECT * FROM codes').all().map((r) => ({ ...r, ticket: Buffer.from(r.ticket).toString('latin1'), code: Buffer.from(r.code ?? []).toString('latin1') }))).includes(mail.code), 'code database mein khula nahi');
   const wrong = mail.code === '111111' ? '222222' : '111111';
   assert.deepEqual((({ error, left }) => [error, left])(await c.call('signup', { ...form, ticket, code: wrong })), ['bad_code', 4]);

@@ -8,7 +8,7 @@ import type { Chat, Stub } from '../types';
 import { acceptInvite, choosePhoto, editGroup, saveGroup, type GroupForm } from '../state/actions';
 import { directId, relationOf } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
-import { Avatar, Button, Icon, PersonLine } from '../ui/basics';
+import { Avatar, Button, Doing, Icon, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 import { QR } from '../ui/QR';
@@ -38,7 +38,7 @@ function Add() {
           <Button className="icon" aria-label="Close" data-close onClick={() => set({ add: false })}><Icon name="close" /></Button></header>
         <label>Username or invite link <input name="who" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="For example: sara_k" /></label>
         {error}
-        <div className="row"><button className="primary" disabled={busy}>{busy ? 'Searching…' : 'Find'}</button></div>
+        <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Searching</Doing> : 'Find'}</button></div>
       </form>
       <div id="found" className="found" role="status">{found && <><PersonLine person={found} /><PersonButtons person={found} relation={relation} /></>}</div>
       <p id="own-username" className="hint">Your username is @{me.username}. Others can add you with it.</p>
@@ -119,7 +119,7 @@ function Edit({ chat }: { chat: Chat | null }) {
         </div>
       </fieldset>
       {error}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button><Button className="quiet" data-close onClick={() => set({ group: null })}>Cancel</Button></div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Saving</Doing> : 'Save'}</button><Button className="quiet" data-close onClick={() => set({ group: null })}>Cancel</Button></div>
     </form>
   );
 }

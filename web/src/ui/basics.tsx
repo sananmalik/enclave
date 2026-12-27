@@ -10,7 +10,7 @@ import { Character } from './Character';
 
 export type IconName = 'horn' | 'snow' | 'expand' | 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
   | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'video'
-  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'finger' | 'erase' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll' | 'dots' | 'folder' | 'once' | 'book' | 'list' | 'grid' | 'info' | 'flip' | 'bolt' | 'dice' | 'note' | 'days' | 'letter' | 'crop' | 'rotate' | 'undo' | 'text' | 'brush' | 'redo' | 'mirror' | 'marker' | 'arrow' | 'hide' | 'plate' | 'link' | 'chats' | 'ring' | 'board' | 'laptop' | 'phone' | 'key' | 'cake' | 'plus' | 'out';
+  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'finger' | 'erase' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll' | 'dots' | 'folder' | 'once' | 'book' | 'list' | 'grid' | 'info' | 'flip' | 'bolt' | 'dice' | 'note' | 'days' | 'letter' | 'crop' | 'rotate' | 'undo' | 'text' | 'brush' | 'redo' | 'mirror' | 'marker' | 'arrow' | 'hide' | 'plate' | 'link' | 'chats' | 'ring' | 'voice' | 'board' | 'laptop' | 'phone' | 'key' | 'cake' | 'plus' | 'out';
 
 export const Icon = ({ name, className }: { name: IconName; className?: string }) => (
   <svg className={className} aria-hidden="true"><use href={`#i-${name}`} /></svg>
@@ -24,6 +24,10 @@ export const Logo = ({ className = '' }: { className?: string }) => (
     <path className="grin" strokeWidth="14" d="M223.6 310.6Q256 349.4 288.4 310.6" />
   </svg>
 );
+/** Kaam ho raha hai: teen paanch-kone baari baari uchhalte hain. Poori app mein intezar ka yehi nishan. */
+export const Trio = () => <span className="trio" aria-hidden="true"><i /><i /><i /></span>;
+/** Button par: "Saving" aur aage teen paanch-kone. */
+export const Doing = ({ children }: { children: string }) => <span className="doing">{children}<Trio /></span>;
 
 type ButtonProps = ComponentProps<'button'>;
 export const Button = (props: ButtonProps) => <button type="button" {...props} />;

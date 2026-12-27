@@ -143,3 +143,5 @@ export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),
   add: (e: string) => write('baithak.emoji', [e, ...recentEmoji.get().filter((x) => x !== e)].slice(0, 16)),
 };
+/** Home par pichhli dafa kitne rangeen card thay: agli dafa saaye bhi itne hi (ui/Ghost.tsx). Naye device par teen. */
+export const homeCards = { last: () => read<number>('baithak.cards', 3), keep(n: number) { if (n !== read<number>('baithak.cards', -1)) write('baithak.cards', n); } };

@@ -17,7 +17,9 @@
   const say = (text, button) => {
     const boot = document.getElementById('boot');
     if (!boot) return;
-    boot.querySelector('p').textContent = text;
+    const line = boot.querySelector('p');
+    line.textContent = text;
+    line.className = ''; // ab tak sirf parh kar sunane walon ke liye tha
     const again = boot.querySelector('button');
     again.hidden = !button;
     again.onclick = () => { sessionStorage.removeItem(KEY); void restart(true); };

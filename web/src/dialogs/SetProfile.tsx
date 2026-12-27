@@ -8,7 +8,7 @@ import { choosePhoto, takePhoto } from '../state/actions';
 import { keepUnsaved } from '../state/settings';
 import { get, set, useMe } from '../state/store';
 import { resync, saveProfile } from '../state/sync';
-import { Avatar, Button, Icon, IconButton, Toned } from '../ui/basics';
+import { Avatar, Button, Doing, Icon, IconButton, Toned } from '../ui/basics';
 import { useForm } from '../ui/form';
 import { Group, Opt } from '../ui/Set';
 import { birthdayText } from './Birthday';
@@ -85,7 +85,7 @@ export function Profile() {
           )}
           {me.role !== 'owner' && <Group><Opt id="delete-open" icon="bin" tone={25} danger onClick={() => set({ deleting: true })}>Delete my account</Opt></Group>}
         </div>
-        {changed && <div className="prof-save">{error}<span>You have changes that are not saved.</span><Button className="set-soft" onClick={undo}>Undo</Button><button className="set-main" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>}
+        {changed && <div className="prof-save">{error}<span>You have changes that are not saved.</span><Button className="set-soft" onClick={undo}>Undo</Button><button className="set-main" disabled={busy}>{busy ? <Doing>Saving</Doing> : 'Save'}</button></div>}
       </form>
     </>
   );

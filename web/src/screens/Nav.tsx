@@ -1,4 +1,5 @@
 // Ghar ka menu: computer par baayein patti, phone par neeche. Jagah do, buttons wohi.
+import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { greeting } from '../lib/format';
 import { buzz } from '../lib/haptic';
@@ -11,7 +12,7 @@ import { contacts, tellers } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { watch } from '../state/stories';
 import { freshWall } from '../lib/board';
-import { Avatar, Button, Face, Icon, IconButton, type IconName } from '../ui/basics';
+import { Avatar, Button, Face, Icon, IconButton, Logo, Wordmark, type IconName } from '../ui/basics';
 import { SnowCap, useWinter } from '../ui/Winter';
 import { Frame } from './Stories';
 
@@ -85,15 +86,19 @@ const useLock = () => {
   return { on, label: on ? 'Lock now' : 'Set up app lock', press: () => (on ? lockNow() : set({ pin: 'on' })) };
 };
 
+/** Enclave ka nishan, patti ke sar par. Dabane se ghar. */
+const HomeMark = () => <Button id="home-mark" className="home-mark" title="Enclave" aria-label="Enclave, home" onClick={() => go('chats')}><Logo /><b>Enclave</b></Button>;
+
 export function Rail() {
   const tabs = useTabs();
   const lock = useLock();
   return (
     <nav className="rail" aria-label="Chats, stories or wall">
-      <MyDoor />{tabs.chats}{tabs.stories}{tabs.wall}
+      <HomeMark />{tabs.chats}{tabs.stories}{tabs.wall}
       <span className="rail-gap" />
       <Plus /><SnowSwitch words />
       <Button id="lock-now-home" className="nav" title={lock.label} aria-label={lock.label} onClick={lock.press}><Icon name="lock" /><span>Lock</span></Button>
+      <MyDoor />
     </nav>
   );
 }
@@ -108,11 +113,12 @@ export function Dock() {
 }
 
 /** Kitni nayi baatein hain, aur kaun jaag raha hai. */
-function Tally() {
+function Tally({ hello }: { hello?: ReactNode }) {
   const awake = useApp((s) => contacts(s).filter((p) => p.online).length);
   const fresh = useApp((s) => [...s.chats.values()].filter((c) => (c.unread > 0 || s.marked[c.id]) && !s.archived[c.id]).length);
   const any = useApp((s) => s.chats.size > 0);
   const parts = [any && (fresh ? `${fresh} new` : 'All caught up'), awake && `${awake} ${awake === 1 ? 'friend is' : 'friends are'} awake`].filter(Boolean);
+  if (hello) return <p id="tally" className="tally">{hello}{any && <span className="now">{parts[0]}</span>}</p>;
   return <p id="tally" className="tally">{parts.join(', ') || 'Your chats will live here'}</p>;
 }
 
@@ -157,12 +163,13 @@ export function Head({ tab, busy, refresh }: { tab: Tab; busy: boolean; refresh(
   const beside = useApp((s) => !!s.current) && !phone;
   const lock = useLock();
   const home = tab === 'chats' && !beside;
+  const hello = <>{greeting(new Date().getHours())}, <span dir="auto">{me.name.trim().split(/\s+/)[0]}</span></>;
   return (
     <header className="salam">
       <div className="salam-words">
         <h1><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" onClick={() => { buzz('tap'); refresh(); }}>
-          {home ? <>{greeting(new Date().getHours())}, <span dir="auto">{me.name.trim().split(/\s+/)[0]}</span></> : TITLES[tab]}<span className="sr">, refresh</span></Button></h1>
-        {tab === 'chats' ? <Tally /> : tab === 'stories' ? <Told /> : <p className="tally">Things worth keeping, shared with one chat</p>}
+          {!home ? TITLES[tab] : phone ? <span className="head-mark"><Logo /><Wordmark /></span> : hello}<span className="sr">, refresh</span></Button></h1>
+        {tab === 'chats' ? <Tally hello={home && phone && hello} /> : tab === 'stories' ? <Told /> : <p className="tally">Things worth keeping, shared with one chat</p>}
       </div>
       {tab === 'stories' && <PlayAll />}
       {beside && tab === 'chats' && <IconButton id="find" icon="search" label="Search" title="Search chats and messages" onClick={find} />}

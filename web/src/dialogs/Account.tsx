@@ -6,7 +6,7 @@ import { api, codeOf, failure } from '../lib/net';
 import { session } from '../lib/session';
 import { get, set, useApp, useMe } from '../state/store';
 import { resync, signOut } from '../state/sync';
-import { Button } from '../ui/basics';
+import { Button, Doing } from '../ui/basics';
 import { CodeStep } from '../ui/Code';
 import { Dialog } from '../ui/Dialog';
 import { Row } from '../ui/fields';
@@ -52,7 +52,7 @@ function CurrentPassword({ onForgot }: { onForgot?: () => void }) {
       <label>New password <input name="next" type="password" autoComplete="new-password" /></label>
       <label>New password again <input name="again" type="password" autoComplete="new-password" /></label>
       {error}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button><Button className="quiet" data-close onClick={() => set({ password: false })}>Cancel</Button></div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Saving</Doing> : 'Change password'}</button><Button className="quiet" data-close onClick={() => set({ password: false })}>Cancel</Button></div>
     </form>
   );
 }
@@ -93,7 +93,7 @@ function EmailForm() {
       <Row name="email" label={now ? 'New email' : 'Email'} type="email" inputMode="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
       <Row name="password" label="Your password" type="password" autoComplete="current-password" />
       {error}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button><Button className="quiet" data-close onClick={() => set({ email: false })}>Cancel</Button></div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Sending</Doing> : 'Send code'}</button><Button className="quiet" data-close onClick={() => set({ email: false })}>Cancel</Button></div>
     </form>
   );
 }
@@ -116,7 +116,7 @@ function DeleteForm() {
       <p className="hint">Your account, your messages and your files are removed from the server for good. A group you own passes to one of its admins, or to its oldest member. This cannot be undone.</p>
       <label>Password <input name="password" type="password" autoComplete="current-password" /></label>
       {error}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Deleting…' : 'Delete account'}</button><Button className="quiet" data-close onClick={() => set({ deleting: false })}>Cancel</Button></div>
+      <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Deleting</Doing> : 'Delete account'}</button><Button className="quiet" data-close onClick={() => set({ deleting: false })}>Cancel</Button></div>
     </form>
   );
 }

@@ -9,7 +9,7 @@ import { calm, GLIDE, hasMouse, move, toast } from '../lib/motion';
 import { lighter, paintAll, paintMark, readyFonts, shapeOf, type Photo } from '../lib/paint';
 import { MOST, REST, within, zoomAt, type View } from '../lib/zoom';
 import { ask } from '../state/store';
-import { Button, Icon, IconButton, type IconName } from '../ui/basics';
+import { Button, Doing, Icon, IconButton, type IconName } from '../ui/basics';
 
 const COLOURS: [string, string][] = [['#ffffff', 'White'], ['#1e2547', 'Dark blue'], ['#e5484d', 'Red'], ['#ffc83d', 'Yellow'], ['#30a46c', 'Green'], ['#3e63dd', 'Blue']];
 const EMOJI = ['😂', '❤️', '😍', '🔥', '👍', '🎉', '😎', '🥳', '😢', '🙏', '⭐', '☕', '😮', '👀'];
@@ -445,7 +445,7 @@ export function PhotoEdit({ file, begin, tool: first, onDone, onCancel }: Props)
         <span className="grow" />
         <IconButton id="edit-undo" icon="undo" label="Undo" title="Undo" disabled={!history.past.length} onClick={() => travel(back)} />
         <IconButton id="edit-redo" icon="redo" label="Redo" title="Redo" disabled={!history.future.length} onClick={() => travel(forth)} />
-        <Button id="edit-done" className="edit-done" disabled={!photo || busy} onClick={() => void done()}>{busy ? 'Saving…' : 'Done'}</Button>
+        <Button id="edit-done" className="edit-done" disabled={!photo || busy} onClick={() => void done()}>{busy ? <Doing>Saving</Doing> : 'Done'}</Button>
       </header>
       <div ref={stage} className="edit-stage">
         <canvas ref={canvas} aria-label="Photo being edited" role="img" onPointerDown={down} onPointerMove={slip} onPointerUp={lift} onPointerCancel={lift} />
