@@ -132,7 +132,7 @@ These need [email to be set up](server.md#email) on the server.
 - If they cannot come back, the app says so before anything changes
 - "This is not my device" when you log in: nothing stays there after you log out
 - An email when your password or your address changes
-- Add or change your email in Edit profile, or in Settings > Privacy
+- Add or change your email in Edit profile, or in Settings > Security
 
 ## For whoever runs the server
 

@@ -1,24 +1,24 @@
-// App ka taala: lock screen, PIN lagane, badalne aur hatane ka dabba, aur Settings mein us ka hissa.
+// App ka taala: lock screen, aur PIN lagane, badalne aur hatane ka dabba. Settings wala hissa SetSecurity.tsx mein hai.
 // Taala lagte hi aap ka kirdaar apni khirki mein so jata hai. Khule to jaagta hai aur batti jal uthti hai.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { askFinger, canFinger, fingerName, prompting, stopFinger } from '../lib/finger';
 import { OLD_PIN_MB } from '../lib/crypto';
 import { hue } from '../lib/format';
 import { buzz } from '../lib/haptic';
-import { appLock, LOCK_AFTERS, lockAfter, lockFails, waitAfter } from '../lib/local';
+import { appLock, lockAfter, lockFails, waitAfter } from '../lib/local';
 import { move, SPRING, toast } from '../lib/motion';
 import { coolPin, warmPin } from '../lib/pin';
-import { checkPin, lockNow, removeFinger, removePin, setFinger, setPin } from '../state/actions';
+import { checkPin, removePin, setFinger, setPin } from '../state/actions';
 import { ask, get, set, useApp, useMe } from '../state/store';
 import { signOut } from '../state/sync';
-import { Avatar, Button, Icon, Line } from '../ui/basics';
+import { Avatar, Button, Icon } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 
 const SHORT = 4;
 const LONG = 8;
-const finger = fingerName(navigator.userAgent, navigator.maxTouchPoints);
-const fingerIcon = finger.face ? 'smile' : 'finger';
-function useCanFinger() {
+export const finger = fingerName(navigator.userAgent, navigator.maxTouchPoints);
+export const fingerIcon = finger.face ? 'smile' : 'finger';
+export function useCanFinger() {
   const [can, setCan] = useState(false);
   useEffect(() => { void canFinger().then(setCan); }, []);
   return can;
@@ -165,7 +165,7 @@ function PinSteps({ what }: { what: 'on' | 'off' | 'change' }) {
     setBusy(true);
     const ok = await setFinger();
     setBusy(false);
-    if (!ok) { setBad('That did not work. Try again, or turn it on later in Settings, Privacy.'); return; }
+    if (!ok) { setBad('That did not work. Try again, or turn it on later in Settings, Security.'); return; }
     buzz('ok');
     toast(`You can now unlock with ${finger.name}.`);
     close();
@@ -297,46 +297,5 @@ export function LockScreen() {
         </div>
       )}
     </dialog>
-  );
-}
-
-// ---------- Settings, Privacy ----------
-const AFTER_LABELS: Record<(typeof LOCK_AFTERS)[number], string> = { 0: 'At once', 60_000: '1 min', 300_000: '5 min', 900_000: '15 min' };
-export function AppLock() {
-  const lockOn = useApp((s) => s.lockOn);
-  const can = useCanFinger();
-  const [after, setAfter] = useState(lockAfter.get);
-  const [on, setOn] = useState(() => !!appLock.get()?.finger);
-  const [busy, setBusy] = useState(false);
-  const flip = async () => {
-    if (on) { removeFinger(); setOn(false); return; }
-    setBusy(true);
-    const ok = await setFinger();
-    setBusy(false);
-    setOn(ok);
-    if (ok) buzz('ok'); else toast('That did not work. Check that it is set up on this device, then try again.');
-  };
-  if (!lockOn) {
-    return (
-      <div id="app-lock" className="lines">
-        <h3>App lock</h3>
-        <Line id="pin-open" icon="lock" note="Off" onClick={() => set({ settings: null, pin: 'on' })}>Turn on app lock</Line>
-        <p className="hint privacy-note">Asks for a PIN{can ? ` or ${finger.name}` : ''} when Enclave opens.</p>
-      </div>
-    );
-  }
-  return (
-    <div id="app-lock" className="lines">
-      <h3>App lock</h3>
-      <Line id="lock-now" icon="lock" onClick={lockNow}>Lock now</Line>
-      {(can || on) && <Button id="finger" className="line" role="switch" aria-checked={on} disabled={busy} onClick={() => void flip()}><Icon name={fingerIcon} /><span>Unlock with {finger.name}</span><i className="switch" /></Button>}
-      <fieldset className="segments four">
-        <legend>Lock after being away for</legend>
-        {LOCK_AFTERS.map((ms) => <label key={ms}><input type="radio" name="lock-after" value={ms} checked={after === ms} onChange={() => { lockAfter.set(ms); setAfter(ms); }} /><span>{AFTER_LABELS[ms]}</span></label>)}
-      </fieldset>
-      <Line id="pin-change" icon="edit" onClick={() => set({ settings: null, pin: 'change' })}>Change PIN</Line>
-      <Line id="pin-open" icon="shield" onClick={() => set({ settings: null, pin: 'off' })}>Turn off app lock</Line>
-      <p className="hint privacy-note">You can also lock from the lock button at the top of your chats.</p>
-    </div>
   );
 }

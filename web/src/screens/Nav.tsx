@@ -6,6 +6,7 @@ import { isWinter } from '../lib/snow';
 import { calm, onPhone, usePhone } from '../lib/motion';
 import { lockNow, setSnow } from '../state/actions';
 import { goBack } from '../state/open';
+import { closeSettings, leaveSettings, openSettings } from '../state/settings';
 import { contacts, tellers } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { watch } from '../state/stories';
@@ -20,18 +21,21 @@ const TITLES: Record<Tab, string> = { chats: 'Chats', stories: 'Stories', wall: 
 /** Jahan pehle se hain wohi dabaya: computer par khuli chat band (poora ghar), warna safha upar. */
 function go(tab: Tab) {
   const s = get();
+  if (s.settings) { void leaveSettings(() => set({ settings: null, tab, finding: false })); return; }
   if (s.tab !== tab) { set({ tab, finding: false }); return; }
   if (s.current && !onPhone()) { goBack(); return; }
   document.querySelector('.floor > :is(.chats, .stories, .board)')?.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
 }
 /** Talash kholo. flushSync: iPhone keyboard sirf usi lamhe kholta hai jab ungli lagi ho. */
 export function find() {
-  flushSync(() => set({ tab: 'chats', finding: true }));
-  document.getElementById('search')?.focus();
+  void leaveSettings(() => {
+    flushSync(() => set({ tab: 'chats', finding: true, settings: null }));
+    document.getElementById('search')?.focus();
+  });
 }
 
 function useTabs() {
-  const tab = useApp((s) => s.tab);
+  const tab = useApp((s) => (s.settings ? null : s.tab));
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
   const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
   const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
@@ -63,8 +67,9 @@ function Plus() {
 /** Apna kirdaar: Settings ka darwaza. */
 export function MyDoor() {
   const me = useMe();
+  const open = useApp((s) => !!s.settings);
   return (
-    <Button id="me" className="my-door" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
+    <Button id="me" className="my-door" title="Settings" aria-label="Settings" aria-pressed={open} onClick={() => (open ? closeSettings() : openSettings())}>
       <Avatar photo={me.photo} seed={me.username} className="small" /><span className="gear"><Icon name="settings" /></span></Button>
   );
 }

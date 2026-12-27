@@ -53,6 +53,7 @@ const beside = (i: InfoView | null) => i?.view === 'chat' || i?.view === 'librar
 
 let going: string | null = null; // jis chat ki taraf ja rahe hain; screen badalne mein lamha lagta hai
 export async function openChat(id: string) {
+  if (get().settings) set({ settings: null }); // Settings chat ko dhake hue hoti hai
   const { chats, recording, current: was } = get();
   const chat = chats.get(id);
   if (going === id || !chat || recording) return;

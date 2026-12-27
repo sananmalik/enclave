@@ -6,9 +6,10 @@ import { api, codeOf, errorText } from '../lib/net';
 import { useMe } from '../state/store';
 import type { About } from '../types';
 import { Button, Icon, Logo, Wordmark, type IconName } from '../ui/basics';
+import { Group, Inside } from '../ui/Set';
 
-const Out = ({ href, icon, children }: { href: string; icon: IconName; children: string }) => (
-  <a className="line" href={href} target="_blank" rel="noopener noreferrer"><Icon name={icon} /><span>{children}</span><Icon name="back" className="out" /></a>
+const Out = ({ href, icon, tone, children }: { href: string; icon: IconName; tone: number; children: string }) => (
+  <a className="opt" href={href} target="_blank" rel="noopener noreferrer"><Inside icon={icon} tone={tone}>{children}</Inside><Icon name="out" /></a>
 );
 
 export function AboutPage() {
@@ -28,11 +29,11 @@ export function AboutPage() {
         <p className="about-words">Private chat for your group. Only the people in a chat can read it.</p>
       </div>
       {about && (
-        <div className="lines">
-          <Out href={`${about.repo}/blob/main/docs/security.md`} icon="shield">How it protects you</Out>
-          <Out href={about.repo} icon="book">Source code</Out>
-          <Out href={`${about.repo}/issues`} icon="flag">Report a problem</Out>
-        </div>
+        <Group>
+          <Out href={`${about.repo}/blob/main/docs/security.md`} icon="shield" tone={155}>How it protects you</Out>
+          <Out href={about.repo} icon="book" tone={300}>Source code</Out>
+          <Out href={`${about.repo}/issues`} icon="flag" tone={25}>Report a problem</Out>
+        </Group>
       )}
     </>
   );

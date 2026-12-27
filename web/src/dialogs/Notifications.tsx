@@ -4,7 +4,7 @@ import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import { health, keepPush, markTest, pushReady, useNew, type Health } from '../state/notify';
 import { set, useApp } from '../state/store';
-import { Button, Icon, IconButton, Toned } from '../ui/basics';
+import { Button, IconButton, Toned } from '../ui/basics';
 
 /** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
 export function useHealth(often = false) {
@@ -25,9 +25,9 @@ export function useHealth(often = false) {
 function Check({ ok, title, children, fix, label = 'Turn on' }: { ok: boolean | null; title: string; children: string; fix?: () => void; label?: string }) {
   return (
     <li className={`check${ok ? ' ok' : ok === false ? ' bad' : ''}`}>
-      <Icon name={ok ? 'one' : 'bell'} />
+      <Toned icon={ok ? 'one' : 'bell'} tone={ok ? 155 : ok === false ? 25 : 80} />
       <span className="row-main"><strong>{title}</strong><span>{children}</span></span>
-      {!ok && fix && <Button className="primary small-act" onClick={fix}>{label}</Button>}
+      {!ok && fix && <Button className="set-main" onClick={fix}>{label}</Button>}
     </li>
   );
 }
@@ -61,7 +61,7 @@ export function Notifications() {
   };
   return (
     <div id="notifications" className="checks">
-      <ul>
+      <div className="set-group"><ul>
         {native ? <>
           <Check ok={now.allowed} title="Notifications" fix={() => native!.fix?.('allowed')}>{now.allowed ? 'Allowed on this phone' : 'Blocked on this phone'}</Check>
           <Check ok={now.battery} title="Battery" fix={() => native!.fix?.('battery')} label="Allow">{now.battery ? 'Enclave may run in the background' : 'Battery saving stops Enclave in the background, so messages arrive late or not at all'}</Check>
@@ -72,8 +72,8 @@ export function Notifications() {
             {now.allowed ? 'Allowed in this browser' : now.blocked ? 'Blocked. Allow notifications for this site in your browser settings' : now.possible ? 'Not turned on yet' : 'On iPhone or iPad, add Enclave to your Home Screen first, then open it from there'}</Check>
           {now.allowed && <Check ok={ready} title="When Enclave is closed">{ready ? 'You will still be notified' : ready === null ? 'Checking…' : 'This browser can only notify you while Enclave is open'}</Check>}
         </>}
-      </ul>
-      <Button id="test-notification" className="primary" disabled={busy || !now.allowed} onClick={() => void test()}>{busy ? 'Sending…' : 'Send a test notification'}</Button>
+      </ul></div>
+      <Button id="test-notification" className="set-main" disabled={busy || !now.allowed} onClick={() => void test()}>{busy ? 'Sending…' : 'Send a test notification'}</Button>
       <p className="hint">The test comes from your server, the same way a real message does.</p>
     </div>
   );

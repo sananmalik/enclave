@@ -7,6 +7,7 @@ import { nextTab, rowAction } from '../lib/gesture';
 import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything, markUnread, MAX_FOLDERS, setCompact, toggleArchive } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
+import { openSettings } from '../state/settings';
 import { resync, signedOut } from '../state/sync';
 import { AnnouncementStrip, EmailStrip, NewStrip, NotifyStrip } from '../dialogs/Notifications';
 import { chatList, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
@@ -41,6 +42,7 @@ export function Sidebar() {
   const tab = useApp((s) => s.tab);
   const finding = useApp((s) => s.finding);
   const phone = usePhone();
+  const away = useApp((s) => !!s.settings); // Settings upar khuli hai
   const home = tab === 'chats';
   const [busy, setBusy] = useState(false);
   /** Naam dabane par: sab band, list shuru se, aur server se taaza data. Page dobara load nahi hota, is liye na bheje messages nahi khote. */
@@ -94,7 +96,7 @@ export function Sidebar() {
     <>
       <Head tab={tab} busy={busy} refresh={() => void refresh()} />
       <AnnouncementStrip />
-      {newer ? <NewStrip /> : !offline && home && <><NotifyStrip open={() => set({ info: { view: 'notifications' } })} /><EmailStrip /></>}
+      {newer ? <NewStrip /> : !offline && home && <><NotifyStrip open={() => openSettings('notify')} /><EmailStrip /></>}
     </>
   );
   return (
@@ -103,11 +105,11 @@ export function Sidebar() {
       {night && <Night />}
       {winter.shown && <Winter people={home && !search.trim()} on={winter.on} />}
       {!phone && <Rail />}
-      <div className="floor">
+      <div className="floor" inert={away}>
         <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
         {home ? <Home head={head} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} /> : tab === 'stories' ? <Stories head={head} /> : <Board head={head} />}
       </div>
-      {phone && !(home && (finding || search)) && <Dock />}
+      {phone && !away && !(home && (finding || search)) && <Dock />}
     </aside>
   );
 }

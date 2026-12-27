@@ -18,7 +18,8 @@ import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
 import { StoryMaker, StoryViewer } from './dialogs/Story';
 import { LockScreen, PinDialog } from './dialogs/Lock';
-import { ChangePassword, DeleteAccount, EmailAddress, Settings } from './dialogs/Settings';
+import { ChangePassword, DeleteAccount, EmailAddress } from './dialogs/Account';
+import { Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
@@ -50,6 +51,7 @@ function Main() {
   const shown = useApp((s) => !!s.current);
   const current = useApp((s) => s.current);
   const wide = useWide();
+  const away = useApp((s) => !!s.settings);
   const beside = useApp((s) => !!s.current && !s.settings && (s.info?.view === 'chat' || s.info?.view === 'library') && s.info.chat === s.current) && wide;
   const app = useRef<HTMLDivElement>(null);
   const was = useRef({ beside, current });
@@ -62,7 +64,8 @@ function Main() {
     <>
       <div id="app" ref={app} className={`app${chat && shown ? ' in-chat' : ''}${beside ? ' beside' : ''}`}>
         <Sidebar />
-        {chat && <section className={`chat${shown ? '' : ' waiting'}`}><ChatView key={chat.id} chat={chat} /></section>}
+        {chat && <section className={`chat${shown ? '' : ' waiting'}`} inert={away}><ChatView key={chat.id} chat={chat} /></section>}
+        <Settings />
       </div>
       {/* Tarteeb ahem hai: baad wala upar hota hai, aur phone ka back button aakhri ko pehle band karta hai. */}
       <Go />
@@ -84,7 +87,6 @@ function Main() {
       <StoryMaker />
       <NoteView />
       <NoteMaker />
-      <Settings />
       <CharacterMaker />
       <BirthdayPicker />
       <AddContact />
