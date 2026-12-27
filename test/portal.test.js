@@ -141,7 +141,7 @@ test('graphs: messages ke ghante aur logins, sirf ginti', async () => {
   for (let i = 0; i < 4; i++) msg.run(b(16), at.getTime() + i);
   msg.run(b(16), Date.now() - 9 * DAY); // is se purana nahi gina jata: messages waise bhi 7 din rehte hain
   const { hours, logins, zone } = await t.boss.call('admin-insights');
-  assert.deepEqual([hours, zone], [{ days: 7, slots: [{ day: at.getDay(), hour: 21, n: 4 }] }, -new Date().getTimezoneOffset()]);
+  assert.deepEqual([hours, zone], [{ days: 7, slots: [{ day: at.getDay(), hour: 21, n: 4 }] }, 0 - new Date().getTimezoneOffset()]);
   assert.deepEqual([logins.days.length, logins.days[0].good, logins.places, logins.devices], [1, 1, [{ place: null, n: 1 }], [{ device: CHROME, n: 1 }]]);
   const { joins, today } = await t.boss.call('admin');
   assert.deepEqual(joins, [{ day: today, n: 1 }]);
