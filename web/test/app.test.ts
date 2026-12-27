@@ -16,7 +16,7 @@ import { strip } from '../src/lib/strip';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, takeOver, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
-import { chatList, groupTints, readTints, sameAlbum, statusOf, tellers, tintOf, typingText } from '../src/state/select';
+import { chatList, faceOf, groupTints, isAsleep, isOwn, readTints, sameAlbum, stateText, statusOf, tellers, tintOf, titleOf, typingText } from '../src/state/select';
 import { endEdit, get, newChat, patchDraft, set } from '../src/state/store';
 import { REST, within, zoomAt } from '../src/lib/zoom';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
@@ -323,6 +323,20 @@ describe('dikhana', () => {
     expect(ids('unread', '')).toEqual(['ali:omar']);
     expect(ids('groups', '')).toEqual(['g:x']);
     expect(ids('all', 'CRI')).toEqual(['g:x']);
+  });
+  it('apni chat: pehle lafz tak list mein nahi, magar talash mein; na tick, na online', () => {
+    const { me, people } = eyesOf('ali');
+    const item = { id: 4, chat: 'ali:ali', cid: 'c', from: 'ali', ts: 9, content: null, reactions: [] };
+    const own: Chat = { ...newChat('ali:ali', 'direct'), unused: true };
+    const s = (chat: Chat, current: string | null = null) => ({ me: { ...me, name: 'Ali Raza' }, people, current, front: {}, chats: new Map([[chat.id, chat]]) });
+    const ids = (chat: Chat, search = '', current: string | null = null) => chatList(s(chat, current), 'all', search).length;
+    expect([ids(own), ids(own, '', 'ali:ali'), ids({ ...own, last: item }), ids({ ...own, unused: false })]).toEqual([0, 1, 1, 1]);
+    expect(['you', 'Raza', 'ali', 'message y', 'me', 'sara'].map((w) => ids(own, w))).toEqual([1, 1, 1, 1, 0, 0]);
+    expect([titleOf(s(own), own), stateText(s(own), own), faceOf(s(own), own), isAsleep(s(own), own)]).toEqual(['Ali (You)', 'Only you see this', 'ali', false]);
+    expect([statusOf('ali', own, item), statusOf('ali', own, { ...item, id: undefined })]).toEqual([null, 'clock']);
+    expect(tintOf(s(own), 'ali:ali')).toBe(tintOf(s(own), 'ali')); // wohi rang jo mere character ka hai
+    expect([isOwn('ali:ali'), isOwn('ali:sara'), isOwn('g:x'), isOwn('ali'), isOwn('')]).toEqual([true, false, false, false, false]);
+    expect(recipients({ me, people }, own).map((r) => r.username)).toEqual(['ali']);
   });
 });
 

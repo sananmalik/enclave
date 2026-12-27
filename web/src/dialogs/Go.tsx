@@ -2,7 +2,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { openChat } from '../state/open';
-import { chatList, contacts, peer, photoOf, titleOf } from '../state/select';
+import { chatList, contacts, faceOf, isAsleep, peer, photoOf, titleOf } from '../state/select';
 import { openSettings } from '../state/settings';
 import { get, set, useApp } from '../state/store';
 import { setSkin } from '../state/theme';
@@ -69,7 +69,7 @@ function Finder() {
               const s = { me, people };
               return (
                 <Button key={c.id} id={`go-${i}`} role="option" tabIndex={-1} aria-selected={i === at} onPointerMove={() => setAt(i)} onClick={() => pick(i)}>
-                  <Avatar photo={photoOf(s, c)} seed={c.id} face={peer(s, c)?.username} group={c.kind === 'group'} asleep={c.kind === 'direct' && !peer(s, c)?.online} className={peer(s, c)?.online ? 'online' : ''} />
+                  <Avatar photo={photoOf(s, c)} seed={c.id} face={faceOf(s, c)} group={c.kind === 'group'} asleep={isAsleep(s, c)} className={peer(s, c)?.online ? 'online' : ''} />
                   <span className="cut">{titleOf(s, c)}</span>
                 </Button>
               );

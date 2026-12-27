@@ -10,7 +10,7 @@ import { dropChat, isKept, shelfSize } from '../lib/shelf';
 import { useTransfers } from '../lib/transfers';
 import { goToMessage, saveFile } from '../state/actions';
 import { chooseAll, freeDevice, isMine, leaveLibrary, loadEvery, loadFiles, loadLinks, loadUsage, lookFurther, openLibrary, removeFiles, setOrder, shutLibrary, startChoosing, stopChoosing, tired, toggleChoice, useLibrary, useUsage } from '../state/library';
-import { personName } from '../state/select';
+import { isOwn, personName } from '../state/select';
 import { ask, get, set, useApp } from '../state/store';
 import type { Item } from '../types';
 import { Button, Icon, IconButton, type IconName } from '../ui/basics';
@@ -340,12 +340,13 @@ function Choices({ chat, list, links }: { chat: string; list: readonly Filed[]; 
   const noun = links ? 'message' : 'item';
   const worded = !links && list.some((f) => f.item.content?.text);
   const close = () => set({ clearing: null });
+  const own = isOwn(chat);
   const run = async (everyone: boolean) => {
     const of = everyone ? mine.length : list.length;
     setStep({ done: 0, of });
     try {
       const done = await removeFiles(chat, list, everyone, (n) => setStep({ done: n, of }));
-      toast(`${count(done, noun)} deleted${everyone ? ' for everyone' : ''}.`);
+      toast(`${count(done, noun)} deleted${everyone && !own ? ' for everyone' : ''}.`);
     } catch (e) { toast(errorText(e)); }
     if (get().clearing?.list === list) close();
   };
@@ -356,9 +357,9 @@ function Choices({ chat, list, links }: { chat: string; list: readonly Filed[]; 
       {step ? <div className="clearing-step" role="status"><p>Deleting {step.done} of {step.of}</p><div className="library-bar"><i style={{ transform: `scaleX(${step.done / step.of})` }} /></div></div> : (
         <>
           <p className="hint">{links ? 'The whole message is deleted, not only the link.' : `${sizeText(sum(list))} in total.${worded ? ' Text sent with them is deleted too.' : ''}`}</p>
-          {mine.length > 0 && <Choice id="clear-all" icon="group" danger title={mine.length === list.length ? 'Delete for everyone' : `Delete the ${mine.length} you sent, for everyone`}
-            note={links ? 'Nobody in the chat can read it any more.' : `Gone for the whole chat. Frees ${sizeText(sum(mine))} on the server.`} onClick={() => void run(true)} />}
-          <Choice id="clear-mine" icon="bin" danger title="Delete for me" note={links ? 'Others in the chat still see it.' : 'Others in the chat still see them, so the server keeps them.'} onClick={() => void run(false)} />
+          {mine.length > 0 && <Choice id="clear-all" icon={own ? 'bin' : 'group'} danger title={own ? 'Delete' : mine.length === list.length ? 'Delete for everyone' : `Delete the ${mine.length} you sent, for everyone`}
+            note={links ? (own ? 'Gone from all your devices.' : 'Nobody in the chat can read it any more.') : `Gone ${own ? 'from all your devices' : 'for the whole chat'}. Frees ${sizeText(sum(mine))} on the server.`} onClick={() => void run(true)} />}
+          {!own && <Choice id="clear-mine" icon="bin" danger title="Delete for me" note={links ? 'Others in the chat still see it.' : 'Others in the chat still see them, so the server keeps them.'} onClick={() => void run(false)} />}
           {kept.length > 0 && <Choice id="clear-device" icon="save" title="Remove from this device only" note={`Stays in the chat. Frees ${sizeText(sum(kept))} here.`} onClick={free} />}
           <Button ref={(el) => el?.setAttribute('autofocus', '')} className="choice" onClick={close}><Icon name="close" /><span><strong>Cancel</strong></span></Button>
         </>

@@ -9,10 +9,13 @@ import type { State } from './store';
 export type Known = Pick<State, 'people'> & { me: Me | null };
 
 export const directId = (a: string, b: string) => [a, b].sort().join(':');
+/** Apni chat ("Message yourself"): id mein dono naam mere. */
+export const isOwn = (id: string) => { const [a, b] = id.split(':'); return a === b; };
 /** Kamre ka rang (k0-k7): saathi ne apne character ka rang chuna ho to wohi, warna chat ke naam se. id apna username bhi ho sakta hai. */
 export function tintOf(s: Known, id: string) {
   const mine = s.me?.username;
   const [a, b] = id.split(':');
+  if (mine && a === mine && b === mine) return s.me?.look?.colour ?? hue(mine);
   const own = id === mine ? s.me?.look : a === mine ? s.people.get(b ?? '')?.look : b === mine ? s.people.get(a!)?.look : null;
   return own?.colour ?? hue(id);
 }
@@ -35,11 +38,14 @@ export function groupTints(s: Known, chat: Pick<Chat, 'id' | 'members'>) {
   return others.map((u) => `${u}:${tints.get(u)}`).join(' ');
 }
 export const readTints = (text: string): ReadonlyMap<string, number> => new Map(text.split(' ').filter(Boolean).map((t) => { const [u, n] = t.split(':'); return [u!, Number(n)]; }));
-export const peerOf = (s: Known, chat: Chat) => chat.id.split(':').find((u) => u !== s.me!.username)!;
+export const peerOf = (s: Known, chat: Chat) => chat.id.split(':').find((u) => u !== s.me!.username) ?? s.me!.username;
 export const personName = (s: Known, username: string) => (username === s.me?.username ? 'You' : s.people.get(username)?.name ?? username);
 export const peer = (s: Known, chat: Chat): Person | undefined => (chat.kind === 'direct' ? s.people.get(peerOf(s, chat)) : undefined);
-export const titleOf = (s: Known, chat: Chat) => (chat.kind === 'group' ? chat.title : personName(s, peerOf(s, chat)));
-export const photoOf = (s: Known, chat: Chat) => (chat.kind === 'group' ? chat.photo : peer(s, chat)?.photo ?? null);
+export const titleOf = (s: Known, chat: Chat) => (chat.kind === 'group' ? chat.title : isOwn(chat.id) ? `${s.me!.name.trim().split(/\s+/)[0]} (You)` : personName(s, peerOf(s, chat)));
+export const photoOf = (s: Known, chat: Chat) => (chat.kind === 'group' ? chat.photo : isOwn(chat.id) ? s.me!.photo : peer(s, chat)?.photo ?? null);
+/** Kis ka character dikhana hai. Group ka apna nishan hai. */
+export const faceOf = (s: Known, chat: Chat) => (chat.kind === 'direct' ? peerOf(s, chat) : undefined);
+export const isAsleep = (s: Known, chat: Chat) => chat.kind === 'direct' && !isOwn(chat.id) && !peer(s, chat)?.online;
 export const contacts = (s: Known) => [...s.people.values()].filter((p) => p.friend);
 /** Group ka koi saathi jis ki key badli hui hai: maanne tak us ke messages nahi khulte. */
 export const newKeyIn = (s: Known, chat: Chat) => (chat.kind === 'group' ? [...chat.members.keys()].map((u) => s.people.get(u)).find((p) => p?.keyChanged) ?? null : null);
@@ -85,9 +91,11 @@ export function unreadCalls(s: Known, chat: Chat): string[] {
 }
 
 export type Status = 'clock' | 'one' | 'two' | 'read';
-export function statusOf(me: string, chat: Chat, item: Item): Status {
+/** null: apni chat mein pohancha hua. Wahan parhne wala koi aur nahi, to nishan bhi nahi. */
+export function statusOf(me: string, chat: Chat, item: Item): Status | null {
   const { id } = item;
   if (!id) return 'clock';
+  if (isOwn(chat.id)) return null;
   const others = [...chat.members.values()].filter((m) => m.username !== me);
   if (others.length && others.every((m) => m.read >= id)) return 'read';
   return others.length && others.every((m) => m.delivered >= id) ? 'two' : 'one';
@@ -103,10 +111,11 @@ export function typingText(s: Known, chat: Chat) {
   return second ? `${personName(s, first[0])} and ${personName(s, second[0])} are ${what}` : `${personName(s, first[0])} is ${what}`;
 }
 /** Kamre mein batti: dost online ho, ya group ka koi aur. */
-export const isLit = (s: Known, chat: Chat) => (chat.kind === 'direct' ? !!peer(s, chat)?.online
+export const isLit = (s: Known, chat: Chat) => (chat.kind === 'direct' ? isOwn(chat.id) || !!peer(s, chat)?.online
   : [...chat.members.keys()].some((u) => u !== s.me?.username && s.people.get(u)?.online));
 export function stateText(s: Known, chat: Chat) {
   if (chat.kind === 'group') return [...chat.members.keys()].filter((u) => u !== s.me!.username).map((u) => personName(s, u)).concat('You').join(', ');
+  if (isOwn(chat.id)) return 'Only you see this';
   const p = peer(s, chat);
   if (!p) return '';
   const mood = moodNow(p.mood);
@@ -134,12 +143,16 @@ export function tellers(stories: readonly Story[], me: string, now = Date.now())
 }
 export const storyLabel = (s: Story) => s.text.trim() || (s.kind === 'video' ? 'Video' : 'Photo');
 
+/** Talash ka lafz is chat ka hai? Apni chat "you" aur "message yourself" se bhi milti hai. */
+export const isNamed = (s: Known, chat: Chat, word: string) => (isOwn(chat.id)
+  ? s.me!.name.toLowerCase().includes(word) || s.me!.username.includes(word) || 'yourself'.startsWith(word) || (word.length > 2 && 'message yourself'.startsWith(word))
+  : titleOf(s, chat).toLowerCase().includes(word) || (chat.kind === 'direct' && peerOf(s, chat).includes(word)));
 export type Filter = 'all' | 'unread' | 'groups';
 export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'> & { marked?: State['marked'] }, filter: Filter, search: string) {
   const word = search.trim().toLowerCase();
   return [...s.chats.values()]
     .filter((c) => filter === 'all' || (filter === 'groups' ? c.kind === 'group' : c.unread > 0 || !!s.marked?.[c.id] || c.id === s.current))
-    .filter((c) => !word || titleOf(s, c).toLowerCase().includes(word) || (c.kind === 'direct' && peerOf(s, c).includes(word)))
+    .filter((c) => (word ? isNamed(s, c, word) : !c.unused || !!c.last || c.id === s.current))
     .sort((a, b) => Number(!!s.front[b.id]) - Number(!!s.front[a.id]) || (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(s, a).localeCompare(titleOf(s, b)));
 }
 /** Reactions ki fehrist: har emoji kitni dafa, chuna hua emoji (hat gaya ho to sab), aur log, apni reaction sab se upar. */

@@ -116,7 +116,7 @@ export function Dock() {
 function Tally({ hello }: { hello?: ReactNode }) {
   const awake = useApp((s) => contacts(s).filter((p) => p.online).length);
   const fresh = useApp((s) => [...s.chats.values()].filter((c) => (c.unread > 0 || s.marked[c.id]) && !s.archived[c.id]).length);
-  const any = useApp((s) => s.chats.size > 0);
+  const any = useApp((s) => [...s.chats.values()].some((c) => !c.unused));
   const parts = [any && (fresh ? `${fresh} new` : 'All caught up'), awake && `${awake} ${awake === 1 ? 'friend is' : 'friends are'} awake`].filter(Boolean);
   if (hello) return <p id="tally" className="tally">{hello}{any && <span className="now">{parts[0]}</span>}</p>;
   return <p id="tally" className="tally">{parts.join(', ') || 'Your chats will live here'}</p>;

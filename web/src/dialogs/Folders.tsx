@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ask, get, set, useApp } from '../state/store';
 import { failure } from '../lib/net';
 import { MAX_FOLDERS, dropFolder, saveFolder, toggleInFolder } from '../state/actions';
-import { chatList, folderList, peer, photoOf, titleOf } from '../state/select';
+import { chatList, faceOf, folderList, photoOf, titleOf } from '../state/select';
 import type { Chat } from '../types';
 import { Avatar, Button, Icon } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -58,7 +58,7 @@ function FolderForm({ id, first }: { id: string | null; first?: string }) {
 function Room({ chat, on, onFlip }: { chat: Chat; on: boolean; onFlip(): void }) {
   const title = useApp((s) => titleOf(s, chat));
   const photo = useApp((s) => photoOf(s, chat));
-  const face = useApp((s) => peer(s, chat)?.username);
+  const face = useApp((s) => faceOf(s, chat));
   return (
     <label className="person">
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="small" />

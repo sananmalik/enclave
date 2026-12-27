@@ -56,10 +56,12 @@ const save = () => { void inLine(write).catch(() => {}); };
 const later = () => { timer ||= window.setTimeout(save, 1500); };
 if (typeof window !== 'undefined') addEventListener('pagehide', () => { if (timer) save(); });
 
+/** gone, self: yeh app mitaye hue messages ki jagah aur apni chat dikhana janti hai. */
+export const WHOLE = 'me?gone=1&self=1';
 /** Server se kya mangna hai: sirf woh jo is nishan ke baad badla. */
 export function listPath() {
   const token = list ? list.token : localStorage.getItem(TOKEN);
-  return token ? `me?gone=1&since=${encodeURIComponent(token)}` : 'me?gone=1';
+  return token ? `${WHOLE}&since=${encodeURIComponent(token)}` : WHOLE;
 }
 export const wholeList = (fresh: FreshList) => merge(list, fresh) ?? merge(before, fresh);
 export function keepList(data: MeResponse, changed: ReadonlySet<string>) {

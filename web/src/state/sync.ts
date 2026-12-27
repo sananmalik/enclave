@@ -14,7 +14,7 @@ import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
 import { clearNotice, forgetPush, keepPush, lookForNew, notifyBrowser, pushOn } from './notify';
-import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
+import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, WHOLE, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { movingFiles } from '../lib/transfers';
 import { goToMessage, sealAgain } from './actions';
@@ -65,7 +65,7 @@ async function refresh(early?: Promise<FreshList>) {
   const turn = ++asked;
   const before = saves;
   // Wapas aane par server sirf badli hui cheezein deta hai. Milana mumkin na ho to poori list.
-  const { data, changed } = wholeList(await (early ?? api<FreshList>(listPath()))) ?? wholeList(await api<FreshList>('me?gone=1'))!;
+  const { data, changed } = wholeList(await (early ?? api<FreshList>(listPath()))) ?? wholeList(await api<FreshList>(WHOLE))!;
   if (turn < shown) return;
   apply(data, unsaved > 0 || saves !== before);
   shown = turn;
@@ -128,7 +128,7 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
   for (const raw of data.chats) {
     const chat = {
       ...(s.chats.get(raw.id) ?? newChat(raw.id, raw.kind)),
-      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last), ttl: raw.ttl ?? 0,
+      members: new Map(raw.members.map((m) => [m.username, m])), unused: false, unread: raw.unread, last: raw.last && readMessage(see, raw.last), ttl: raw.ttl ?? 0,
       announce: !!raw.announce, slow: raw.slow ?? 0, asking: raw.asking ?? [],
       pinned: (raw.pinned ?? []).map((m) => readMessage(see, m)),
     };
@@ -150,6 +150,9 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
     const members = new Map([username, p.username].map((u) => [u, { username: u, read: 0, delivered: 0 }]));
     chats.set(id, { ...(s.chats.get(id) ?? newChat(id, 'direct')), members });
   }
+  // Apni chat hamesha maujood hai, magar pehle lafz tak list mein nahi aati (chatList).
+  const own = directId(username, username);
+  if (!chats.has(own)) chats.set(own, { unused: true, ...(s.chats.get(own) ?? newChat(own, 'direct')), members: new Map([[username, { username, read: 0, delivered: 0 }]]) });
 
   const { info } = s;
   if (s.recording && !chats.has(s.recording)) dropRecording();

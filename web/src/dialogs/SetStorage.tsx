@@ -6,7 +6,7 @@ import { toast } from '../lib/motion';
 import { emptyShelf, MOST, shelfSize } from '../lib/shelf';
 import { dropPages, keptSize } from '../state/keep';
 import { useUsage } from '../state/library';
-import { peer, photoOf, titleOf } from '../state/select';
+import { faceOf, photoOf, titleOf } from '../state/select';
 import { ask, set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon } from '../ui/basics';
 import { QualityPicker } from '../ui/Quality';
@@ -35,7 +35,7 @@ function Chats() {
         {!rows.length && <Fact icon="folder" tone={255} note="Photos and files from your chats are listed here">Nothing yet</Fact>}
         {(every ? rows : rows.slice(0, TOP)).map(({ chat, bytes }) => (
           <Button key={chat.id} className="opt" data-use={chat.id} onClick={() => set({ info: { view: 'library', chat: chat.id, root: true } })}>
-            <Avatar photo={photoOf(s, chat)} seed={chat.id} face={peer(s, chat)?.username} group={chat.kind === 'group'} className="small" /><span className="opt-words"><strong className="cut" dir="auto">{titleOf(s, chat)}</strong><small>{sizeText(bytes)}</small></span><Icon name="back" className="out" />
+            <Avatar photo={photoOf(s, chat)} seed={chat.id} face={faceOf(s, chat)} group={chat.kind === 'group'} className="small" /><span className="opt-words"><strong className="cut" dir="auto">{titleOf(s, chat)}</strong><small>{sizeText(bytes)}</small></span><Icon name="back" className="out" />
           </Button>
         ))}
         {rows.length > TOP && !every && <Opt icon="down" tone={255} end={null} onClick={() => setEvery(true)}>Show all {rows.length} chats</Opt>}

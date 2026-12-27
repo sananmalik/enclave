@@ -62,13 +62,13 @@ export const Ring = ({ part = 0, children }: { part?: number; children: ReactNod
 /** Har shakhs aur group ka kirdaar, ya us ki apni tasveer. Rang chat (seed) ka, chehra shakhs (face) ka; us ne khud character chuna ho to wohi. look, mood: banate waqt ka namoona, us par aaj ka mauqa nahi lagta. */
 export function Avatar({ photo, seed, face = seed, group, asleep, look, mood, sad, className = '' }: { photo?: string | null; seed: string; face?: string; group?: boolean; asleep?: boolean; look?: Look | null; mood?: MoodId | null; sad?: boolean; className?: string }) {
   const sample = look !== undefined || mood !== undefined;
-  const [own, feels, birthday, eid] = useApp(useShallow((s) => {
+  const [own, feels, birthday, eid, mine] = useApp(useShallow((s) => {
     const who = group ? null : face === s.me?.username ? s.me : s.people.get(face);
-    return [who?.look, moodNow(who?.mood), isBirthday(who?.birthday, s.today), !group && isEid(s.today)] as const;
+    return [who?.look, moodNow(who?.mood), isBirthday(who?.birthday, s.today), !group && isEid(s.today), !!who && who === s.me] as const;
   }));
   const worn = look === undefined ? own : look;
   const url = photo ? photoUrl(photo) : undefined;
-  return <span className={`avatar k${worn?.colour ?? hue(seed)} ${className}${url ? '' : ' who'}${asleep ? ' asleep' : ''}`} data-who={group ? undefined : face} aria-hidden="true">{url ? <img src={url} alt="" /> : <Character seed={face} group={group} look={worn} mood={sample ? mood : feels} birthday={!sample && birthday} eid={!sample && eid} sad={sad} />}</span>;
+  return <span className={`avatar k${worn?.colour ?? hue(mine ? face : seed)} ${className}${url ? '' : ' who'}${asleep ? ' asleep' : ''}`} data-who={group ? undefined : face} aria-hidden="true">{url ? <img src={url} alt="" /> : <Character seed={face} group={group} look={worn} mood={sample ? mood : feels} birthday={!sample && birthday} eid={!sample && eid} sad={sad} />}</span>;
 }
 
 /** Contact ya ajnabi ki tasveer; rang woh hi jo us ki chat ka hai. */

@@ -8,6 +8,7 @@ import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { track } from '../lib/transfers';
 import type { FileInfo, RawNote } from '../types';
 import { openFrom, recipients, type Eyes } from './read';
+import { isOwn } from './select';
 import { ask, get, myself, set } from './store';
 import { eyes, signedOut } from './sync';
 
@@ -186,7 +187,7 @@ export const tick = (note: Note, id: string, on: boolean) => mark(note, (m) => (
 export const placeAt = (note: Note, rank: number) => mark(note, (m) => ({ ...m, place: [rank, Math.max(Date.now(), ...Object.values(note.marks).map((x) => (x.place?.[1] ?? 0) + 1))] }));
 
 export async function takeDown(note: Note) {
-  if (!await ask('Take this down? It disappears from everyone’s wall.', 'Take down')) return;
+  if (!await ask(isOwn(note.chat) ? 'Take this down from your wall?' : 'Take this down? It disappears from everyone’s wall.', 'Take down')) return;
   try {
     await api('note-delete', { id: note.id });
     noteGone(note.chat, note.id);

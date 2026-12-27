@@ -15,7 +15,7 @@ import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
 import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
 import { addMessage, eyes, fresh, roadOpen, signOut } from './sync';
-import { blockedBy, directId, membersOf, named, onlyAdmins, previewIn, storyLabel } from './select';
+import { blockedBy, directId, isOwn, membersOf, named, onlyAdmins, previewIn, storyLabel } from './select';
 import { ask, dropItem, emptyDraft, endEdit, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
@@ -325,7 +325,7 @@ export async function react(item: Item, emoji: string) {
 }
 
 export async function removeMessage(item: Item) {
-  if (!await ask('Delete this message for everyone?', 'Delete')) return;
+  if (!await ask(isOwn(item.chat) ? 'Delete this message?' : 'Delete this message for everyone?', 'Delete')) return;
   item = find(item) ?? item; // sawal khula tha ke message pohanch gaya
   if (!item.id) return cancelSend(item);
   try { await api('delete', { id: item.id }); } catch (e) { if (codeOf(e) !== 'no_message') toast(errorText(e)); }

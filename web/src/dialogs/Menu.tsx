@@ -5,7 +5,7 @@ import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remin
 import { native } from '../lib/local';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
-import { blockedBy, contacts, named, onlyAdmins, peer, personName, reactionView } from '../state/select';
+import { blockedBy, contacts, directId, isOwn, named, onlyAdmins, peer, personName, reactionView } from '../state/select';
 import { get, set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Face, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -20,6 +20,7 @@ export function Menu({ picks }: { picks: Picks }) {
   const sheet = useApp((s) => s.sheet);
   const pop = !!sheet?.at && !onPhone() && hasMouse();
   const hushOn = useApp((s) => !!s.hush[s.current ?? '']);
+  const ownOpen = useApp((s) => isOwn(s.current ?? ''));
   const groupOpen = useApp((s) => s.chats.get(s.current ?? '')?.kind === 'group');
   const placed = useRef<Spot | null>(null);
   useLayoutEffect(() => {
@@ -47,8 +48,8 @@ export function Menu({ picks }: { picks: Picks }) {
           <Act icon="camera" onClick={() => openCamera('chat')}>Camera</Act>
           {!native && matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => phoneCamera('chat')}>Phone's camera app</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
-          <Act icon="mute" onClick={() => { const id = get().current; if (id) toggleHush(id); }}>{hushOn ? 'Send with sound again' : 'Send without sound'}</Act>
-          <Act icon="dice" onClick={() => set({ gameMaker: get().current })}>Game</Act>
+          {!ownOpen && <Act icon="mute" onClick={() => { const id = get().current; if (id) toggleHush(id); }}>{hushOn ? 'Send with sound again' : 'Send without sound'}</Act>}
+          {!ownOpen && <Act icon="dice" onClick={() => set({ gameMaker: get().current })}>Game</Act>}
           {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}
           <Act icon="clock" onClick={() => set({ schedule: get().current })}>Schedule a message</Act>
         </div>
@@ -74,6 +75,7 @@ const Act = ({ icon, danger, count = 0, onClick, children, ...rest }: { id?: str
 
 /** Peela +. Koi intezar mein ho to darkhwastein sab se upar. */
 function NewMenu() {
+  const { username } = useMe();
   const waiting = useApp((s) => s.server.requests.length);
   const newGroup = () => {
     if (contacts(get()).length) return set({ group: { chat: null } });
@@ -87,6 +89,7 @@ function NewMenu() {
       <Act id="add" icon="add" onClick={() => set({ add: true })}>Add contact</Act>
       <Act id="new-group" icon="group" onClick={newGroup}>New group</Act>
       <Act id="contacts-open" icon="book" onClick={() => set({ info: { view: 'contacts' } })}>Contacts</Act>
+      <Act id="self" icon="note" onClick={() => void openChat(directId(username, username))}>Message yourself</Act>
       {!waiting && requests}
     </div>
   );
@@ -105,10 +108,13 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
   if (!chat) return null;
   const info = () => set({ info: { view: 'chat', chat: id } });
   const owner = chat.owner === me.username;
+  const own = isOwn(id);
+  const about = chat.kind === 'group' ? 'Group info' : own ? 'Chat info' : 'Contact info';
+  const bare = !!chat.unused && !chat.last; // server par abhi hai hi nahi
   return (
     <div className="actions">
       {!inside && <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>}
-      {inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
+      {inside && <Act icon="eye" onClick={info}>{about}</Act>}
       {inside && <Act icon="photo" onClick={() => set({ info: { view: 'library', chat: id, root: true } })}>Photos, files and links</Act>}
       {inside && <Act icon="search" onClick={() => document.getElementById('seek-open')?.click()}>Search</Act>}
       {inside && <Act icon="one" onClick={() => set({ picked: { chat: id, cids: new Set() } })}>Select messages</Act>}
@@ -118,11 +124,11 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
       <Act icon="folder" onClick={() => set(Object.keys(get().folders).length ? { filing: id } : { folder: { id: null, chat: id } })}>Add to folder</Act>
       <Act icon="one" onClick={() => markUnread(id)}>{markedOn ? 'Mark as read' : 'Mark as unread'}</Act>
       <Act icon="inbox" onClick={() => toggleArchive(id)}>{stored ? 'Unarchive chat' : 'Archive chat'}</Act>
-      <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>
-      {!inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
+      {!own && <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>}
+      {!inside && <Act icon="eye" onClick={info}>{about}</Act>}
       <Act icon="save" onClick={() => void exportChat(id)}>Export chat</Act>
-      <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>
-      {chat.kind === 'direct' && <Act icon="bin" danger onClick={() => void deleteChat(id)}>Delete chat</Act>}
+      {!bare && <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>}
+      {chat.kind === 'direct' && !bare && <Act icon="bin" danger onClick={() => void deleteChat(id)}>Delete chat</Act>}
       {chat.kind === 'group' && <Act icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Act>}
       {inside && person && <Act icon="block" danger onClick={() => void block(person)}>Block</Act>}
     </div>
@@ -172,6 +178,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
   const isPinned = useApp((s) => !!item?.id && !!s.chats.get(chatId)?.pinned.some((p) => p.id === item.id));
   const locked = useApp((s) => { const c = s.chats.get(chatId); return !c || !!blockedBy(s, c); });
   const quiet = useApp((s) => { const c = s.chats.get(chatId); return !!c && onlyAdmins(s, c); });
+  const own = isOwn(chatId);
   const rest = useRef<HTMLDivElement>(null);
   useEffect(() => { if (view === 'more' || view === 'delete') rest.current?.querySelector('button')?.focus(); }, [view]); // dabaya hua button ab nahi raha
   if (!item) return null;
@@ -179,7 +186,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
   const mine = item.from === me.username;
   const gone = !!c?.deleted;
   const usable = c && !gone && item.id && !locked;
-  const own = item.reactions.find((r) => r.from === me.username)?.emoji;
+  const given = item.reactions.find((r) => r.from === me.username)?.emoji;
   const show = (to: typeof view) => set((s) => (s.sheet?.menu === 'message' ? { sheet: { ...s.sheet, view: to } } : s));
   const pick = (e: string) => { close(); void react(item, e); };
   if (view === 'react' && usable) return <div className="react-any"><EmojiPicker onPick={pick} /></div>;
@@ -195,7 +202,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
     );
   }
   const file = c?.file?.id && !c.once ? c.file : null;
-  const quick = own && !QUICK.includes(own) ? [own, ...QUICK.slice(0, -1)] : QUICK; // apna reaction hamesha samne, taake hat sake
+  const quick = given && !QUICK.includes(given) ? [given, ...QUICK.slice(0, -1)] : QUICK; // apna reaction hamesha samne, taake hat sake
   const more = (
     <>
       {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
@@ -204,7 +211,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
       {usable && !quiet && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
       {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
       {item.id && !gone && <Act icon="copy" onClick={() => void copyMessageLink(chatId, cid)}>Copy message link</Act>}
-      {mine && !gone && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
+      {mine && !own && !gone && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
       {item.edited && item.id && <Act icon="edit" onClick={() => set({ info: { view: 'edits', chat: chatId, cid } })}>Edit history</Act>}
       {item.id && !gone && (reminded ? <Act icon="bell" onClick={() => cancelReminder(cid)}>Cancel reminder</Act>
         : <Button className="" onClick={() => { setLater(!later); show('more'); }} aria-expanded={later}><Icon name="bell" />Remind me</Button>)}
@@ -220,7 +227,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
     <>
       {usable && (
         <div className="quick">
-          {quick.map((e) => <Button key={e} className={own === e ? 'own' : ''} aria-pressed={own === e} onClick={() => pick(e)}>{e}</Button>)}
+          {quick.map((e) => <Button key={e} className={given === e ? 'own' : ''} aria-pressed={given === e} onClick={() => pick(e)}>{e}</Button>)}
           <Button id="react-more" className="react-more" aria-label="More reactions" title="More reactions" onClick={() => show('react')}><Icon name="close" /></Button>
         </div>
       )}
@@ -229,7 +236,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
         {c?.text && !c.game ? <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy</Act>
           : file && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
         {usable && !c.once && !c.game && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
-        {item.id && forAll ? <Button className="danger" onClick={() => show('delete')}><Icon name="bin" />Delete</Button>
+        {item.id && forAll ? <Button className="danger" onClick={() => (own ? (close(), void removeMessage(item)) : show('delete'))}><Icon name="bin" />Delete</Button>
           : (item.id || forAll) && <Act icon="bin" danger onClick={() => void (item.id ? hideMessages(chatId, [item]) : removeMessage(item))}>Delete</Act>}
       </div>
       <div className="actions">
