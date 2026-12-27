@@ -1,6 +1,6 @@
 // Contact shamil karna aur group banana.
 import { useRef, useState } from 'react';
-import { codeFrom, isUsername } from '../lib/format';
+import { codeFrom, isUsername, shortNames } from '../lib/format';
 import { native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText, failure } from '../lib/net';
@@ -8,15 +8,16 @@ import type { Chat, Stub } from '../types';
 import { acceptInvite, choosePhoto, editGroup, saveGroup, type GroupForm } from '../state/actions';
 import { directId, relationOf } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
-import { Avatar, Button, Doing, Icon, PersonLine } from '../ui/basics';
+import { Avatar, Button, Doing, Icon } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 import { QR } from '../ui/QR';
-import { PersonButtons } from './Info';
+import { Box, Faces, Field, Head, Title } from '../ui/Win';
+import { PersonRow } from './Info';
 
 export function AddContact() {
   const open = useApp((s) => s.add);
-  return <Dialog id="add-dialog" className="bottom" labelledby="add-title" open={open} onClose={() => set({ add: false })}>{open && <Add />}</Dialog>;
+  return <Dialog id="add-dialog" className="win bottom" labelledby="add-title" open={open} onClose={() => set({ add: false })}>{open && <Add />}</Dialog>;
 }
 function Add() {
   const me = useMe();
@@ -33,20 +34,20 @@ function Add() {
   });
   return (
     <>
+      <Head id="add-title" title="Add contact" onClose={() => set({ add: false })} />
       <form id="find-form" noValidate onSubmit={onSubmit}>
-        <header className="dialog-head"><h2 id="add-title">Add contact</h2>
-          <Button className="icon" aria-label="Close" data-close onClick={() => set({ add: false })}><Icon name="close" /></Button></header>
-        <label>Username or invite link <input name="who" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="For example: sara_k" /></label>
+        <label className="w-label" htmlFor="who">Their username</label>
+        <Field id="who" name="who" icon="at" dir="ltr" autoCapitalize="none" spellCheck={false} placeholder="sara_k, or an invite link" end={<button className="w-do" disabled={busy}>{busy ? <Doing>Searching</Doing> : 'Find'}</button>} />
         {error}
-        <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Searching</Doing> : 'Find'}</button></div>
       </form>
-      <div id="found" className="found" role="status">{found && <><PersonLine person={found} /><PersonButtons person={found} relation={relation} /></>}</div>
-      <p id="own-username" className="hint">Your username is @{me.username}. Others can add you with it.</p>
+      <div id="found" className="found" role="status">{found && <Box><PersonRow person={found} relation={relation} /></Box>}</div>
       {canInvite && <Invite />}
+      <p id="own-username" className="hint w-low">Your username is <b>@{me.username}</b>. Others can add you with it.</p>
     </>
   );
 }
 function Invite() {
+  const me = useMe();
   const [made, setMade] = useState<{ link: string; days: number } | null>(null);
   const [label, setLabel] = useState(native ? 'Share link' : 'Copy link');
   const input = useRef<HTMLInputElement>(null);
@@ -62,18 +63,18 @@ function Invite() {
     try {
       await navigator.clipboard.writeText(link);
       setLabel('Copied');
-    } catch { setLabel('Link selected, copy it manually'); }
+    } catch { setLabel('Copy it by hand'); }
   };
   return (
-    <div id="invite-part" className="settings-more">
-      <div><strong>Not on Enclave yet?</strong><p className="hint">Send them a link. When they open it, you become contacts right away.</p></div>
-      {!made ? <Button id="invite" className="quiet" onClick={() => void make()}>Create invite link</Button> : (
-        <div id="invite-ready" className="invite-ready">
-          <input id="invite-link" ref={input} readOnly aria-label="Invite link" value={made.link} />
+    <div id="invite-part" className="w-invite">
+      {!made && <Avatar photo={me.photo} seed={me.username} />}
+      <div><strong>Not on Enclave yet?</strong><p>Send them a link. When they open it, you become contacts right away.</p>
+        {!made && <Button id="invite" className="set-main" onClick={() => void make()}><Icon name="link" />Create a link</Button>}</div>
+      {made && (
+        <div id="invite-ready" className="w-ready">
           <QR text={made.link} label="QR code for your invite link" />
-          <p className="hint">Show this to a friend: their phone camera opens the link.</p>
-          <p className="hint">For one person only. It expires after one use, or in <span id="invite-days">{made.days}</span> days.</p>
-          <Button id="copy" className="primary" onClick={() => void copy(made.link)}>{label}</Button>
+          <Field id="invite-link" ref={input} readOnly dir="ltr" aria-label="Invite link" value={made.link} end={<Button id="copy" className="w-do" onClick={() => void copy(made.link)}>{label}</Button>} />
+          <p>For one person only. It expires after one use, or in <span id="invite-days">{made.days}</span> days. A phone camera can open the code.</p>
         </div>
       )}
     </div>
@@ -83,7 +84,7 @@ function Invite() {
 export function GroupEditor() {
   const group = useApp((s) => s.group);
   const chat = useApp((s) => (s.group?.chat ? s.chats.get(s.group.chat) ?? null : null));
-  return <Dialog id="group" className="bottom" labelledby="group-title" open={!!group} onClose={() => set({ group: null })}>{group && <Edit chat={chat} />}</Dialog>;
+  return <Dialog id="group" className="win bottom" labelledby="group-title" open={!!group} onClose={() => set({ group: null })}>{group && <Edit chat={chat} />}</Dialog>;
 }
 function Edit({ chat }: { chat: Chat | null }) {
   const me = useMe();
@@ -100,26 +101,20 @@ function Edit({ chat }: { chat: Chat | null }) {
   });
   const toggle = (u: string) => setMembers((was) => { const now = new Set(was); if (!now.delete(u)) now.add(u); return now; });
   const choices = [...people.values()].filter((p) => !p.keyChanged && (p.friend || chat?.members.has(p.username)));
+  const names = shortNames(choices.map((p) => ({ name: p.name, person: true })));
+  const [first] = useState(was.members); // jo pehle se hain woh upar, chunne par jagah na badle
+  const list = choices.map((p, i) => ({ id: p.username, name: p.name, label: names[i]!, seed: directId(me.username, p.username), photo: p.photo, face: p.username, asleep: !p.online }))
+    .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || Number(a.asleep) - Number(b.asleep) || a.name.localeCompare(b.name));
   return (
     <form id="group-form" noValidate onSubmit={onSubmit}>
-      <h2 id="group-title">{chat ? 'Edit group' : 'New group'}</h2>
-      <div className="photo-row">
-        <Button id="group-photo" className="photo-pick" aria-label="Choose a group photo" onClick={() => choosePhoto(setPhoto)}><Avatar photo={photo} seed={chat?.id ?? 'group'} group /></Button>
-        <label>Group name <input name="name" maxLength={40} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      </div>
-      <label>Description <textarea name="about" rows={2} maxLength={300} dir="auto" placeholder="What is this group about? (optional)" value={about} onChange={(e) => setAbout(e.target.value)} /></label>
-      <fieldset><legend>{members.size ? `Members, ${members.size} chosen` : 'Choose members'}</legend>
-        <div id="group-people" className="people picks">
-          {choices.map((p) => (
-            <label key={p.username} className="pick">
-              <Avatar photo={p.photo} seed={directId(me.username, p.username)} face={p.username} asleep={!members.has(p.username)} className={members.has(p.username) ? 'online' : ''} /><span className="cut">{p.name}</span>
-              <input type="checkbox" name="member" value={p.username} checked={members.has(p.username)} onChange={() => toggle(p.username)} />
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Head id="group-title" title={chat ? 'Edit group' : 'New group'} onClose={() => set({ group: null })} />
+      <Button id="group-photo" className="w-cam" aria-label="Choose a group photo" onClick={() => choosePhoto(setPhoto)}><Avatar photo={photo} seed={chat?.id ?? 'group'} group /><i><Icon name="camera" /></i></Button>
+      <Field name="name" maxLength={40} placeholder="Group name" aria-label="Group name" value={name} onChange={(e) => setName(e.target.value)} />
+      <textarea className="w-area low" name="about" rows={1} maxLength={300} dir="auto" placeholder="What is it about? (optional)" aria-label="Description" value={about} onChange={(e) => setAbout(e.target.value)} />
+      <Title end={`${members.size} chosen`}>Who is in it</Title>
+      <Faces id="group-people" name="Members" list={list} chosen={members} onPick={toggle} />
       {error}
-      <div className="row"><button className="primary" disabled={busy}>{busy ? <Doing>Saving</Doing> : 'Save'}</button><Button className="quiet" data-close onClick={() => set({ group: null })}>Cancel</Button></div>
+      <button className="primary w-big" disabled={busy}>{busy ? <Doing>Saving</Doing> : chat ? 'Save' : 'Create group'}</button>
     </form>
   );
 }

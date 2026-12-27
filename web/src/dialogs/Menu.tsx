@@ -41,7 +41,7 @@ export function Menu({ picks }: { picks: Picks }) {
     <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'who' ? 'Reactions' : sheet?.menu === 'chat' ? 'Chat options' : sheet?.menu === 'new' ? 'New' : 'Message options'} open={!!sheet} onClose={close}>
       {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} view={sheet.view} />}
       {sheet?.menu === 'who' && <WhoMenu chatId={sheet.chat} cid={sheet.cid} emoji={sheet.emoji} />}
-      {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} inside={!!sheet.inside} />}
+      {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} inside={!!sheet.inside} more={sheet.view === 'more'} />}
       {sheet?.menu === 'attach' && (
         <div className="actions">
           <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
@@ -95,8 +95,8 @@ function NewMenu() {
   );
 }
 
-/** Chat ke kaam. Chat ke andar ⋮ se khule to us chat ke apne kaam bhi (talash, chunna, baad mein bhejna). */
-function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
+/** Chat ke kaam: roz wale chaar khanon mein, phir teen qataarein, baqi sab "More" mein. Mitane wale sab se neeche. */
+function ChatMenu({ id, inside, more }: { id: string; inside: boolean; more: boolean }) {
   const me = useMe();
   const chat = useApp((s) => s.chats.get(id));
   const first = useApp((s) => !!s.front[id]);
@@ -105,33 +105,41 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
   const markedOn = useApp((s) => !!s.marked[id]);
   const person = useApp((s) => (chat ? peer(s, chat) : undefined));
   const locked = useApp((s) => !chat || !!blockedBy(s, chat));
+  const rest = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (more) rest.current?.querySelector('button')?.focus(); }, [more]); // dabaya hua button ab nahi raha
   if (!chat) return null;
-  const info = () => set({ info: { view: 'chat', chat: id } });
   const owner = chat.owner === me.username;
   const own = isOwn(id);
-  const about = chat.kind === 'group' ? 'Group info' : own ? 'Chat info' : 'Contact info';
   const bare = !!chat.unused && !chat.last; // server par abhi hai hi nahi
+  const store = <Act icon="inbox" onClick={() => toggleArchive(id)}>{stored ? 'Unarchive chat' : 'Archive chat'}</Act>;
+  const mark = <Act icon="chats" onClick={() => markUnread(id)}>{markedOn ? 'Mark as read' : 'Mark as unread'}</Act>;
   return (
-    <div className="actions">
-      {!inside && <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>}
-      {inside && <Act icon="eye" onClick={info}>{about}</Act>}
-      {inside && <Act icon="photo" onClick={() => set({ info: { view: 'library', chat: id, root: true } })}>Photos, files and links</Act>}
-      {inside && <Act icon="search" onClick={() => document.getElementById('seek-open')?.click()}>Search</Act>}
-      {inside && <Act icon="one" onClick={() => set({ picked: { chat: id, cids: new Set() } })}>Select messages</Act>}
-      {inside && !locked && <Act icon="clock" onClick={() => set({ schedule: id })}>Schedule a message</Act>}
-      {inside && <Act icon="clock" onClick={info}>Disappearing messages</Act>}
-      <Act icon="pin" onClick={() => toggleFront(id)}>{first ? 'Remove from front' : 'Keep at the front'}</Act>
-      <Act icon="folder" onClick={() => set(Object.keys(get().folders).length ? { filing: id } : { folder: { id: null, chat: id } })}>Add to folder</Act>
-      <Act icon="one" onClick={() => markUnread(id)}>{markedOn ? 'Mark as read' : 'Mark as unread'}</Act>
-      <Act icon="inbox" onClick={() => toggleArchive(id)}>{stored ? 'Unarchive chat' : 'Archive chat'}</Act>
-      {!own && <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>}
-      {!inside && <Act icon="eye" onClick={info}>{about}</Act>}
-      <Act icon="save" onClick={() => void exportChat(id)}>Export chat</Act>
-      {!bare && <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>}
-      {chat.kind === 'direct' && !bare && <Act icon="bin" danger onClick={() => void deleteChat(id)}>Delete chat</Act>}
-      {chat.kind === 'group' && <Act icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Act>}
-      {inside && person && <Act icon="block" danger onClick={() => void block(person)}>Block</Act>}
-    </div>
+    <>
+      <div className="tiles">
+        {!inside && <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>}
+        <Act icon="eye" onClick={() => set({ info: { view: 'chat', chat: id } })}>Info</Act>
+        {inside && <Act icon="search" onClick={() => document.getElementById('seek-open')?.click()}>Search</Act>}
+        <Act icon="photo" onClick={() => set({ info: { view: 'library', chat: id, root: true } })}>Files</Act>
+        {!own && <Act icon={quiet ? 'bell' : 'mute'} onClick={() => toggleMute(id)}>{quiet ? 'Unmute' : 'Mute'}</Act>}
+      </div>
+      <div className="actions">
+        {inside && <Act icon="one" onClick={() => set({ picked: { chat: id, cids: new Set() } })}>Select messages</Act>}
+        {inside && !locked && <Act icon="clock" onClick={() => set({ schedule: id })}>Schedule a message</Act>}
+        <Act icon="pin" onClick={() => toggleFront(id)}>{first ? 'Remove from front' : 'Keep at the front'}</Act>
+        {!inside && mark}{!inside && store}
+        {!more && <Button id="chat-rest" aria-expanded={false} onClick={() => set((s) => (s.sheet?.menu === 'chat' ? { sheet: { ...s.sheet, view: 'more' } } : s))}><Icon name="dots" />More<Icon name="down" className="end" /></Button>}
+      </div>
+      {more && <div ref={rest} className="actions">
+        {inside && store}{inside && mark}
+        <Act icon="folder" onClick={() => set(Object.keys(get().folders).length ? { filing: id } : { folder: { id: null, chat: id } })}>Add to folder</Act>
+        <Act icon="save" onClick={() => void exportChat(id)}>Export chat</Act>
+        {(!bare || (inside && person)) && <hr />}
+        {!bare && <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>}
+        {chat.kind === 'direct' && !bare && <Act icon="bin" danger onClick={() => void deleteChat(id)}>Delete chat</Act>}
+        {chat.kind === 'group' && <Act icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Act>}
+        {inside && person && <Act icon="block" danger onClick={() => void block(person)}>Block</Act>}
+      </div>}
+    </>
   );
 }
 

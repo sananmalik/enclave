@@ -298,16 +298,18 @@ export function offerFiles(list: Iterable<File>, said = '') {
   if (small.length) set((s) => ({ said, preview: [...s.preview ?? [], ...small] })); // dabba khula ho to usi mein aur
 }
 
-export async function forward(item: Item, chat: string) {
-  if (!item.content || item.content.once || item.content.game) return;
+/** false: file na mil saki, is liye nahi gaya. */
+export async function forward(item: Item, chat: string): Promise<boolean> {
+  if (!item.content || item.content.once || item.content.game) return false;
   const { file, kind, options, multi, closes, sticker } = item.content;
   const text = named(get(), get().chats.get(item.chat), item.content.text); // doosri chat mein username se naam nahi banega
-  if (!file) return queue(chat, { kind, text, forwarded: true, ...(options && { options }), ...(multi && { multi }), ...(closes && closes > Date.now() && { closes }), ...(sticker && { sticker }) });
+  if (!file) { queue(chat, { kind, text, forwarded: true, ...(options && { options }), ...(multi && { multi }), ...(closes && closes > Date.now() && { closes }), ...(sticker && { sticker }) }); return true; }
   try {
     const { blob } = await fileBlob(file);
     const { id: _id, key: _key, ...shape } = file;
     queue(chat, { kind, text, file: shape, forwarded: true }, blob);
-  } catch (e) { toast(errorText(e)); }
+    return true;
+  } catch (e) { toast(errorText(e)); return false; }
 }
 
 export async function react(item: Item, emoji: string) {

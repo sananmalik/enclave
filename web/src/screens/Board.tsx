@@ -24,7 +24,7 @@ export function ticked(note: Note, line: Line, at: HTMLElement | null) {
 export function Board({ head }: { head?: ReactNode }) {
   const { me, people, chats, current, front, archived } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: null, front: s.front, archived: s.archived })));
   const { wallNews: news, wallSeen: seen, wall } = useApp(useShallow((s) => ({ wallNews: s.wallNews, wallSeen: s.wallSeen, wall: s.wall })));
-  const list = useMemo(() => chatList({ me, people, chats, current, front }, 'all', '').filter((c) => !archived[c.id] || news[c.id]), [me, people, chats, current, front, archived, news]);
+  const list = useMemo(() => chatList({ me, people, chats, current, front }, 'all', '').filter((c) => !archived[c.id] || news[c.id] || c.id === wall), [me, people, chats, current, front, archived, news, wall]);
   const isNew = (c: Chat) => freshWall({ wallNews: news, wallSeen: seen }, c.id);
   const chat = list.find((c) => c.id === wall);
   // Pehli dafa: jahan kuch naya hai, warna jahan kuch laga hai, warna pehli chat.
