@@ -37,7 +37,7 @@ export function find() {
 function useTabs() {
   const tab = useApp((s) => (s.settings ? null : s.tab));
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
-  const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
+  const fresh = useApp((s) => freshTellers(s).length);
   const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
   const item = (id: Tab, icon: IconName, count: number, what: string) => (
     <Button id={`tab-${id}`} className="nav" aria-pressed={tab === id} onClick={() => go(id)}><Icon name={icon} /><span>{TITLES[id]}</span>
@@ -116,6 +116,18 @@ function Tally() {
   return <p id="tally" className="tally">{parts.join(', ') || 'Your chats will live here'}</p>;
 }
 
+const freshTellers = (s: ReturnType<typeof get>) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh) : []);
+/** Stories ke naam ke neeche: kitne doston ne kuch naya lagaya. */
+function Told() {
+  const fresh = useApp((s) => freshTellers(s).length);
+  const any = useApp((s) => s.stories.some((x) => x.from !== s.me?.username));
+  return <p className="tally">{fresh ? `${fresh} ${fresh === 1 ? 'friend' : 'friends'} shared something new` : any ? 'You have seen everything' : 'Photos and words that stay for 24 hours'}</p>;
+}
+function PlayAll() {
+  const many = useApp((s) => freshTellers(s).length > 1);
+  return many ? <Button id="story-all" className="set-main" onClick={() => { const [first] = freshTellers(get()); if (first) watch(first.who); }}><Icon name="play" />Play all</Button> : null;
+}
+
 const RINGS = 4;
 /** Jin ki nayi story hai, sar-e-fehrist. Koi na ho to yeh qatar hi nahi. */
 function Rings() {
@@ -150,8 +162,9 @@ export function Head({ tab, busy, refresh }: { tab: Tab; busy: boolean; refresh(
       <div className="salam-words">
         <h1><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" onClick={() => { buzz('tap'); refresh(); }}>
           {home ? <>{greeting(new Date().getHours())}, <span dir="auto">{me.name.trim().split(/\s+/)[0]}</span></> : TITLES[tab]}<span className="sr">, refresh</span></Button></h1>
-        {tab === 'chats' && <Tally />}
+        {tab === 'chats' ? <Tally /> : tab === 'stories' ? <Told /> : <p className="tally">Things worth keeping, shared with one chat</p>}
       </div>
+      {tab === 'stories' && <PlayAll />}
       {beside && tab === 'chats' && <IconButton id="find" icon="search" label="Search" title="Search chats and messages" onClick={find} />}
       {phone && lock.on && <IconButton id="lock-now-home" icon="lock" label={lock.label} title={lock.label} onClick={lock.press} />}
       {phone && <MyDoor />}

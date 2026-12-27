@@ -41,7 +41,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 |---|---|
 | ![A group chat with a photo and a live poll](docs/images/chat.webp) | ![The group chat in dark mode](docs/images/dark.webp) |
 | **Stories** | **A story in the sender's own voice** |
-| ![Stories as pentagon windows, with a lit segment for each new story](docs/images/stories.webp) | ![A text story, spoken by the sender's character](docs/images/story.webp) |
+| ![Stories as tall cards, with a lit bar for each new story](docs/images/stories.webp) | ![A text story, spoken by the sender's character](docs/images/story.webp) |
 | **Tic-tac-toe inside a chat** | **Ludo for 2 to 4 players** |
 | ![Tic-tac-toe with each player's character as their piece](docs/images/tictactoe.webp) | ![A Ludo game on the full screen](docs/images/ludo.webp) |
 

@@ -51,12 +51,12 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 ## Stories
 
-<img src="images/stories.webp" alt="Stories as pentagon windows, with a lit segment for each new story">
+<img src="images/stories.webp" alt="Stories as tall cards, with a lit bar for each new story">
 
 - Text on a colour, a photo or a video, in a tab of their own, for 24 hours
-- One lit segment on a person's window for each story you have not seen
+- A tall card for each person, with a lit bar for each story you have not seen. Seen ones fade and move to the end
 - A new question every day to help you start, and one button that plays every new story
-- Contacts without a story sit in their own windows, asleep when they are offline. Tap one to open the chat
+- Contacts without a story wait under "Say hello", asleep when they are offline. Tap one to open the chat
 - Choose who can see them, see who watched and what they reacted with, and reply or react in the chat
 
 ## Wall
@@ -66,6 +66,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - A shared wall for every chat and group, for the things that should not scroll away: notes, photos, lists and countdowns
 - Seal a letter in an envelope and choose when it opens. Until then the server gives it to no one but its writer
 - Anyone can tick a list or add to it, and each tick shows the face of whoever did it
+- A bar at the bottom to add something, always in reach
 - Hold a note and move it. Everyone sees the new order at once
 - React to a note, change your own, or take it down
 
@@ -99,7 +100,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 ## Characters and looks
 
-<img src="images/home.webp" alt="The home screen: every person and group is a character, and new messages appear as speech bubbles">
+<img src="images/home.webp" alt="The home screen: every person and group is a character, and new messages come first on coloured cards">
 
 - Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
 - Set a mood: happy, tired, busy, chai break or rainy day. Your character shows it to your contacts for as long as you choose

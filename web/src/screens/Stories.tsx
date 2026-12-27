@@ -1,4 +1,4 @@
-// Stories ki dewar. Har shakhs ki apni khirki: chaukhat ke utne tukre jitni stories, aur jo abhi na dekhi ho uska tukra batti ki tarah jala hua.
+// Stories ka safha: pehle apna card, phir har dost ka lamba card. Upar ki patti mein utne tukre jitni stories, na dekhi hui jalti hui.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { ageText, hue, isBigEmoji } from '../lib/format';
@@ -9,9 +9,10 @@ import { openChat } from '../state/open';
 import { STORY_FILES, watch } from '../state/stories';
 import type { Person, Story } from '../types';
 import { Avatar, Button, Face, Icon, IconButton } from '../ui/basics';
+import { useWhole } from '../ui/Paper';
 import { BODY } from '../ui/shape';
 
-/** Paanch-koni chaukhat, tukron mein. now: jo tukra abhi bhar raha hai, seconds mein. */
+/** Paanch-koni chaukhat, tukron mein: ghar ki qatar aur khuli story mein. now: jo tukra abhi bhar raha hai, seconds mein. */
 export function Frame({ parts, lit, now, seconds = 0, onFull }: { parts: number; lit(i: number): boolean; now?: number; seconds?: number; onFull?(): void }) {
   const each = 100 / parts;
   const gap = parts > 1 ? Math.min(2.4, each * 0.3) : 0;
@@ -25,25 +26,32 @@ export function Frame({ parts, lit, now, seconds = 0, onFull }: { parts: number;
   );
 }
 
-/** Khirki ke andar ka manzar: tasveer, ya rang par likhai. */
+const isPhoto = (s: Story) => s.kind !== 'text';
+/** Card ka manzar: tasveer (pehle chhoti, phir asli), ya rang par likhai. */
 function Scene({ story }: { story: Story }) {
-  const url = story.preview ? photoUrl(story.preview) : undefined;
+  const { el, url } = useWhole(story.kind === 'image' ? story.file : undefined, '.stories');
+  const words = story.text.trim();
+  const src = url ?? (story.preview && photoUrl(story.preview));
   return (
-    <span className={`scene k${story.tint}`}>
-      {url ? <img src={url} alt="" /> : <span dir="auto" className={isBigEmoji(story.text.trim()) ? 'big' : undefined}>{story.text}</span>}
+    <>
+      {isPhoto(story) && <span ref={el} className="tale-pic">{src && <img src={src} alt="" draggable={false} />}</span>}
       {story.kind === 'video' && <Icon name="play" />}
-    </span>
+      {words && <span dir="auto" className={`tale-text${isPhoto(story) ? '' : isBigEmoji(words) ? ' tale-huge' : words.length > 120 ? ' tale-long' : words.length > 48 ? ' tale-more' : ''}`}>{words}</span>}
+    </>
   );
 }
+/** Upar ki patti: har story ka aik tukra, na dekhi hui jalti hui. */
+const Parts = ({ list }: { list: Story[] }) => <span className="tale-parts">{list.map((s) => <i key={s.id} className={s.seen ? undefined : 'lit'} />)}</span>;
 
-function Window({ list, name, note, face, onClick }: { list: Story[]; name: string; note: ReactNode; face: string; onClick(): void }) {
-  const fresh = list.filter((s) => !s.seen).length;
+function Tale({ teller: { who, list, fresh }, now }: { teller: Teller; now: number }) {
+  const name = useApp((s) => personName(s, who));
   const show = list.find((s) => !s.seen) ?? list.at(-1)!;
+  const when = ageText(list.at(-1)!.ts, now);
   return (
-    <Button className={`window${fresh ? ' fresh' : ''}`} data-story={face} onClick={onClick}>
-      <span className="pane"><Scene story={show} /><Frame parts={list.length} lit={(i) => !list[i]!.seen} /><Face username={face} className="tiny" /></span>
-      <strong className="cut" dir="auto">{name}</strong>
-      <small className="cut">{note}</small>
+    <Button className={`tale k${show.tint}${isPhoto(show) ? ' pic' : ''}${fresh ? '' : ' was-seen'}`} data-story={who} aria-label={`Watch ${name}'s story. ${fresh ? `${fresh} new` : 'Seen'}, ${when}`} onClick={() => watch(who)}>
+      <Scene key={show.id} story={show} />
+      <Parts list={list} />
+      <span className="tale-who"><Face username={who} /><span><strong className="cut" dir="auto">{name}</strong><small className="cut">{when}</small></span></span>
     </Button>
   );
 }
@@ -52,52 +60,51 @@ function Window({ list, name, note, face, onClick }: { list: Story[]; name: stri
 const ASKS = ['What made you smile today?', 'What is on your plate today?', 'What are you listening to?', 'Where are you right now?', 'What does the sky look like?', 'What are you working on?', 'What are you looking forward to?',
   'What did you learn today?', 'Tea or coffee today?', 'What are you watching these days?', 'What is one good thing about today?', 'How is the weather there?'];
 
-/** Aaj ka card: apni story ho to woh khirki mein, warna character ka sawal. */
-function Today({ mine, now }: { mine: Story[]; now: number }) {
+/** Apna card, sab se pehla: story ho to woh, warna character ka sawal. */
+function Mine({ mine, now }: { mine: Story[]; now: number }) {
   const me = useMe();
   const day = useApp((s) => s.today);
   const [turn, setTurn] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   const ask = ASKS[(Math.round(day / 86_400_000) + turn) % ASKS.length]!;
   const seenBy = new Set(mine.flatMap((s) => s.views.map((v) => v.username))).size;
-  const hours = Math.ceil(((mine.at(-1)?.expires ?? now) - now) / 3_600_000);
+  const last = mine.at(-1);
+  const hours = Math.ceil(((last?.expires ?? now) - now) / 3_600_000);
   return (
-    <section className={`me-hero today k${me.look?.colour ?? hue(me.username)}`} aria-label="Your story">
-      {mine.length > 0
-        ? <Button className="today-window" data-story={me.username} aria-label="Watch your story" onClick={() => watch(me.username)}>
-          <span className="pane"><Scene story={mine.at(-1)!} /><Frame parts={mine.length} lit={() => false} /><Face username={me.username} className="tiny" /></span></Button>
+    <section className={`tale tale-mine k${me.look?.colour ?? hue(me.username)}`} aria-label="Your story">
+      {last
+        ? <Button className={`tale-mini k${last.tint}${isPhoto(last) ? ' pic' : ''}`} data-story={me.username} aria-label="Watch your story" onClick={() => watch(me.username)}><Scene key={last.id} story={last} /><Parts list={mine} /></Button>
         : <Avatar photo={me.photo} seed={me.username} />}
-      <div className="today-words">
-        {mine.length > 0
+      <div className="tale-words">
+        {last
           ? <><h3>Your story</h3><small>{seenBy ? `Seen by ${seenBy}` : 'Not seen yet'}, {hours > 1 ? `${hours} hours left` : 'less than an hour left'}</small></>
-          : <><h3 aria-live="polite">{ask}</h3><small>Contacts see it for 24 hours</small></>}
+          : <><h3 aria-live="polite">{ask}</h3><small>Friends see it for 24 hours</small></>}
       </div>
-      <div className="today-do">
-        <Button id="story-new" className="today-write" onClick={() => set({ storyMaker: mine.length ? {} : { ask } })}><Icon name="edit" />{mine.length ? 'Write another' : 'Write'}</Button>
-        <Button id="story-photo" onClick={() => picker.current!.click()}><Icon name="photo" />Photo</Button>
-        {!mine.length && <IconButton id="story-ask" icon="dice" label="Another question" title="Another question" onClick={() => setTurn(turn + 1)} />}
+      <div className="tale-do">
+        <Button id="story-new" onClick={() => set({ storyMaker: last ? {} : { ask } })}><Icon name="edit" />{last ? 'Add more' : 'Write'}</Button>
+        <IconButton id="story-photo" icon="photo" label="Photo or video" title="Photo or video" onClick={() => picker.current!.click()} />
+        {!last && <IconButton id="story-ask" icon="dice" label="Another question" title="Another question" onClick={() => setTurn(turn + 1)} />}
       </div>
       <input ref={picker} id="story-quick-file" type="file" accept={STORY_FILES} hidden onChange={(e) => { const photo = e.target.files?.[0]; e.target.value = ''; if (photo) set({ storyMaker: { photo } }); }} />
     </section>
   );
 }
 
-const QUIET = 9;
-/** Jin ki koi story nahi: apni khirki mein baithe (online) ya soye hue. Dabao to un ki chat. */
+const QUIET = 10;
+/** Jin ki koi story nahi: jaage hue ya soye hue. Dabao to un ki chat. */
 function Quiet({ friends, alone }: { friends: Person[]; alone: boolean }) {
   const me = useMe().username;
   const offline = useApp((s) => s.offline);
   if (!friends.length && !alone) return null;
   const shown = [...friends].sort((a, b) => Number(!!b.online) - Number(!!a.online) || a.name.localeCompare(b.name)).slice(0, QUIET);
+  const words = offline ? 'Stories will show up here when you are back online.' : !friends.length ? 'Stories from your contacts will show up here.' : alone ? 'No stories from friends right now. Tap someone to start a chat.' : '';
   return (
-    <section className="resting" aria-labelledby="quiet-title">
-      <h3 id="quiet-title">{alone ? 'All quiet right now' : 'No story today'}</h3>
-      <p>{offline ? 'Stories will show up here when you are back online.' : !friends.length ? 'Stories from your contacts will light up here.' : alone ? 'A window lights up when someone shares. Until then, tap one to say hello.' : 'Tap someone to say hello.'}</p>
-      {shown.length > 0 && <div className="wall">{shown.map((p) => (
-        <Button key={p.username} className="window" data-quiet={p.username} aria-label={`Message ${p.name}`} onClick={() => void openChat(directId(me, p.username))}>
-          <span className="pane"><span className="nook"><Avatar photo={p.photo} seed={directId(me, p.username)} face={p.username} asleep={!p.online} /></span><Frame parts={1} lit={() => false} /></span>
-          <strong className="cut" dir="auto">{p.name}</strong>
-        </Button>))}</div>}
+    <section className="hellos" aria-labelledby="quiet-title">
+      <h3 id="quiet-title">{friends.length ? 'Say hello' : 'All quiet right now'}</h3>
+      {words && <p>{words}</p>}
+      {shown.length > 0 && <div>{shown.map((p) => (
+        <Button key={p.username} data-quiet={p.username} aria-label={`Message ${p.name}`} title={p.name} onClick={() => void openChat(directId(me, p.username))}>
+          <Avatar photo={p.photo} seed={directId(me, p.username)} face={p.username} asleep={!p.online} /><strong className="cut" dir="auto">{p.name.trim().split(/\s+/)[0]}</strong></Button>))}</div>}
       {!friends.length && !offline && <Button className="primary" onClick={() => set({ add: true })}>Add a contact</Button>}
     </section>
   );
@@ -115,19 +122,13 @@ export function Stories({ head }: { head?: ReactNode }) {
   const mine = useMemo(() => stories.filter((s) => s.from === me && s.expires > now), [stories, me, now]);
   const others = useMemo(() => tellers(stories, me, now), [stories, me, now]);
   const friends = useMemo(() => contacts({ people, me: null }).filter((p) => !others.some((t) => t.who === p.username)), [people, others]);
-  const fresh = others.filter((t) => t.fresh);
-  const seen = others.filter((t) => !t.fresh);
-  const wall = (list: Teller[]) => (
-    <div className="wall">{list.map((t) => <Window key={t.who} list={t.list} face={t.who} name={personName({ people, me: null }, t.who)} onClick={() => watch(t.who)}
-      note={t.fresh ? `${t.fresh} new, ${ageText(t.list.at(-1)!.ts, now).toLowerCase()}` : ageText(t.list.at(-1)!.ts, now)} />)}</div>
-  );
   return (
     <section id="stories" className="stories" aria-label="Stories">
       {head}
-      <Today mine={mine} now={now} />
-      {fresh.length > 0 && <section aria-labelledby="fresh-title"><header><h3 id="fresh-title">New</h3>
-        {fresh.length > 1 && <Button id="story-all" onClick={() => watch(fresh[0]!.who)}><Icon name="play" />Play all</Button>}</header>{wall(fresh)}</section>}
-      {seen.length > 0 && <section aria-labelledby="seen-title"><h3 id="seen-title">Already seen</h3>{wall(seen)}</section>}
+      <div className={`tales${others.length ? '' : ' only'}`}>
+        <Mine mine={mine} now={now} />
+        {others.map((t) => <Tale key={t.who} teller={t} now={now} />)}
+      </div>
       <Quiet friends={friends} alone={!others.length} />
     </section>
   );

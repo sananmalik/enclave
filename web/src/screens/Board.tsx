@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { arranged, freshWall, linesOf, rankAt, reactionsOf, seats, tiltOf, type Form, type Line, type Note } from '../lib/board';
+import { hue } from '../lib/format';
 import { burst, move } from '../lib/motion';
 import { openWall, placeAt, sawWall, tick } from '../state/board';
 import { chatList, onlyAdmins, peer, personName, photoOf, tintOf, titleOf } from '../state/select';
@@ -29,7 +30,8 @@ export function Board({ head }: { head?: ReactNode }) {
   // Pehli dafa: jahan kuch naya hai, warna jahan kuch laga hai, warna pehli chat.
   useEffect(() => { if (!chat && list.length) openWall((list.find(isNew) ?? list.find((c) => news[c.id]) ?? list[0]!).id); });
   useEffect(() => { if (wall) openWall(wall); }, []); // eslint-disable-line
-  if (!list.length) return <section id="board" className="board">{head}<p className="empty">Your wall is shared with your contacts.<Button className="primary" onClick={() => set({ add: true })}>Add a contact</Button></p></section>;
+  if (!list.length) return <section id="board" className="board">{head}<div className={`bd-wall k${hue(me!.username)}`}><div className="bd-bare"><Avatar photo={me!.photo} seed={me!.username} />
+    <h3>No walls yet</h3><p>You share a wall with each of your contacts.</p><Button className="primary" onClick={() => set({ add: true })}>Add a contact</Button></div></div></section>;
   return (
     <section id="board" className="board" aria-label="Wall">
       {head}
@@ -51,7 +53,7 @@ function Pick({ chat, on, fresh }: { chat: Chat; on: boolean; fresh: boolean }) 
   );
 }
 
-const GAP = 18;
+const GAP = 20;
 const HOLD = 240;
 interface Drag { id: number; el: HTMLElement; dx: number; dy: number; x: number; y: number; atX: number; atY: number; order: number[] }
 
@@ -194,14 +196,14 @@ function Surface({ chat }: { chat: Chat }) {
 
   const add = (form: Form) => set({ noteMaker: { chat: chat.id, start: { form } } });
   const empty = notes && !notes.length;
-  const names = chat.kind === 'group' ? `Everyone in ${title} can add to it` : `Only you and ${title} can see it`;
+  const names = chat.kind === 'group' ? `${chat.members.size} people can add to it` : `Only you and ${title} can see it`;
   return (
     <div className={`bd-wall k${tint}`}>
       <header className="bd-head">
-        <div className="grow"><h3 dir="auto">{chat.kind === 'group' ? title : `You and ${title}`}</h3><small dir="auto">{silent ? 'Only admins can add to this wall' : names}</small></div>
-        {!silent && !empty && <Kinds label="Add to the wall" pick={add} />}
+        <h3 dir="auto">{chat.kind === 'group' ? title : `You and ${title}`}</h3><small dir="auto">{silent ? 'Only admins can add to this wall' : names}</small>
+        {!!notes && notes.length > 1 && !notes.some((n) => Object.values(n.marks).some((m) => m.place)) && <p className="bd-hint">Hold a note and move it anywhere. Everyone sees the new order.</p>}
       </header>
-      {empty && <Bare chat={chat} silent={silent} add={add} />}
+      {empty && <Bare chat={chat} silent={silent} />}
       {!notes && (offline ? <p className="bd-hint">You are offline. This wall opens when you are back online.</p> : <div className="bd-ghosts" role="status" aria-label="Loading the wall"><i /><i /><i /></div>)}
       <div ref={space} className={`bd-space${settled ? ' settled' : ''}${order ? ' moving' : ''}`} style={{ height: laid.height }} hidden={!shown.length && !!notes}
         onClickCapture={(e) => { if (moved.current) { e.preventDefault(); e.stopPropagation(); moved.current = false; } }}>
@@ -211,14 +213,14 @@ function Surface({ chat }: { chat: Chat }) {
             <Sheet note={n} me={me} isNew={n.from !== me && n.id > seenAt} />
           </article>))}
       </div>
-      {!!notes && notes.length > 1 && !notes.some((n) => Object.values(n.marks).some((m) => m.place)) && <p className="bd-hint">Hold a note and move it anywhere. Everyone sees the new order.</p>}
+      {!silent && <div className="bd-tools"><Kinds label="Add to the wall" pick={add} /></div>}
     </div>
   );
 }
 
 const born = new Set<string>(); // har kaghaz sirf aik dafa chipakta hua aata hai
 function Sheet({ note, me, isNew }: { note: Note; me: string; isNew: boolean }) {
-  const name = useApp((s) => (note.from === me ? 'You' : personName(s, note.from)));
+  const name = useApp((s) => (note.from === me ? 'You' : personName(s, note.from).trim().split(/\s+/)[0]!));
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (born.has(note.cid)) return;
@@ -242,8 +244,8 @@ function Sheet({ note, me, isNew }: { note: Note; me: string; isNew: boolean }) 
   );
 }
 
-/** Khaali deewar: character aur chaar shuru karne wale. */
-function Bare({ chat, silent, add }: { chat: Chat; silent: boolean; add(form: Form): void }) {
+/** Khaali deewar: character aur chaar khayal. Baqi sab neeche ki patti mein. */
+function Bare({ chat, silent }: { chat: Chat; silent: boolean }) {
   const me = useMe();
   const start = (body: Partial<Note['body']>) => set({ noteMaker: { chat: chat.id, start: body } });
   return (
@@ -251,14 +253,12 @@ function Bare({ chat, silent, add }: { chat: Chat; silent: boolean; add(form: Fo
       <Avatar photo={me.photo} seed={me.username} />
       <h3>{silent ? 'Nothing here yet' : 'This wall is yours to fill'}</h3>
       <p>{silent ? 'What the admins put up will stay here.' : 'Things you put here stay up, long after the chat has moved on.'}</p>
-      {!silent && <>
-        <Kinds label="Add to the wall" pick={add} />
-        <div className="bd-ideas">
-          <Button className="k2" onClick={() => start({ form: 'list', text: 'Shopping', tint: 2 })}>Shopping list</Button>
-          <Button className="k6" onClick={() => start({ form: 'photo', tint: 6 })}>{chat.kind === 'group' ? 'A photo you all love' : 'A photo you both love'}</Button>
-          <Button className="k5" onClick={() => start({ form: 'letter', text: 'Open on New Year', tint: 5, opens: new Date(new Date().getFullYear() + 1, 0, 1).getTime() })}>A letter for New Year</Button>
-          <Button className="k1" onClick={() => start({ form: 'days', text: 'Our next trip', tint: 1 })}>Count down to a trip</Button>
-        </div></>}
+      {!silent && <div className="bd-ideas">
+        <Button className="k2" onClick={() => start({ form: 'list', text: 'Shopping', tint: 2 })}>Shopping list</Button>
+        <Button className="k6" onClick={() => start({ form: 'photo', tint: 6 })}>{chat.kind === 'group' ? 'A photo you all love' : 'A photo you both love'}</Button>
+        <Button className="k5" onClick={() => start({ form: 'letter', text: 'Open on New Year', tint: 5, opens: new Date(new Date().getFullYear() + 1, 0, 1).getTime() })}>A letter for New Year</Button>
+        <Button className="k1" onClick={() => start({ form: 'days', text: 'Our next trip', tint: 1 })}>Count down to a trip</Button>
+      </div>}
     </div>
   );
 }
