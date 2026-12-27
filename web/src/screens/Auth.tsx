@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
 import { buzz } from '../lib/haptic';
 import { lookAt } from '../lib/life';
 import { mine } from '../lib/mine';
-import { toast } from '../lib/motion';
+import { move, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { session, type Session } from '../lib/session';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
-import { Avatar, Button, Icon, Wordmark } from '../ui/basics';
+import { Avatar, Button, Icon, Logo, Wordmark } from '../ui/basics';
 import { CodeStep } from '../ui/Code';
 import { MIN, Password, Row, type Field } from '../ui/fields';
 import { useForm } from '../ui/form';
 import { GetApp, inApp } from '../ui/Install';
 import { Recover } from '../ui/Recover';
-import { Crowd, Keeper, type Feel } from './Crowd';
+import { Crowd, type Feel, type Spot } from './Crowd';
 
 class Wrong extends Error { constructor(readonly field: Field, message: string) { super(message); } }
 const FIELD_OF: Record<string, Field> = { bad_name: 'name', bad_username: 'username', username_taken: 'username', bad_login: 'password', bad_invite: 'invite', bad_email: 'email', mail_failed: 'email' };
@@ -148,13 +148,27 @@ export function Auth() {
   const auth = useApp((s) => s.auth);
   const waiting = useApp((s) => s.waiting);
   const [feel, setFeel] = useState<Feel>(null);
-  const [plain] = useState(inApp); // installed app: ghar aur bheer ke baghair, saada safha
+  const [plain] = useState(inApp); // installed app: baaton aur upar ke tabs ke baghair, saada safha
+  const [{ at, peek }, setAt] = useState<{ at: Spot; peek: boolean }>({ at: null, peek: false });
   const [username, setUsername] = useState(''); // dono forms ka aik hi: dobara na likhna pare
   const mailOn = useApp((s) => s.mailOn);
   // Form ke baad ka qadam: naye account ka code, ya bhoola hua password. Form peeche waise hi bhara rehta hai.
   const [step, setStep] = useState<null | 'forgot' | { form: Joining; ticket: string }>(null);
   const [asked, setAsked] = useState({ email: '', ticket: '', at: 0 });
   useEffect(() => setStep(null), [auth]);
+  useEffect(() => { if (step) setFeel(null); }, [step]); // form chhup gaya: us ka "kaam chal raha hai" bhi khatam
+  // Lamba form phone par manzar ko chhota karta hai aur computer par upar se shuru hota hai: sab apni nayi jagah tak khisakta hai, uchhalta nahi.
+  const door = useRef<HTMLDivElement>(null);
+  const was = useRef<number[]>([]);
+  useLayoutEffect(() => {
+    const card = door.current!.firstElementChild as HTMLElement;
+    const now = [door.current!.offsetTop, card.offsetTop];
+    const by = now.map((n, i) => (was.current[i] ?? n) - n);
+    was.current = now;
+    const slide = (el: HTMLElement | null, y: number) => { if (y) move(el, [{ transform: `translateY(${y}px)` }, { transform: 'none' }], { duration: 440 }); };
+    for (const el of [door.current, ...document.querySelectorAll<HTMLElement>('#hero > :is(.cast, .hill)')]) slide(el, by[0]!);
+    slide(card, by[1]!);
+  }, [auth, step]);
   const askCode = async (form: Joining) => {
     const { ticket } = await api<{ ticket: string }>('signup-code', { invite: form.invite, username: form.username, email: form.email });
     setAsked({ email: form.email, ticket, at: Date.now() });
@@ -167,17 +181,21 @@ export function Auth() {
     if (asked.email === form.email && Date.now() - asked.at < 8 * 60_000) return setStep({ form, ticket: asked.ticket });
     return askCode(form);
   };
+  /** Kaun sa khana khula hai, aur password nazar aa raha hai ya nahi: manzar isi se bolta hai. */
+  const see = () => {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement) setAt((was) => { const now = { at: el.name, peek: el.name === 'password' && el.type === 'text' }; return was.at === now.at && was.peek === now.peek ? was : now; });
+  };
   return (
-    <main id="auth" className={`auth${plain ? ' plain' : ''}`} onInput={(e) => { // jahan likha ja raha hai sab wahin dekhte hain
+    <main id="auth" className={`auth${plain ? ' plain' : ''}${auth === 'signup' || step ? ' long-form' : ''}`} onInput={(e) => { // jahan likha ja raha hai sab wahin dekhte hain
       const r = (e.target as Element).getBoundingClientRect();
       lookAt(r.x + Math.min(r.width, 14 + (e.target as HTMLInputElement).value.length * 9), r.y + r.height / 2);
-    }}>
-      {!plain && <Crowd feel={feel} />}
-      <div id="door" className="door"><div className="auth-card">
-        <Keeper username={username} feel={feel} />
-        <h1 className="brand"><Wordmark /></h1>
+    }} onFocus={see} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setAt({ at: null, peek: false }); }} onClick={() => requestAnimationFrame(() => see())}>
+      <Crowd feel={feel} username={username} at={at} peek={peek} quiet={plain} />
+      <div id="door" ref={door} className="door"><div className="auth-card">
+        <h1 className="brand"><Logo /><Wordmark /></h1>
         {step ? null : auth === 'wait' ? <p id="wait" className="hint" role="status">{waiting}</p> : !plain && (
-          <div className="views" role="group" aria-label="Log in or create an account">
+          <div className="views" role="group" aria-label="Log in or create an account" data-on={auth}>
             {VIEWS.map(([id, label]) => <Button key={id} data-show={id} aria-pressed={auth === id} onClick={() => set({ auth: id })}>{label}</Button>)}
           </div>
         )}
@@ -201,9 +219,9 @@ export function Auth() {
           <Password fresh wrong={wrongs.password} />
           <Invite wrong={wrongs.invite} />
         </>}</AuthForm>
-        {!step && <p className="hint promise">{auth === 'signup'
+        {!step && <p className="hint promise"><Icon name="lock" /><span>{auth === 'signup'
           ? mailOn ? 'Forgot your password later? Your email lets you set a new one, and your old messages open on a device you have used before.' : 'Keep your password somewhere safe. If you forget it, nobody can recover it or your messages.'
-          : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</p>}
+          : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</span></p>}
         {!step && <GetApp />}
         {plain && !step && auth !== 'wait' && <p className="swap">{auth === 'signup' ? 'Already have an account?' : 'New to Enclave?'} <Button className="link" data-show={auth === 'signup' ? 'login' : 'signup'} onClick={() => set({ auth: auth === 'signup' ? 'login' : 'signup' })}>{auth === 'signup' ? 'Log in' : 'Create account'}</Button></p>}
       </div></div>

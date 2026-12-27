@@ -44,6 +44,11 @@ export function Recover({ start = '', open, onDone, onBack }: { start?: string; 
   );
   if (step.at === 'code') return (
     <CodeStep title="Enter the code" onBack={() => setStep({ at: 'who' })}
+      help={!open && <ul>
+        <li>Look in your spam folder, and check that <b dir="auto">{name}</b> is spelled right.</li>
+        <li>An older account may have no email address yet. Then no code can come. If you know the password, log in and add your email in Settings, Edit profile.</li>
+        <li>Without an email nobody can reset the password, because it is also the key to your messages. The person who runs this server can remove the account so that you can start again.</li>
+      </ul>}
       onAgain={async () => setStep({ at: 'code', ticket: await ask() })}
       onCode={async (code) => {
         const proof = await api<Proof>('forgot-code', { ticket: step.ticket, code });

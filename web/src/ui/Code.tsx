@@ -8,8 +8,8 @@ import { Button, Icon } from './basics';
 const LONG = 6;
 const WAIT = 30; // server bhi itni der baad hi doosra bhejta hai
 /** Dikhte chhe khane hain, asal mein aik hi input: paste, phone ka khud bharna aur backspace sab waise hi chalte hain. Chhata hindsa likhte hi khud jata hai. */
-export function CodeStep({ title, children, onCode, onAgain, onBack, back = 'Go back' }: {
-  title: string; children: ReactNode; onCode(code: string): Promise<unknown>; onAgain(): Promise<unknown>; onBack(): void; back?: string;
+export function CodeStep({ title, children, onCode, onAgain, onBack, back = 'Go back', help }: {
+  title: string; children: ReactNode; onCode(code: string): Promise<unknown>; onAgain(): Promise<unknown>; onBack(): void; back?: string; help?: ReactNode;
 }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,6 +65,7 @@ export function CodeStep({ title, children, onCode, onAgain, onBack, back = 'Go 
         <Button className={over ? 'primary' : 'quiet'} data-again disabled={busy || left > 0} onClick={() => void again()}>{left > 0 ? `New code in ${left} s` : 'Send a new code'}</Button>
         <Button className="link" data-back onClick={onBack}><Icon name="back" />{back}</Button>
       </div>
+      {help && <details className="no-code"><summary>No code yet?<Icon name="down" /></summary>{help}</details>}
     </form>
   );
 }

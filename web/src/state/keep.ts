@@ -127,12 +127,14 @@ export const dropPages = () => inLine(async (store) => {
   for (const r of await kept(store)) await store.delete(r);
 });
 
-export const forgetList = () => {
+/** shared: is device par rakhi hui bhi, sirf is tab ki nahi. */
+export const forgetList = (shared: boolean) => {
   list = before = null;
   listNew = false;
   pages.clear();
   clearTimeout(timer);
   timer = 0;
+  if (!shared) return;
   localStorage.removeItem(TOKEN);
   window.caches?.delete(NAME).catch(() => {});
 };

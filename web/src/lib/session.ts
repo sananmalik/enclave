@@ -7,6 +7,8 @@ export interface Session { username: string; secretKey: string; guest?: true; ke
 /** id: account ki public key. Is se doosri tab pehchanti hai ke yeh wohi login hai. box na ho: is browser mein taala rakhne ki jagah nahi, reload par dobara login. */
 interface Entry { id: string; username: string; guest?: true; kept?: true; box?: string }
 const PLACE = 'baithak.session';
+/** 'storage' ki khabar login ki hai? key na ho: sab kuch mita diya gaya. */
+export const isLogin = (e: StorageEvent) => e.key === PLACE || e.key === null;
 const entry = (): Entry | Session | null => { try { return JSON.parse(localStorage.getItem(PLACE) ?? 'null') as Entry | Session | null; } catch { return null; } };
 const note = (e: Entry) => localStorage.setItem(PLACE, JSON.stringify(e));
 /** 6.3 tak ka login: chabi khuli likhi hui. */
@@ -117,6 +119,10 @@ export const session = {
     const e = entry();
     if (e && open && !isOld(e) && e.id === open.id) note({ ...e, kept: true });
   },
+  /** Is browser mein ab kis ka login likha hai. */
+  owner: () => entry()?.username ?? null,
+  /** Sirf is tab se: likha hua login kisi aur tab ka hai. */
+  leave() { open = null; },
   clear() {
     localStorage.removeItem(PLACE);
     open = null;

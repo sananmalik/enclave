@@ -9,7 +9,7 @@ import { hasLaugh } from '../lib/format';
 import type { Mood } from '../lib/mood';
 import { mine } from '../lib/mine';
 import { putAway, takeBack, throwAway } from '../lib/putaway';
-import { session } from '../lib/session';
+import { isLogin, session } from '../lib/session';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
@@ -714,21 +714,25 @@ export async function keepMine() {
 // ---------- bahar nikalna ----------
 /** gone: account hi mit gaya, is device par bhi kuch nahi rakhna. */
 export function signOut(gone = false) {
-  const who = session.get() ?? session.last(); // doosri tab pehle nikal chuki ho to likha hua login khaali
-  native?.signedOut();
+  const who = session.last();
+  // Doosri tab pehle nikal chuki ho to device ki saanjhi cheezein (login, taala, notifications, rakhi hui chats) wahi hata chuki. Ab wahan naya login ho sakta hai: use na chherein.
+  const own = !who || !!session.get();
   clearInterval(reminding);
-  dropFinger(appLock.get()?.finger);
-  appLock.clear(); // taala is device ke us account ka tha
+  if (own) {
+    native?.signedOut();
+    dropFinger(appLock.get()?.finger);
+    appLock.clear(); // taala is device ke us account ka tha
+    if (!native) forgetPush();
+    session.clear();
+  } else session.leave();
   set({ locked: false, lockOn: false });
-  if (!native) forgetPush();
-  session.clear();
   clearTimeout(retryTimer);
   dropRecording();
   stopPlayer();
-  forgetList();
+  forgetList(own);
   forgetThings();
   forgetDrafts();
-  forgetFiles();
+  forgetFiles(own);
   forgetUsage();
   forgetProfiles();
   outdated.clear();
@@ -741,11 +745,25 @@ export function signOut(gone = false) {
   forgetEveryone(); // pehle me = null, taake socket band hone par dobara connect na ho
   if (who) {
     const tidy = () => { try { if (gone || who.guest) { throwAway(who); mine.drop(who.secretKey); } else putAway(who); } catch (e) { console.error(e); } };
-    if (crypt.isReady()) tidy(); else void crypt.ready.then(tidy);
+    if (!own) setTimeout(() => { if (session.owner() !== who.username) tidy(); }, 1000); // doosri tab ka mitana poora ho le; is ke baad yahan kuch reh gaya ho to woh bhi
+    else if (crypt.isReady()) tidy(); else void crypt.ready.then(tidy);
   }
   set({ phase: 'auth', auth: 'login' });
   ws?.close();
   ws = null;
+}
+/** Login poore browser ka aik hi hota hai: doosri tab mein log out ya login ho to yeh tab bhi foran wahi kare. enter: likhe hue login se andar jana. */
+export function watchLogin(enter: () => void) {
+  const follow = () => {
+    if (get().me && !session.get()) signOut();
+    const s = get();
+    if (s.phase !== 'auth' || s.auth === 'wait' || session.last() || !session.any()) return;
+    if (![...document.querySelectorAll<HTMLInputElement>('#auth input:not([type=hidden], [type=checkbox])')].some((i) => i.value)) enter(); // yahan kuch likha ja raha ho to woh na mite
+  };
+  addEventListener('storage', (e) => { if (isLogin(e)) follow(); });
+  // Soyi hui tab ko khabar nahi milti: jaagte hi dekho.
+  addEventListener('pageshow', (e) => { if (e.persisted) follow(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) follow(); });
 }
 export const signedOut = (e: unknown) => {
   if (codeOf(e) !== 'signed_out') return false;

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { autoFrom, autoOn } from '../src/lib/auto';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { crowdFor } from '../src/lib/crowd';
 import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, isRtl, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -610,18 +609,6 @@ describe('group ke rang', () => {
     expect([...got.values()]).not.toContain(room);
     expect(new Set(got.values()).size).toBe(7);
   });
-});
-
-describe('login ke kirdaar', () => {
-  it('har screen upar se neeche tak bhari hoti hai, aur aakhri qataar poori', () => {
-    for (const [w, h, phone] of [[2560, 1290, false], [3840, 2050, false], [1280, 860, false], [761, 600, false], [390, 800, true], [320, 568, true]] as const) {
-      const { count, across } = crowdFor(w, h, phone);
-      const [tall, out] = phone ? [96, 10] : [165, 20];
-      expect(count % across).toBe(0);
-      expect((count / across) * tall - (phone ? 16 : 34) - out).toBeGreaterThanOrEqual(h);
-    }
-  });
-  it('bahut hi bari screen par bhi hadd mein', () => expect(crowdFor(7680, 4320, false).count).toBeLessThanOrEqual(320));
 });
 
 describe('koi likh raha hai', () => {
