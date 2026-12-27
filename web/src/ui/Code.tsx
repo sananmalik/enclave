@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { digitsOf } from '../lib/format';
 import { buzz } from '../lib/haptic';
-import { codeOf, errorText } from '../lib/net';
+import { codeOf, errorText, Failure } from '../lib/net';
 import { Button, Icon } from './basics';
 
 const LONG = 6;
-const WAIT = 60; // server bhi itni der baad hi doosra bhejta hai
+const WAIT = 30; // server bhi itni der baad hi doosra bhejta hai
 /** Dikhte chhe khane hain, asal mein aik hi input: paste, phone ka khud bharna aur backspace sab waise hi chalte hain. Chhata hindsa likhte hi khud jata hai. */
 export function CodeStep({ title, children, onCode, onAgain, onBack, back = 'Go back' }: {
   title: string; children: ReactNode; onCode(code: string): Promise<unknown>; onAgain(): Promise<unknown>; onBack(): void; back?: string;
@@ -48,7 +48,7 @@ export function CodeStep({ title, children, onCode, onAgain, onBack, back = 'Go 
       await onAgain();
       setCode(''); setOver(false); setUntil(Date.now() + WAIT * 1000); setNow(Date.now());
       setNote('A new code is on its way. Older codes no longer work here.');
-    } catch (e) { setError(errorText(e)); if (codeOf(e) === 'code_wait') setUntil(Date.now() + WAIT * 1000); }
+    } catch (e) { setError(errorText(e)); if (e instanceof Failure && e.code === 'code_wait') { setUntil(Date.now() + e.wait); setNow(Date.now()); } }
     setBusy(false);
     input.current?.focus();
   };

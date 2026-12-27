@@ -39,15 +39,12 @@ const ERRORS: Record<string, string> = {
   same_email: 'This is already the email address of your account.',
   bad_who: 'Enter your username or your email address.',
   code_over: 'This code no longer works. Ask for a new one.',
-  code_wait: 'A code was sent a moment ago. Wait a minute before asking for another one.',
-  code_many: 'Too many codes were asked for. Please try again later, or tomorrow.',
-  mail_limit: 'No more emails can be sent today. Please try again tomorrow. Logging in and chatting work as usual.',
   mail_failed: 'The email could not be sent. Check the address, or try again later.',
   owner_stays: 'You own this server. Make someone else the owner first, on the admin page.',
   offline: 'Cannot reach the server. Check your internet connection.',
 };
 export class Failure extends Error {
-  constructor(readonly code: string, message = code) { super(message); }
+  constructor(readonly code: string, message = code, readonly wait = 0) { super(message); }
 }
 export const failure = (code: string, message?: string) => new Failure(code, message);
 export const codeOf = (e: unknown) => (e instanceof Failure ? e.code : null);
@@ -60,6 +57,25 @@ export function errorText(e: unknown) {
 export const suspendedText = ({ until, why }: { until?: number | null; why?: string | null }) =>
   `This account is suspended${until ? ` until ${new Date(until).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.${why ? ` Reason: ${why}` : ''} Questions? Ask the people who run this server.`;
 const wrongCode = (left?: number) => `That code is not right. ${left ? `You have ${left} more ${left === 1 ? 'try' : 'tries'}.` : 'Ask for a new one.'}`;
+/** Server bataata hai kitni der, waqt yahan ki ghari se: ghari ghalat ho to bhi faasla sahi. Poore minute upar, taake likha hua waqt jaldi ka na ho. */
+export function againText(wait: number, now = Date.now()) {
+  const at = Math.ceil((now + wait) / 60_000) * 60_000;
+  const clock = new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const day = (add: number) => new Date(now).setHours(24 * add, 0, 0, 0);
+  return at < day(1) ? `at ${clock}` : at < day(2) ? `tomorrow at ${clock}` : `on ${new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' })}`;
+}
+const LATER: Record<string, (wait: number) => string> = {
+  code_wait: (wait) => `Wait ${Math.ceil(wait / 1000)} seconds, then ask for a code again.`,
+  code_many: (wait) => `Too many codes were asked for. You can ask again ${againText(wait)}.`,
+  mail_limit: (wait) => `The server cannot send more emails right now. You can ask again ${againText(wait)}. Logging in and chatting work as usual.`,
+};
+/** Server ka inkaar, jo tafseel us ne di us ke sath. */
+function refused(data: { error: string; until?: number | null; why?: string | null; left?: number; wait?: number }) {
+  if (data.error === 'suspended') return failure('suspended', suspendedText(data));
+  if (data.error === 'bad_code') return failure('bad_code', wrongCode(data.left));
+  const wait = data.wait ?? 60_000;
+  return new Failure(data.error, LATER[data.error]?.(wait), wait);
+}
 const FALLBACK = 'Something went wrong. Please try again.';
 
 export async function api<T = unknown>(path: string, body?: object): Promise<T> {
@@ -82,7 +98,7 @@ export const useRoad = (r: Road) => { road = r; };
 async function ask<T>(path: string, body?: object): Promise<T> {
   const live = await road(path, body);
   if (live) {
-    if (live.status !== 200) throw failure((live.data as { error: string }).error);
+    if (live.status !== 200) throw refused(live.data as { error: string });
     return live.data as T;
   }
   let res: Response;
@@ -97,7 +113,7 @@ async function ask<T>(path: string, body?: object): Promise<T> {
     throw failure('offline');
   }
   if (restarting(res.status)) throw failure('offline');
-  if (!res.ok) throw data.error === 'suspended' ? failure('suspended', suspendedText(data)) : data.error === 'bad_code' ? failure('bad_code', wrongCode(data.left)) : failure(data.error);
+  if (!res.ok) throw refused(data);
   return data;
 }
 

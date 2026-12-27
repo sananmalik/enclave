@@ -44,6 +44,7 @@ const MAX_STAFF_NOTES = 50; // har account par
 const CODE_MS = 10 * 60_000; // email ka code
 const PROOF_MS = 15 * 60_000; // sahi code ke baad naya password chunne ka waqt
 const CODE_TRIES = 5;
+const CODE_WAIT = 30_000, CODES_HOUR = 6, CODES_DAY = 12; // aik account ke codes: do ke darmiyan waqfa, aur hadden
 const MAX_SHARES = 20; // har shakhs ke itne devices
 const HERE_MS = 150_000; // khula hua portal har minute haal poochta hai: itni der chup to band samjho
 
@@ -780,11 +781,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return { today: q('SELECT sent FROM mails WHERE day = ?').get(day)?.sent ?? 0, month: q('SELECT COALESCE(SUM(sent), 0) n FROM mails WHERE day >= ?').get(`${day.slice(0, 8)}01`).n };
   };
   /** must: password bhoolne wale ka code. Aakhri 20 emails sirf us ke liye bachti hain, warna naye accounts sab kha jate. */
-  const mayMail = (must) => {
-    const { today, month } = mailed();
-    const under = (n, most) => !most || n < most - (must ? 0 : Math.min(20, Math.ceil(most / 5)));
-    return under(today, mailer.daily) && under(month, mailer.monthly);
-  };
+  const roomFor = (n, most, must) => !most || n < most - (must ? 0 : Math.min(20, Math.ceil(most / 5)));
+  const mayMail = (must) => { const { today, month } = mailed(); return roomFor(today, mailer.daily, must) && roomFor(month, mailer.monthly, must); };
   const sendMail = async (kind, to, facts) => {
     const day = utcDay(Date.now());
     q('INSERT INTO mails VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET sent = sent + 1').run(day);
@@ -794,22 +792,32 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Khabar (password badla, email badli): na ja sake to kaam nahi rukta. */
   const notice = (kind, to, facts) => { if (mailer.on && to && mayMail(true)) sendMail(kind, to, facts).catch((e) => log('server error:', e)); };
-  /** Code maangne ki raftaar, us cheez par jo likhi gayi: account ho ya na ho, jawab aik jaisa. */
+  const noMoreToday = (must) => { // kab dobara: aglay din (UTC), ya maheene ki hadd ho to aglay maheene
+    const now = new Date(Date.now());
+    const day = roomFor(mailed().month, mailer.monthly, must) ? [now.getUTCMonth(), now.getUTCDate() + 1] : [now.getUTCMonth() + 1, 1];
+    fail(429, 'mail_limit', { wait: Date.UTC(now.getUTCFullYear(), ...day) - now });
+  };
+  /** Code maangne ki raftaar, us cheez par jo likhi gayi: account ho ya na ho, jawab aik jaisa. Wapas milta hai: "yeh na gino", jab email gayi hi nahi. */
   const paced = (req, what) => {
     if (!mailer.on) fail(404, 'not_found');
     const near = clientIp(req);
     const key = `${sha256(what).toString('base64url')}|${near}`;
-    if (tries(`code-wait|${key}`)) fail(429, 'code_wait');
-    if (tries(`code-hour|${key}`) >= 3 || tries(`code-day|${key}`) >= 5 || tries(`code-ip|${near}`) >= 20 || tries(`code-ip|${wideOf(near)}`) >= 60) fail(429, 'code_many');
-    limit(`code-wait|${key}`, Infinity, 60_000);
-    limit(`code-hour|${key}`, Infinity, 3_600_000);
-    for (const k of new Set([`code-day|${key}`, `code-ip|${near}`, `code-ip|${wideOf(near)}`])) limit(k, Infinity, DAY);
+    const full = (k, most) => (tries(k) >= most ? attempts.get(k).reset - Date.now() : 0);
+    const soon = full(`code-wait|${key}`, 1);
+    if (soon) fail(429, 'code_wait', { wait: soon });
+    const counts = new Map([[`code-hour|${key}`, CODES_HOUR], [`code-day|${key}`, CODES_DAY], [`code-ip|${wideOf(near)}`, 100], [`code-ip|${near}`, 40]]); // IPv4 par aakhri do aik hi hain: chhoti hadd
+    const wait = Math.max(...[...counts].map(([k, most]) => full(k, most)));
+    if (wait) fail(429, 'code_many', { wait });
+    limit(`code-wait|${key}`, Infinity, CODE_WAIT);
+    for (const k of counts.keys()) limit(k, Infinity, k.startsWith('code-hour') ? 3_600_000 : DAY);
+    return () => { for (const k of counts.keys()) if (tries(k)) attempts.get(k).n--; };
   };
-  const tooMany = (rows) => rows.length >= 5 || rows.filter((r) => r.ts > Date.now() - 3_600_000).length >= 3;
+  /** Kitni der baad jagah banegi; 0: abhi hai. rows: din bhar ke, naye pehle. */
+  const tooMany = (rows) => Math.max(0, ...[[CODES_HOUR, 3_600_000], [CODES_DAY, DAY]].map(([most, ms]) => (rows[most - 1] ? rows[most - 1].ts + ms - Date.now() : 0)));
   /** Is pate par aaj kitne gaye, chahe kahin se bhi maange gaye hon. */
-  const addressFull = (email) => tooMany(q("SELECT ts FROM codes WHERE email = ? AND kind != 'reset' AND ts > ?").all(email, Date.now() - DAY));
+  const addressFull = (email) => tooMany(q("SELECT ts FROM codes WHERE email = ? AND kind != 'reset' AND ts > ? ORDER BY ts DESC").all(email, Date.now() - DAY));
   /** Is account ko kitne. Jane pehchane device ki ginti alag: koi aur maang maang kar asal malik ka mauqa khatam na kar de. */
-  const accountFull = (username, device) => tooMany(q("SELECT ts FROM codes WHERE username = ? AND kind = 'reset' AND device IS ? AND ts > ?").all(username, device, Date.now() - DAY));
+  const accountFull = (username, device) => tooMany(q("SELECT ts FROM codes WHERE username = ? AND kind = 'reset' AND code IS NOT NULL AND device IS ? AND ts > ? ORDER BY ts DESC").all(username, device, Date.now() - DAY));
   const codeHash = (ticket, code) => createHmac('sha256', ticket).update(code).digest();
   /** Jawab mein ticket browser ko, aur code sirf email mein. code khaali: aisa ticket jis ka koi code nahi. */
   const newTicket = (kind, { username = null, email = null, device = null, code = null, ms = CODE_MS }) => {
@@ -834,8 +842,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Naye pate par code. Pata kisi aur ka ho to maangne wale ko pata nahi chalta, khabar us pate ke malik ko jati hai. */
   const codeTo = async (kind, email, username) => {
-    if (addressFull(email)) fail(429, 'code_many');
-    if (!mayMail(false)) fail(429, 'mail_limit');
+    const wait = addressFull(email);
+    if (wait) fail(429, 'code_many', { wait });
+    if (!mayMail(false)) noMoreToday(false);
     const taken = q('SELECT username FROM users WHERE email = ?').get(email);
     const code = newCode();
     const ticket = newTicket(kind, { username, email, code: taken ? null : code });
@@ -911,8 +920,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const email = tidyEmail(body.email);
       mayJoin(body);
       if (!isEmail(email)) fail(400, 'bad_email');
-      paced(req, `signup|${email}`);
-      return codeTo('signup', email, null);
+      const uncount = paced(req, `signup|${email}`);
+      return codeTo('signup', email, null).catch((e) => { uncount(); throw e; });
     },
 
     'POST /api/signup'({ body, req, res }) {
@@ -968,14 +977,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/forgot'({ body, req }) {
       const who = tidyEmail(body.who);
       if (!isUsername(who) && !isEmail(who)) fail(400, 'bad_who');
-      paced(req, `reset|${who}`);
-      if (!mayMail(true)) fail(429, 'mail_limit');
+      if (mailer.on && !mayMail(true)) noMoreToday(true);
+      const uncount = paced(req, `reset|${who}`);
+      if (mailer.failed()) uncount(); // email ka nizaam band hai: sab ke liye aik jaisa, warna pata chal jata ke yeh account hai
       const u = who.includes('@') ? q('SELECT username, email FROM users WHERE email = ?').get(who) : q('SELECT username, email FROM users WHERE username = ?').get(who);
       const known = u && (Array.isArray(body.devices) ? body.devices.slice(0, 10) : []).find((id) => typeof id === 'string' && q('SELECT 1 FROM shares WHERE id = ? AND username = ?').get(id, u.username));
       if (!u?.email || accountFull(u.username, known ?? null)) return { ticket: newTicket('reset', { device: known ?? null }) };
       const code = newCode();
       const ticket = newTicket('reset', { username: u.username, device: known ?? null, code });
-      setImmediate(() => { if (!closing) sendMail('reset', u.email, { who: u.username, code }).catch((e) => log('server error:', e)); });
+      setImmediate(() => { if (!closing) sendMail('reset', u.email, { who: u.username, code }).then((gone) => { if (!gone && !closing) q('UPDATE codes SET code = NULL WHERE ticket = ?').run(sha256(ticket)); }).catch((e) => log('server error:', e)); }); // na gayi: ginti mein nahi
       return { ticket };
     },
     /** Code sahi: naye password ki ijazat, aur is device par rakhi hui chabi ka doosra aadha. */
@@ -1444,8 +1454,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!isEmail(email)) fail(400, 'bad_email');
       confirmPassword(me, body.authKey);
       if (email === me.email) fail(400, 'same_email');
-      paced(req, `email|${me.username}`);
-      return codeTo('email', email, me.username);
+      const uncount = paced(req, `email|${me.username}`);
+      return codeTo('email', email, me.username).catch((e) => { uncount(); throw e; });
     },
     'POST /api/email-set'({ me, req, body }) {
       const row = checkCode(req, 'email', body);

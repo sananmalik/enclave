@@ -192,7 +192,7 @@ After that:
 
 Resend's free plan allows 100 a day and 3,000 a month. The server counts them and stops before that:
 
-- An account can get 3 codes in an hour and 5 in a day, with a minute between two codes. Each internet address is limited too.
+- An account can get 6 codes in an hour and 12 in a day, with 30 seconds between two codes. Each internet address is limited too. An email that could not be sent does not count, and the app says at what time someone can ask again.
 - The last 20 emails of a day are kept for forgotten passwords, so new accounts cannot use them all.
 - When the day's emails are used up, the app says to try again tomorrow. Logging in and chatting go on as usual.
 - The portal shows how many were sent. A day ends at midnight UTC, as Resend counts it.

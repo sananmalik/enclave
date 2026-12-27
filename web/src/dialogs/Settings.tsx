@@ -155,6 +155,7 @@ function Profile() {
         <p id="my-username" className="hint">@{me.username}</p>
         <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
         <AboutMe onChange={() => setChanged(true)} />
+        <EmailRow />
         <BirthdayRow />
         <div className="profile-save">{error}<button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>
@@ -190,11 +191,22 @@ function MoodPick() {
   );
 }
 
+/** Settings khuli rehti hain: naam mein likhi hui tabdeeli zaya na ho. Email band ho to kuch nahi. */
+function EmailRow() {
+  const { email } = useMe();
+  if (email === undefined) return null;
+  return (
+    <fieldset className="birthday"><legend>Email</legend>
+      <Button id="profile-email" className="pick-row" onClick={() => set({ email: true })}><span className="cut" dir={email ? 'ltr' : undefined}>{email || 'Add your email'}</span><Icon name="edit" /></Button>
+      <p className="hint">Only for codes, if you forget your password. Your contacts do not see it.</p>
+    </fieldset>
+  );
+}
 function BirthdayRow() {
   const { birthday } = useMe();
   return (
     <fieldset className="birthday"><legend>Birthday</legend>
-      <Button id="birthday-open" onClick={() => set({ birthday: true })}><span>{birthday ? birthdayText(birthday) : 'Add your birthday'}</span><Icon name="edit" /></Button>
+      <Button id="birthday-open" className="pick-row" onClick={() => set({ birthday: true })}><span>{birthday ? birthdayText(birthday) : 'Add your birthday'}</span><Icon name="edit" /></Button>
       <p className="hint">Your character wears a party hat that day. Your contacts and people in your groups can see it. No year is saved.</p>
     </fieldset>
   );

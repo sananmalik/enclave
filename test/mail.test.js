@@ -312,14 +312,17 @@ test('roka hua account code se nahi khulta, aur portal naye password ke baad ban
   assert.ok(!JSON.stringify(d).includes('@mail.test')); // pate portal mein nahi
 });
 
-test('raftaar: 1 minute ka waqfa, ghante mein 3, din mein 5; jane pehchane device ka mauqa alag', async () => {
+test('raftaar: 30 second ka waqfa, ghante mein 6, din mein 12; jane pehchane device ka mauqa alag', async () => {
   const c = await new s.Client().signup('tez');
   const { id } = await c.call('my-device', { id: null });
   assert.equal((await c.call('forgot', { who: 'tez' })).status, 200);
-  assert.equal((await c.call('forgot', { who: 'tez' })).error, 'code_wait');
-  for (let i = 0; i < 2; i++) { later(61_000); assert.equal((await c.call('forgot', { who: 'tez' })).status, 200); }
-  later(61_000);
-  assert.equal((await c.call('forgot', { who: 'tez' })).error, 'code_many');
+  const soon = await c.call('forgot', { who: 'tez' });
+  assert.ok(soon.error === 'code_wait' && soon.wait > 0 && soon.wait <= 30_000);
+  for (let i = 0; i < 5; i++) { later(31_000); assert.equal((await c.call('forgot', { who: 'tez' })).status, 200); }
+  later(31_000);
+  const many = await c.call('forgot', { who: 'tez' });
+  assert.equal(many.error, 'code_many');
+  assert.ok(many.wait > 55 * MINUTE && many.wait <= HOUR, 'kab dobara'); // pehle code se aik ghanta
   // Kayi jagah se: jawab wohi, magar email nahi jati
   await new Promise((r) => setTimeout(r, 50));
   const n = s.box.length;
@@ -329,18 +332,37 @@ test('raftaar: 1 minute ka waqfa, ghante mein 3, din mein 5; jane pehchane devic
   assert.equal((await new s.Client().prove('tez', [id])).status, 200); // malik apne phone se
   // Ajnabi ke pate par bhi: chahe har dafa nayi jagah se
   const got = [];
-  for (let i = 0; i < 5; i++) got.push((await new s.Client().call('signup-code', { username: `naya_${i}`, email: 'shikar@mail.test' })).status);
-  assert.deepEqual(got, [200, 200, 200, 429, 429]);
+  for (let i = 0; i < 8; i++) got.push(await new s.Client().call('signup-code', { username: `naya_${i}`, email: 'shikar@mail.test' }));
+  assert.deepEqual(got.map((r) => r.status), [200, 200, 200, 200, 200, 200, 429, 429]);
+  assert.ok(got.at(-1).wait > 55 * MINUTE && got.at(-1).wait <= HOUR);
   later(DAY + HOUR);
   s.app.sweep();
   assert.equal(s.one('SELECT COUNT(*) n FROM codes').n, 0); // adhoore sign-up ke pate bhi din baad nahi rehte
   assert.equal((await new s.Client().prove('tez')).status, 200);
 });
-test('aik jagah se din mein 20 se zyada nahi', async () => {
+test('din ki 12 ki hadd ghante guzarne par bhi rehti hai', async () => {
   const c = new s.Client();
   const got = [];
-  for (let i = 0; i < 21; i++) got.push((await c.call('forgot', { who: `koi_${i}` })).status);
-  assert.deepEqual([got.filter((x) => x === 200).length, got.at(-1)], [20, 429]);
+  for (let i = 0; i < 13; i++) { got.push(await c.call('forgot', { who: 'din_bhar' })); later(15 * MINUTE); }
+  assert.deepEqual([got.filter((r) => r.status === 200).length, got.at(-1).error], [12, 'code_many']);
+  assert.ok(got.at(-1).wait > 20 * HOUR && got.at(-1).wait < DAY);
+});
+test('jo email ja hi na saki woh ginti mein nahi aati', async () => {
+  const t = await serve();
+  const c = await new t.Client().signup('nakaam');
+  t.answers(() => new Response('{"name":"validation_error"}', { status: 403 })); // domain verify nahi
+  for (let i = 0; i < 9; i++) { assert.equal((await c.call('email-code', { email: 'naya@mail.test', authKey: c.authKey })).error, 'mail_failed'); later(31_000); }
+  for (let i = 0; i < 9; i++) { assert.equal((await c.call('forgot', { who: 'nakaam' })).status, 200); await until(() => t.one('SELECT COUNT(*) n FROM codes WHERE code IS NOT NULL AND expires > 0').n === 0); later(31_000); }
+  t.answers(() => new Response('{}', { status: 200 }));
+  assert.equal((await c.prove()).status, 200);
+  assert.equal((await c.call('email-code', { email: 'naya@mail.test', authKey: c.authKey })).status, 200);
+  await t.app.close();
+});
+test('aik jagah se din mein 40 se zyada nahi', async () => {
+  const c = new s.Client();
+  const got = [];
+  for (let i = 0; i < 41; i++) got.push((await c.call('forgot', { who: `koi_${i}` })).status);
+  assert.deepEqual([got.filter((x) => x === 200).length, got.at(-1)], [40, 429]);
 });
 
 test('din ki hadd: aakhri hissa sirf password bhoolne walon ka, login chalta rehta hai, agle din phir', async () => {
@@ -348,7 +370,8 @@ test('din ki hadd: aakhri hissa sirf password bhoolne walon ka, login chalta reh
   const people = [];
   for (let i = 0; i < 8; i++) people.push(await new t.Client().signup(`user_${i}`));
   const late = new t.Client();
-  assert.equal((await late.call('signup-code', { username: 'late', email: 'late@mail.test' })).error, 'mail_limit');
+  const no = await late.call('signup-code', { username: 'late', email: 'late@mail.test' });
+  assert.ok(no.error === 'mail_limit' && no.wait > 0 && no.wait <= DAY);
   assert.equal((await people[0].prove()).status, 200);
   assert.equal((await people[1].prove()).status, 200);
   assert.deepEqual([(await people[2].call('forgot', { who: 'user_2' })).error, (await new t.Client().call('forgot', { who: 'koi_nahi' })).error], ['mail_limit', 'mail_limit']);
