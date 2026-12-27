@@ -102,6 +102,7 @@ export async function pinMessage(item: Item, pinned: boolean) {
 /** Kisi message tak jao; purana ho to us ke aane tak purane messages mangwate hain. */
 export async function goToMessage(chatId: string, cid: string) {
   const has = () => !!get().chats.get(chatId)?.items.has(cid);
+  if (get().settings) set({ settings: null });
   try {
     if (get().current !== chatId) await openChat(chatId);
     if (get().current !== chatId) return;
@@ -504,6 +505,7 @@ export async function setFinger(): Promise<boolean> {
     if (!lock) { dropFinger(finger); return false; } // is dauran taala hi hat gaya
     dropFinger(lock.finger);
     appLock.set({ ...lock, finger });
+    set({ fingerOn: true });
     return true;
   } catch { return false; }
 }
@@ -513,6 +515,7 @@ export function removeFinger() {
   dropFinger(lock.finger);
   const { finger: _, ...rest } = lock;
   appLock.set(rest);
+  set({ fingerOn: false });
 }
 export function lockNow() {
   if (appLock.get()) set({ pin: false, settings: null, locked: true, lockedNow: true }); // Settings khuli ho to woh bhi band
@@ -520,7 +523,7 @@ export function lockNow() {
 export function removePin() {
   dropFinger(appLock.get()?.finger);
   appLock.clear();
-  set({ locked: false, lockOn: false });
+  set({ locked: false, lockOn: false, fingerOn: false });
   toast('App lock is off.');
 }
 

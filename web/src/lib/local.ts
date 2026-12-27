@@ -39,6 +39,7 @@ export const marked = perUser<number>('marked');     // "na parha" ka nishan, au
 export const verified = perUser<string>('verified'); // jis dost ka security number maine milaya: us waqt ki uski key
 export const nicknames = perUser<string>('nicknames'); // apne rakhe hue naam, sirf mujhe dikhte hain
 export const wallpapers = perUser<string>('wallpapers'); // har chat ka parda
+export const mineDevices = perUser<true>('mineDevices'); // jin logins ko maine dekh kar apna mana
 export const wallSeen = perUser<number>('wallSeen');   // har deewar par aakhri dekha hua note
 export const storyHidden = perUser<true>('storyHidden'); // jin contacts ko meri stories nahi jatin
 /** Kisi message ki yaad dihani. Sirf is device par, aur app khuli ho tab. */

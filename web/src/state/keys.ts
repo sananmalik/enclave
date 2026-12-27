@@ -1,9 +1,10 @@
 // Computer par keyboard ke raaste.
-import { hasMouse } from '../lib/motion';
+import { hasMouse, onPhone } from '../lib/motion';
 import { emptyDraft, endEdit, get, patchDraft, set, useApp } from './store';
 import { goBack, openChat } from './open';
 import { chatList } from './select';
 import { focusText } from './actions';
+import { closeSettings } from './settings';
 
 const writing = (el: Element | null) => !!el?.matches('input, textarea, [contenteditable=true]');
 
@@ -27,6 +28,7 @@ function walk(from: HTMLElement, key: string) {
 function stepBack() {
   const s = get();
   if (s.recording) return false; // awaz ghalti se zaya na ho
+  if (s.settings) { closeSettings(); return true; }
   const draft = s.current ? s.drafts.get(s.current) ?? emptyDraft : emptyDraft;
   if (s.emoji) set({ emoji: false });
   else if (s.picked) set({ picked: null });
@@ -48,6 +50,7 @@ export function watchBack() {
   const step = () => {
     const s = get();
     if (!s.me || s.phase !== 'app' || s.locked) return null;
+    if (s.settings) return onPhone() ? null : { settings: null }; // phone par Settings asal dialog hai: us ka back browser khud karta hai
     if (s.current) return s.emoji ? { emoji: false } : s.picked ? { picked: null } : null;
     return s.finding ? { finding: false } : s.tab !== 'chats' ? { tab: 'chats' as const } : null;
   };
@@ -75,7 +78,8 @@ export function watchKeys() {
     if (busy) return;
     if (e.key === 'Escape') {
       if (stepBack()) e.preventDefault();
-    } else if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    } else if (s.settings) return; // peeche wali chat mein kuch na likha jaye
+    else if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
       const list = chatList({ ...s, current: null }, 'all', '');
       const next = list[list.findIndex((c) => c.id === s.current) + (e.key === 'ArrowDown' ? 1 : -1)];

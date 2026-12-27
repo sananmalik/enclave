@@ -1,4 +1,6 @@
 // Security log ki likhai: portal mein sab ki, aur Settings mein har shakhs ki apni.
+import type { Device } from '../types';
+
 export interface Watched { id: number; ts: number; what: string; username?: string | null; ip: string | null; place: string | null; device: string | null; known: number | null }
 
 /** good: theek. note: dekhne layak. bad: ghalat koshish ya inkaar. */
@@ -21,3 +23,6 @@ export function placeText(place: string | null) {
   if (place === 'T1') return 'Tor network';
   try { return names.of(place) ?? place; } catch { return place; }
 }
+
+/** Jis ko maine abhi tak "mera" nahi kaha. Yeh device khud hamesha mera hai. */
+export const strangers = (list: readonly Device[] | null, mine: Readonly<Record<string, true>>) => (list ?? []).filter((d) => !d.current && !mine[d.id]);

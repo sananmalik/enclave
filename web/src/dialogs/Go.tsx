@@ -3,6 +3,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { openChat } from '../state/open';
 import { chatList, contacts, peer, photoOf, titleOf } from '../state/select';
+import { openSettings } from '../state/settings';
 import { get, set, useApp } from '../state/store';
 import { setSkin } from '../state/theme';
 import { Avatar, Button, Icon, type IconName } from '../ui/basics';
@@ -19,8 +20,10 @@ const ACTIONS: { name: string; icon: IconName; run(): void; when?(): boolean }[]
   { name: 'Contacts', icon: 'book', run: () => set({ info: { view: 'contacts' } }) },
   { name: 'Contact requests', icon: 'inbox', run: () => set({ info: { view: 'requests' } }) },
   { name: 'Switch between light and dark', icon: 'sun', run: () => setSkin({ theme: document.documentElement.hasAttribute('data-dark') ? 'light' : 'dark' }) },
-  { name: 'Set your mood', icon: 'smile', run: () => set({ settings: 'home' }) },
-  { name: 'Settings', icon: 'settings', run: () => set({ settings: 'home' }) },
+  { name: 'Set your mood', icon: 'smile', run: () => openSettings() },
+  { name: 'Edit profile', icon: 'edit', run: () => openSettings('profile') },
+  { name: 'Security', icon: 'shield', run: () => openSettings('security') },
+  { name: 'Settings', icon: 'settings', run: () => openSettings() },
 ];
 const WINDOWS = 6;
 

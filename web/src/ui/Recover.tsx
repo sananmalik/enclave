@@ -59,7 +59,7 @@ export function Recover({ start = '', open, onDone, onBack }: { start?: string; 
     <section id="lost" className="lost" aria-labelledby="lost-title">
       <h2 id="lost-title"><Icon name="lock" />Your old messages cannot be opened here</h2>
       <p>The key to them is on the devices you used before, not on this one. Nothing has changed yet.</p>
-      <div className="lost-tip"><b>Still logged in on another phone or computer?</b> Stop here. Open Enclave there, go to Settings, Privacy, Change password, and choose “I forgot it”. You keep everything.</div>
+      <div className="lost-tip"><b>Still logged in on another phone or computer?</b> Stop here. Open Enclave there, go to Settings, Security, Change password, and choose “I forgot it”. You keep everything.</div>
       <p><b>If you go on without them:</b></p>
       <ul>
         <li>Your account, your name and your contacts stay.</li>

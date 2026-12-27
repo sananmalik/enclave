@@ -5,6 +5,7 @@ import type { Filed } from '../lib/library';
 import { dropMessages } from '../lib/shelf';
 import { appLock, compactList, lessData, snowfall, starry, type Folder, type Reminder, type Star } from '../lib/local';
 import type { Note, NoteBody, WallNews } from '../lib/board';
+import type { Page } from '../lib/places';
 import type { Shared } from './share';
 import type { Skin } from './theme';
 import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
@@ -18,10 +19,10 @@ export type InfoView =
   | { view: 'report'; person: Stub }
   | { view: 'forward'; item: Item }
   | { view: 'share'; shared: Shared }
-  | { view: 'requests' } | { view: 'blocked' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'devices' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
+  | { view: 'requests' } | { view: 'blocked' } | { view: 'starred' } | { view: 'contacts' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
-export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage' | 'about';
+export type SettingsPage = 'home' | Page;
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
@@ -89,6 +90,7 @@ export interface State extends Ui {
   lockedNow: boolean;                         // user ne khud band kiya: ungli foran na mango
   pin: false | 'on' | 'off' | 'change';       // PIN ka dabba: lagana, hatana, badalna
   lockOn: boolean;                            // is device par PIN laga hai
+  fingerOn: boolean;                          // aur ungli ya chehre se bhi khulta hai
   folders: Readonly<Record<string, Folder>>;
   picked: { chat: string; cids: ReadonlySet<string> } | null; // chune hue messages, ek hi chat mein
   front: Readonly<Record<string, number>>;
@@ -115,7 +117,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, finding: false, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, shared: null, said: '', phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, mailOn: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, shared: null, said: '', phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, mailOn: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, fingerOn: !!appLock.get()?.finger, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

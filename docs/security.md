@@ -47,7 +47,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
 - Reports reach the owner, admins and moderators with the text the reporter wrote. A report about one of them is shown only to someone with a higher role, and the owner sees every report.
 - The admin portal lists every account: name, username, when it was created, how much space its files take, roughly when it was last active (this week, this month, or longer ago), and whether it has an email address. For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts or groups.
-- The owner and admins also see a security log: logins, wrong passwords, and changes of a password or an address, each with the time, the internet address and the browser. Moderators do not see it. Everyone can see the entries about their own account in **Settings > Privacy > Logged-in devices**, without the internet address of whoever typed a wrong password.
+- The owner and admins also see a security log: logins, wrong passwords, and changes of a password or an address, each with the time, the internet address and the browser. Moderators do not see it. Everyone can see the entries about their own account in **Settings > Security**, without the internet address of whoever typed a wrong password.
 - Admins see an email address only as a hint, like `n•••d@gmail.com`. Only the owner can open the whole address, one account at a time, and each time is written in the activity log.
 - An admin can block an internet address for an hour up to 30 days. Nobody can log in, create an account or ask for a code from it until then. People who are already logged in there are not affected. Nobody can block their own address, or one that someone with the same role or a higher one logs in from.
 - Profile photos in the portal are only of people whose photo the viewer can already see in their own chats. They arrive encrypted and are opened in the viewer's browser. Everyone else is shown with initials.
@@ -116,7 +116,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Group names and photos, profile photos, the About text, your mood and birthday | The server cannot open them. Your contacts and people in your groups can see your mood and birthday (day and month, no year) |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Login cookie for known devices | After a login the server gives the browser a second cookie, which the page's own code cannot read and which is only sent with a login. It holds a random number and a seal, not your name, stays after you log out, and gives no access by itself. It only shows that this device has logged in to this account before |
-| Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Privacy |
+| Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Security |
 | App lock PIN | A hash of the PIN and its length are kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Unlocking with a fingerprint or face | Optional, on top of the PIN. The device does the check (WebAuthn) and only answers yes or no. Enclave never gets the fingerprint, and the server is not told. The device may also accept its own screen lock instead. It needs HTTPS |
 
@@ -132,7 +132,7 @@ Your messages are locked with a key that the server does not have. A new passwor
 | Part | How |
 |---|---|
 | "My device" | After you log in, the browser keeps your key locked, also after you log out. The other half needed to open it is on the server, which gives it out only after a correct code from your email. The browser alone cannot open it, and neither can the server alone. Ticking "This is not my device" keeps nothing there |
-| Lost device | Settings > Privacy > Logged-in devices: logging it out also deletes the server's half for it, so an email code does not open anything there any more. Changing your password does this for all your other devices |
+| Lost device | Settings > Security, Where you are logged in: logging it out also deletes the server's half for it, so an email code does not open anything there any more. Changing your password does this for all your other devices |
 | After a new password | All other devices are logged out, and an email says that the password changed |
 | When the old messages cannot come back | The account gets a new key. Your contacts see that your key changed and should check with you before they accept it, and groups let you back in once someone in charge approves it. Contacts keep their own copy of the old chat |
 | Asking for a code | The answer is the same whether or not the account exists or has an address |
@@ -153,6 +153,7 @@ When you log out, everything in this table that belongs to your account is eithe
 | Something shared from another app | Held in memory by Enclave's service worker until the app has opened, for a minute at most. It is not saved on the device or sent anywhere until you choose a chat and press Send |
 | A message you have not finished typing | When the page reloads, kept for that tab, locked with your own key. Logging out removes it |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
+| Which logins you said are yours | Kept only on your device. The Security page uses it to ask about new ones. The server is not told |
 | Which contacts you verified | Kept only on your device, with the key you checked. The server is not told |
 | Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |
 | Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |

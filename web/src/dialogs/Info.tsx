@@ -2,20 +2,20 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { fileBlob, onDevice, photoUrl } from '../lib/media';
-import { deviceName, sizeText } from '../lib/format';
-import { ipText, placeText, whatOf, type Watched } from '../lib/watch';
+import { sizeText } from '../lib/format';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
-import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
+import type { Chat, Item, Person, Relation, Stub } from '../types';
 import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
+import { leaveSettings } from '../state/settings';
 import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
 import { shareTo, type Shared } from '../state/share';
-import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
+import { get, set, useApp, useMe, type InfoView } from '../state/store';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { LinesGhost } from '../ui/Ghost';
 import { Dialog } from '../ui/Dialog';
@@ -24,7 +24,6 @@ import { autoOn } from '../lib/auto';
 import { whenText } from '../screens/Message';
 import { leaveLibrary, loadUsage, useUsage } from '../state/library';
 import { Library } from './Library';
-import { Notifications } from './Notifications';
 
 const close = () => set({ info: null });
 
@@ -57,8 +56,6 @@ function View({ info }: { info: InfoView }) {
     case 'blocked': return <Blocked />;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
-    case 'devices': return <Devices />;
-    case 'notifications': return <Sheet title="Notifications"><Notifications /></Sheet>;
     case 'edits': return <EditHistory chatId={info.chat} cid={info.cid} />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
   }
@@ -384,53 +381,6 @@ function Contacts() {
   );
 }
 
-/** Kahan kahan login hai. Kisi aik se, ya apne ke ilawa sab se log out. */
-function Devices() {
-  const [list, setList] = useState<Device[] | null>(null);
-  const [error, setError] = useState('');
-  const [past, setPast] = useState<{ rows: Watched[]; days: number } | null>(null);
-  const load = () => {
-    setError('');
-    api<{ rows: Watched[]; days: number }>('my-log').then(setPast, () => {}); // purana server ho to yeh hissa nahi dikhta
-    api<{ devices: Device[] }>('devices').then((r) => setList(r.devices), (e: unknown) => setError(errorText(e)));
-  };
-  useEffect(load, []);
-  const end = async (d: Device) => {
-    if (!await ask(`Log out ${deviceName(d.device)}? It will need the password to come back.`, 'Log out')) return;
-    try { await api('device-end', { id: d.id }); toast('Logged out'); load(); } catch (e) { toast(errorText(e)); }
-  };
-  const endOthers = async () => {
-    if (!await ask('Log out every device except this one?', 'Log out all')) return;
-    try { const { loggedOut } = await api<{ loggedOut: number }>('device-end', { others: true }); toast(`${loggedOut} ${loggedOut === 1 ? 'device' : 'devices'} logged out`); load(); } catch (e) { toast(errorText(e)); }
-  };
-  const others = list?.filter((d) => !d.current).length ?? 0;
-  return (
-    <Sheet title="Logged-in devices">
-      <p className="hint devices-note">If you see a device you do not know, log it out and change your password.</p>
-      {error && <div className="devices-note" role="status"><p className="hint">{error}</p><Button className="quiet" onClick={load}>Try again</Button></div>}
-      {!list && !error && <LinesGhost />}
-      {list && (
-        <div id="devices" className="lines">
-          {list.map((d) => (
-            <div key={d.id} className="line device">
-              <Icon name="grid" />
-              <span className="row-main"><span className="cut">{deviceName(d.device)}{d.current && <small className="device-tag">This device</small>}</span><small className="cut">{d.created ? `Logged in ${whenText(d.created)}` : 'Logged in earlier'}</small></span>
-              {!d.current && <Button className="quiet" onClick={() => void end(d)}>Log out</Button>}
-            </div>
-          ))}
-        </div>
-      )}
-      {others > 0 && <div className="lines"><Line id="devices-others" icon="exit" danger onClick={() => void endOthers()}>Log out all other devices</Line></div>}
-      {past && past.rows.length > 0 && <section id="my-log" className="lines"><h3>What happened on your account</h3>
-        {past.rows.map((r) => {
-          const [text, tone] = whatOf(r);
-          return <div key={r.id} className={`line device past ${tone}`}><i aria-hidden="true" /><span className="row-main"><span>{text}</span><small>{[whenText(r.ts), deviceName(r.device), placeText(r.place), r.ip && ipText(r.ip)].filter(Boolean).join(' · ')}</small></span></div>;
-        })}
-        <p className="hint devices-note">Kept for {past.days} days. The owner and admins of this server can see it too.</p></section>}
-    </Sheet>
-  );
-}
-
 function Blocked() {
   const blocked = useApp((s) => s.server.blocked);
   const done = () => { if (!get().server.blocked.length) close(); };
@@ -579,7 +529,7 @@ function Starred() {
           const chat = chats.get(star.chat);
           return (
             <li key={cid}>
-              <Button className="star-open" disabled={!chat} onClick={() => { close(); void goToMessage(star.chat, cid); }}>
+              <Button className="star-open" disabled={!chat} onClick={() => void leaveSettings(() => { close(); void goToMessage(star.chat, cid); })}>
                 <StarLine chat={chat} from={star.from} text={previewIn(get(), chat, content)} ts={star.ts} />
               </Button>
               <IconButton icon="close" label="Unstar" title="Unstar" onClick={() => unstar(cid)} />
