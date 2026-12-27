@@ -49,6 +49,7 @@ flowchart LR
 | Web push notifications | `push.js` | On a new message |
 | Codes and notices by email, through Resend | `mail.js` | When someone asks for a code, or a password or address changes. Off without `RESEND_API_KEY` and `MAIL_FROM` |
 | Security log, server log, email log, alerts and blocked addresses | `logs.js` | With each login, email, restart or error |
+| Live monitor samples | `monitor.js` | Every 5 seconds, in memory only |
 | Ask GitHub for the newest version | `updates.js` | When someone opens Settings > About, about once an hour at most |
 
 ## Encryption
@@ -119,7 +120,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-co
 | Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
-| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `show-email`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
+| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-monitor`, `admin-settings`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `show-email`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
 | Push and version | `push`, `test-notification`, `about` |
 
 The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. The graphs are drawn as SVG, without a chart library. PDF and Excel files are made in the browser with jsPDF and write-excel-file, which are only downloaded when someone makes such a file. `admin.js` holds just the start, because the files share code through `admin-portal.js`: a file that imported `admin.js` itself would start the portal a second time. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
@@ -127,6 +128,8 @@ The admin portal (`/admin`) is a second React app in `web/src/admin`, with its o
 The server checks the role on every admin request (`requireStaff` in `server.js`): owner, admin or moderator. The portal hides what a role cannot do, but it is the server that refuses it. It locks after 10 minutes without use.
 
 An open portal keeps one connection open (`admin-live`, server-sent events). It carries only the signal that something changed, never what. The portal then asks for the newest state and sends the tags of the parts it already has, and the server answers with only the parts that are different. If the connection does not work, the portal asks once a minute. Pages that were opened before are kept in memory, so they appear at once, and are forgotten when the portal locks. `portal.js` reads the lists page by page and keeps the counts for the graphs of logins and busy hours for 30 seconds.
+
+`monitor.js` takes a sample every 5 seconds and keeps the last hour in memory, 720 samples. Nothing is written to the disk. A sample holds counts and times only, never an account or an address. The Live monitor page asks for new samples every 5 seconds while it is open and visible, and gets only those it does not have yet. `settings.js` holds the limits the owner can change. Only the changed ones are saved, in the `limits` row of `meta`; the others come from the environment.
 
 `logs.js` writes the three logs and works out the alerts from them: 15 wrong passwords in a day from one address, or for one account from several addresses, and a team member who logs in on a new device or sets a new password by email. If a log cannot be written, for example because the disk is full, the login itself still works.
 
@@ -194,6 +197,7 @@ These come from the code, not from a load test.
 | Notes on a wall | 50 |
 | A sealed letter | Up to about ten years |
 
+- The owner can change the limits for accounts, files and text, and how long messages stay, on the Settings page of the portal. The values above apply until then.
 - Messages are removed after `MESSAGE_DAYS` (default 7), stories after 24 hours. Notes on a wall stay until someone takes them down. A photo on a wall keeps its file for as long as it is up; the file is deleted when the photo is replaced or taken down.
 - A sealed letter is stored apart from its envelope (`notes.letter`, `notes.opens`). Until `opens`, `GET /api/wall` and the `note` event leave the letter out for everyone but its writer. `GET /api/walls` tells the client when the next one opens.
 - The code has not been audited by an outside expert.

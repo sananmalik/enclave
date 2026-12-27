@@ -96,7 +96,7 @@ export function signsOf({ waiting, server, files, text, most, free, version }: D
   if (server) list.push({ name: 'Errors in the last day', say: number(server.faults), state: server.faults ? 'bad' : 'good', href: '#log' });
   if (free !== null) list.push({ name: 'Disk', say: `${sizeText(free)} free`, state: free < GB ? 'bad' : 'good', href: page });
   list.push({ name: 'Space limit', say: `${Math.round(full * 100)}% used`, state: full > 0.9 ? 'bad' : 'good', href: page });
-  if (server) list.push({ name: 'Running for', say: spanText(Date.now() - server.started), state: 'good', href: page });
+  if (server) list.push({ name: 'Running for', say: spanText(Date.now() - server.started), state: 'good', href: '#monitor' });
   list.push({ name: 'Version', say: newer ? `${newer} is out` : version, state: newer ? 'off' : 'good', href: page });
   return list.sort((a, b) => Number(b.state === 'bad') - Number(a.state === 'bad'));
 }

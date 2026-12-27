@@ -7,12 +7,14 @@ import { Announce } from './Announce';
 import { clockText, count, RANK, ROLES, timeText } from './facts';
 import { Find } from './Find';
 import { Invites } from './Invites';
+import { Monitor } from './Monitor';
 import { Overview } from './Overview';
 import { Reports } from './Reports';
 import { Roles } from './Roles';
 import { Mails, Security, ServerLog } from './Logs';
 import { api, keyOf, openPhotos, Problem, type Data } from './server';
 import { ServerPage } from './ServerPage';
+import { Settings } from './Settings';
 import { forget, load as loadPage, nameOf, prefetch, useKept } from './store';
 import { Button, DeskContext, Face, Icon, Logo, type Answer, type Desk, type IconName, type Question } from './ui';
 
@@ -26,10 +28,12 @@ const PAGES: { id: string; title: string; icon: IconName; needs: Role; group?: s
   { id: 'roles', title: 'Team', icon: 'roles', needs: 'moderator', words: 'roles owner admin moderator', Page: Roles },
   { id: 'security', title: 'Security log', icon: 'shield', needs: 'admin', group: 'Security', words: 'logins wrong password ip address block device history', warm: 'admin-security', Page: Security },
   { id: 'activity', title: 'Activity log', icon: 'activity', needs: 'admin', words: 'history who did what team', warm: 'admin-activity', Page: Activity },
-  { id: 'announcement', title: 'Announcement', icon: 'announce', needs: 'admin', group: 'Server', words: 'message to everyone', Page: Announce },
+  { id: 'monitor', title: 'Live monitor', icon: 'pulse', needs: 'admin', group: 'Server', words: 'cpu processor memory speed requests errors connections performance', Page: Monitor },
+  { id: 'announcement', title: 'Announcement', icon: 'announce', needs: 'admin', words: 'message to everyone', Page: Announce },
   { id: 'server', title: 'Server', icon: 'server', needs: 'admin', words: 'backup space version memory disk', Page: ServerPage },
   { id: 'log', title: 'Server log', icon: 'lines', needs: 'admin', words: 'errors warnings crash restart', warm: 'admin-server-log', Page: ServerLog },
   { id: 'emails', title: 'Emails', icon: 'mail', needs: 'admin', words: 'email log codes sent failed resend', warm: 'admin-mails', Page: Mails },
+  { id: 'settings', title: 'Settings', icon: 'sliders', needs: 'owner', words: 'limits days messages storage space accounts', warm: 'admin-settings', Page: Settings },
 ];
 interface Me { username: string; name: string; role: Role }
 type Gate = { text: string; me?: Me };

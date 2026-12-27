@@ -10,6 +10,8 @@ import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
+import { createMonitor } from './monitor.js';
+import { createLimits, isShorter } from './settings.js';
 import { createLogs, faultText, KEEP_DAYS, MOST_BLOCKS, netOf, readNet } from './logs.js';
 import { createMailer, isEmail, maskEmail, tidyEmail } from './mail.js';
 import { changed, createPortal } from './portal.js';
@@ -106,6 +108,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const logs = createLogs(q, () => stir());
   const portal = createPortal(q);
+  /** Portal ki Settings se badalti hain, is liye har dafa yahin se parhein. */
+  const limits = createLimits(q, { messageDays: ttlDays, storageMb: maxStorageMb, userMb: maxUserMb, accounts: maxUsers });
   /** Terminal mein bhi, aur portal ke Server log mein bhi. */
   const report = (level, area, text) => { log(text); logs.server(level, area, text); };
   const fault = (e, area = 'server') => { log('server error:', e); logs.server('error', area, faultText(e)); };
@@ -193,10 +197,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q('DELETE FROM stories WHERE expires <= ?').run(now);
       dropFiles(old.filter((s) => s.file).map((s) => ({ id: s.file })));
     }
-    if (ttlDays) {
-      q('DELETE FROM msgs WHERE ts < ?').run(now - ttlDays * DAY);
+    if (limits.now.messageDays) {
+      q('DELETE FROM msgs WHERE ts < ?').run(now - limits.now.messageDays * DAY);
       // Deewar par lagi photo utarne tak rehti hai.
-      dropFiles(q('SELECT id FROM files WHERE ts < ? AND id NOT IN (SELECT file FROM notes WHERE file IS NOT NULL)').all(now - ttlDays * DAY));
+      dropFiles(q('SELECT id FROM files WHERE ts < ? AND id NOT IN (SELECT file FROM notes WHERE file IS NOT NULL)').all(now - limits.now.messageDays * DAY));
     }
     const expiredSessions = q('SELECT hash FROM sessions WHERE expires <= ?').all(now).map((s) => Buffer.from(s.hash));
     q('DELETE FROM sessions WHERE expires <= ?').run(now);
@@ -217,6 +221,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     watchExpiry();
   };
+  const monitor = createMonitor({ sockets: () => [...sockets.values()].reduce((n, set) => n + set.size, 0), warn: (text) => logs.server('warning', 'load', text, 0) });
   const portals = new Map(); // login (session) -> { who, until: portal kab tak khula, seen: aakhri request }. Sirf memory mein: server dobara chale to phir password
   const startedAt = Date.now();
   const attempts = new Map(); // ginti sirf memory mein. Disk par IP sirf login ke waqt, 30 din ke liye (logs.js)
@@ -237,7 +242,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // Likhai (messages, purani likhai, vote...) ki bhi hadd hai, files se alag ginti: har shakhs ki MAX_USER_MB, sab ki mila kar MAX_STORAGE_MB.
   // Har message par poora hisaab nahi (lakhon messages par woh aadha second leta hai): sirf jab koi pichhli ginti se itna aur likh chuka ho.
   // Hadd jitni door, agli ginti utni der se.
-  const COUNT_EVERY = Math.min(5, maxUserMb / 10) * MB;
+  const countEvery = () => Math.min(5, limits.now.userMb / 10) * MB;
   const textOf = new Map(); // username -> { fresh: pichhli ginti ke baad likha, next: itne par agli ginti, full: kab tak bhara hua maanein }
   const textUsed = (u) => q(`SELECT
     (SELECT COALESCE(SUM(octet_length(box) + octet_length(COALESCE(keys, ''))), 0) FROM msgs WHERE sender = ?1)
@@ -251,21 +256,21 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const spend = (username, { box, keys }) => {
     const bytes = box.length + keys.length;
     const n = written();
-    if (bytes > diskFree() || n + bytes > maxStorageMb * MB) fail(507, 'storage_full');
+    if (bytes > diskFree() || n + bytes > limits.now.storageMb * MB) fail(507, 'storage_full');
     const now = Date.now();
-    const t = textOf.get(username) ?? { fresh: 0, next: COUNT_EVERY, full: 0 };
+    const t = textOf.get(username) ?? { fresh: 0, next: countEvery(), full: 0 };
     textOf.set(username, t);
     if (t.full > now) fail(507, 'text_full');
     if ((t.fresh += bytes) <= t.next) return;
-    const left = maxUserMb * MB - textUsed(username) - bytes;
+    const left = limits.now.userMb * MB - textUsed(username) - bytes;
     if (left < 0) { t.full = now + 20_000; fail(507, 'text_full'); }
     t.fresh = 0;
-    t.next = Math.max(COUNT_EVERY, left / 4);
+    t.next = Math.max(countEvery(), left / 4);
   };
   const reserveFileSpace = (username, declared) => {
     if ((declared ?? MAX_FILE) > diskFree() - reservedFileBytes) fail(507, 'storage_full');
-    const globalFree = maxStorageMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n - reservedFileBytes;
-    const userFree = maxUserMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(username).n - (reservedFileBytesByUser.get(username) ?? 0);
+    const globalFree = limits.now.storageMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n - reservedFileBytes;
+    const userFree = limits.now.userMb * 1024 * 1024 - q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(username).n - (reservedFileBytesByUser.get(username) ?? 0);
     if (declared !== null) {
       if (declared > globalFree) fail(507, 'storage_full');
       if (declared > userFree) fail(507, 'quota_full');
@@ -943,7 +948,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (!found && (isFirst || setting('join') !== 'open')) fail(403, 'bad_invite');
     if (!isUsername(username)) fail(400, 'bad_username');
     if (isBuiltIn(username) || q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
-    if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
+    if (q('SELECT COUNT(*) n FROM users').get().n >= limits.now.accounts) fail(507, 'server_full');
     return { isFirst, found };
   };
 
@@ -1137,7 +1142,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           ...(mailer.on && !brief && { email: me.email }), // na ho to app email ka zikr nahi karti
         },
         ...(renew && !res && { renew }),
-        ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
+        ttlDays: limits.now.messageDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
         canInvite: rankOf(me) >= RANK.admin || setting('join') === 'open',
         reports: reportsFor(me).length, announcement: brief ? null : announcement(),
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
@@ -1188,7 +1193,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
                       GROUP BY msgs.chat ORDER BY bytes DESC`).all(me.username);
       return {
         chats: rows.filter((r) => findChat(me.username, r.chat)),
-        used: q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n, most: maxUserMb * 1048576,
+        used: q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n, most: limits.now.userMb * 1048576,
       };
     },
 
@@ -1879,7 +1884,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         join: setting('join'), announcement: announcement(),
         invites: q('SELECT hash, inviter, expires FROM invites WHERE expires > ? ORDER BY expires DESC').all(Date.now()).map((i) => ({ id: inviteId(i.hash), by: i.inviter, expires: i.expires })),
         started: startedAt, node: process.versions.node,
-        backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS, messageDays: ttlDays,
+        backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS, messageDays: limits.now.messageDays,
         mail: mailer.on ? { ...mailed(), daily: mailer.daily, monthly: mailer.monthly, failed: mailer.failed() } : null,
         log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 8').all(), logins: logs.latest(8),
         alerts: logs.alerts(), faults: logs.faults(), blocks: logs.blocks(), keepDays: KEEP_DAYS, myIp: clientIp(req),
@@ -1889,7 +1894,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return changed([
         { today, day: days.find((d) => d.day === today) ?? null, online: JSON.parse(online).length, here: inPortal(), files, text: written(), free: Number.isFinite(free) ? Math.round(free / (10 * MB)) * 10 * MB : null,
           memory: server && Math.round(process.memoryUsage().rss / (5 * MB)) * 5 * MB }, // har waqt hilne wale number isi chhote tukre mein
-        { role: me.role, maxUsers, version, most: maxStorageMb * MB, mostEach: maxUserMb * MB, counts, team, newest, heaviest, waiting: reports.length,
+        { role: me.role, maxUsers: limits.now.accounts, version, most: limits.now.storageMb * MB, mostEach: limits.now.userMb * MB, counts, team, newest, heaviest, waiting: reports.length,
           reports: reports.slice(0, 100).map(({ suspended, ...r }) => ({ ...r, suspended: !!suspended })) },
         { days: days.filter((d) => d.day < today), joins: portal.joins(Date.now() - GRAPH_DAYS * DAY) },
         { server },
@@ -1921,8 +1926,41 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     /** Overview ke baqi graphs. Messages ki ginti sab ko, logins ki sirf owner aur admins ko. */
     'GET /api/admin-insights'({ me, req, url }) {
       requireStaff(me, req);
-      const weeks = Math.max(1, Math.min(4, Math.floor((ttlDays || 28) / 7)));
+      const weeks = Math.max(1, Math.min(4, Math.floor((limits.now.messageDays || 28) / 7)));
       return changed([{ hours: portal.hours(weeks * 7), zone: -new Date().getTimezoneOffset() }, { logins: rankOf(me) < RANK.admin ? null : portal.logins() }], url.searchParams.get('have'));
+    },
+    /** Live monitor. ?since: is waqt ke baad ke namoone. */
+    'GET /api/admin-monitor'({ me, req, url }) {
+      requireStaff(me, req, 'admin');
+      return { ...monitor.state(Number(url.searchParams.get('since')) || 0), started: startedAt, online: JSON.parse(onlineNow()).length };
+    },
+    /** Server ki hadein. ?days: itne din rakhein to abhi kitna mit jayega. */
+    'GET /api/admin-settings'({ me, req, url }) {
+      requireStaff(me, req, 'owner');
+      const days = Number(url.searchParams.get('days')) || 0;
+      const since = Date.now() - days * DAY;
+      return {
+        now: limits.now, own: limits.own, chosen: limits.chosen(), rules: limits.rules,
+        lose: Number.isSafeInteger(days) && isShorter(limits.now.messageDays, days) ? {
+          messages: q('SELECT COUNT(*) n FROM msgs WHERE ts < ?').get(since).n,
+          ...q('SELECT COUNT(*) AS files, COALESCE(SUM(size), 0) AS bytes FROM files WHERE ts < ? AND id NOT IN (SELECT file FROM notes WHERE file IS NOT NULL)').get(since),
+        } : null,
+      };
+    },
+    /** changes: { messageDays, storageMb, userMb, accounts }, null = server ki apni. Messages mit-te hon to password dobara. */
+    'POST /api/admin-settings'({ me, req, body }) {
+      requireStaff(me, req, 'owner');
+      const plan = limits.plan(body.changes);
+      if (!plan) fail(400, 'bad_limit');
+      if (plan.to.userMb > plan.to.storageMb && plan.changed.some((c) => c.key === 'userMb' || c.key === 'storageMb')) fail(400, 'user_over_total');
+      const days = plan.changed.find((c) => c.key === 'messageDays');
+      const shorter = !!days && isShorter(days.from, days.to);
+      if (shorter) confirmPassword(me, body.authKey, req);
+      limits.save(plan);
+      for (const c of plan.changed) noteDown(me, 'settings', null, JSON.stringify(c));
+      if (plan.changed.some((c) => c.key === 'userMb')) textOf.clear(); // nayi hadd foran lage
+      if (shorter) safely(sweep);
+      return { ok: true };
     },
     /** File isi browser mein bani, magar team ko pata ho ke kis ne kaunsi list nikali. */
     'POST /api/admin-export'({ me, req, body }) {
@@ -2240,26 +2278,34 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   const failed = (e, what) => {
     if (e instanceof HttpError) return [e.status, { ...e.more, error: e.code }];
+    monitor.failed();
     fault(e, what);
     return [500, { error: 'server' }];
+  };
+  /** Jawab banane mein kitna waqt laga. Monitor ka apna safha nahi ginte: warna woh khud ko naapta. */
+  const timed = async (key, work) => {
+    const from = performance.now();
+    try { return await work(); } finally { if (key !== 'GET /api/admin-monitor') monitor.note(key.slice(key.indexOf('/api/') + 5), performance.now() - from); }
   };
   const handleApi = async (req, res, url) => {
     const key = `${req.method} ${url.pathname}`;
     const ctx = { req, res, url };
     if (req.method === 'POST') {
       if (!sameOrigin(req)) fail(403, 'bad_origin');
+      if (key === 'POST /api/file') monitor.note('file', null);
       if (key === 'POST /api/file') return upload(req, currentUser(req) || fail(401, 'signed_out'), url);
       ctx.body = await readBody(req);
     }
     if (key === 'GET /api/admin-live') return watchLive(req, res, currentUser(req) || fail(401, 'signed_out'));
+    if (key === 'GET /api/file') monitor.note('file', null);
     if (key === 'GET /api/file') return download(res, currentUser(req) || fail(401, 'signed_out'), url);
     if (Object.hasOwn(open, key)) {
       if (req.method === 'POST' && key !== 'POST /api/logout') refuseBlocked(req);
-      return open[key](ctx);
+      return timed(key, () => open[key](ctx));
     }
     if (!Object.hasOwn(secured, key)) fail(404, 'not_found');
     ctx.me = currentUser(req) || fail(401, 'signed_out');
-    return secured[key](ctx);
+    return timed(key, () => secured[key](ctx));
   };
 
   const server = createServer(async (req, res) => {
@@ -2316,7 +2362,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const key = `${m.body ? 'POST' : 'GET'} ${url.pathname}`;
       if (!LIVE.includes(url.pathname.slice(5)) || !Object.hasOwn(secured, key)) fail(404, 'not_found');
       const me = currentUser(req) || fail(401, 'signed_out');
-      data = await secured[key]({ me, req, url, body: m.body });
+      data = await timed(key, () => secured[key]({ me, req, url, body: m.body }));
     } catch (e) { [status, data] = failed(e, 'live connection'); }
     const text = JSON.stringify({ type: 'answer', id: m.id, status, data });
     const out = m.zip && text.length > 1400 ? await promisify(gzip)(text) : text;
@@ -2414,6 +2460,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     clearInterval(releaser);
     clearInterval(counter);
     clearInterval(knocker);
+    monitor.stop();
     clearTimeout(stirring?.timer);
     safely(countDay);
     clearInterval(heartbeat);
@@ -2422,7 +2469,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, crashed: (e) => logs.server('error', 'server', `CRASHED: ${faultText(e)}`, 0), close };
+  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, messageDays: limits.now.messageDays, monitor, crashed: (e) => logs.server('error', 'server', `CRASHED: ${faultText(e)}`, 0), close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -2447,7 +2494,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   });
   app.server.listen(port, () => {
     console.log(`Enclave is running: http://localhost:${port}`);
-    console.log(ttlDays ? `Messages are deleted after ${ttlDays} days.` : 'Messages are kept until deleted.');
+    console.log(app.messageDays ? `Messages are deleted after ${app.messageDays} days${app.messageDays === ttlDays ? '' : ', set in the admin portal'}.` : 'Messages are kept until deleted.');
     if (app.mail) console.log('Email is on.');
     else if (process.env.RESEND_API_KEY) console.log('Email is off: MAIL_FROM is missing or is not an address.');
     if (app.firstInvite) {

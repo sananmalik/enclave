@@ -141,9 +141,15 @@ export function ticksFor(most: number, whole: boolean): number[] {
   return ticks;
 }
 
+// ---------- server ki hadein ----------
+export type Limit = 'messageDays' | 'storageMb' | 'userMb' | 'accounts';
+const LIMITS: Record<Limit, string> = { messageDays: 'Messages stay', storageMb: 'Space for everyone', userMb: 'Space for each person', accounts: 'Accounts' };
+export const limitText = (key: Limit, v: number) => (key === 'messageDays' ? (v ? count(v, 'day') : 'no end') : key === 'accounts' ? number(v) : sizeText(v * MB));
+
 // ---------- kis ne kya kiya ----------
 /** Rokne ke sath likha hua: kitne din, aur kyun. */
 export function termsOf(l: LogLine): string | null {
+  if (l.what === 'settings') { try { const { key, from, to } = JSON.parse(l.more!) as { key: Limit; from: number; to: number }; return `${LIMITS[key]}: from ${limitText(key, from)} to ${limitText(key, to)}`; } catch { return null; } }
   if (!l.more || !['suspend', 'block-ip', 'unblock-ip', 'seen', 'export'].includes(l.what)) return null;
   try {
     if (l.what === 'export') {
@@ -166,7 +172,7 @@ const DID: Record<string, (l: LogLine) => string> = {
   note: () => 'wrote a note about', 'note-gone': () => 'deleted a note about', 'cancel-invite': () => 'cancelled an invite link',
   suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about', remove: () => 'deleted the account',
   'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
-  announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup', export: () => 'downloaded a file',
+  announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup', settings: () => 'changed a limit of the server', export: () => 'downloaded a file',
   'block-ip': () => 'blocked an internet address', 'unblock-ip': () => 'unblocked an internet address', seen: (l) => (l.target ? 'marked an alert as seen, about' : 'marked an alert as seen'), 'show-email': () => 'opened the email address of',
   role: (l) => (l.more === 'admin' || l.more === 'moderator' ? `gave the ${ROLES[l.more]} role to` : 'took away the role of'), 'hand-over': () => 'handed the server over to',
 };
