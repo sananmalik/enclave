@@ -2222,11 +2222,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const files = new Map();
   const addFile = (url, path) => {
     let body = readFileSync(join(ROOT, path));
+    if (linked.has(url)) body = Buffer.from(body.toString().replace(LINK, (all, q, dot, name) => (scripts.has(name) ? `${q}${dot}${name}?v=${versionOf(name)}${q}` : all)));
     const type = MIME[extname(path)];
     if (['.html', '.css'].includes(extname(path))) body = Buffer.from(stamped(body.toString()));
     if (url === '/sw.js') body = Buffer.from(body.toString().replace('const SHELL = [];', () => `const SHELL = ${JSON.stringify(shell())};`));
     const hash = sha256(body).toString('base64url');
-    const f = { type, body, etag: `"${hash}"`, v: hash.slice(0, 12), gzip: null, br: null };
+    const f = { type, body, etag: `"${hash}"`, v: linked.has(url) ? versionOf(url.slice(1)) : hash.slice(0, 12), gzip: null, br: null };
     files.set(url, f);
     if (['.png', '.apk', '.woff2'].includes(extname(path))) return;
     if (!squeezed.has(hash)) {
@@ -2240,8 +2241,19 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // Har file ke pate mein us ki pehchan (?v=...) hoti hai. Is liye browser use hamesha rakh sakta hai aur dobara poochta nahi;
   // file badle to pata bhi badal jata hai.
   const known = (url) => `${url}?v=${files.get(url).v}`;
-  // modulepreload ka pata saada rehta hai: app.js us file ko baghair ?v ke mangwati hai, aur alag pata ho to browser wohi file do dafa utarta hai.
-  const stamped = (text) => text.replace(/<link rel="modulepreload"[^>]*>|((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (before && files.has(url) ? before + known(url) : all));
+  const stamped = (text) => text.replace(/((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (files.has(url) ? before + known(url) : all));
+  // JavaScript ki files bhi aik doosre ko pehchan ke sath mangwati hain. Warna beech ki koi cache (Cloudflare) saade pate wali purani file
+  // ghanton rakh leti hai, aur update ke baad nayi app.js ke sath purani actions.js chalti hai.
+  // Ye files aik doosre ko ulta seedha mangwati hain, is liye un sab ki pehchan aik hi: app wali alag, portal wali alag. Jo kisi ko nahi mangwati us ki apni.
+  const LINK = /(["'`])((?:\.?\/)?)([\w-]+\.js)\1/g;
+  const scripts = new Map(readdirSync(join(ROOT, 'public')).filter((f) => f.endsWith('.js') && f !== 'sw.js').map((f) => [f, readFileSync(join(ROOT, 'public', f), 'utf8')]));
+  const linked = new Set([...scripts].filter(([, text]) => [...text.matchAll(LINK)].some((m) => scripts.has(m[3]))).map(([f]) => `/${f}`));
+  const versions = new Map();
+  const versionOf = (name) => {
+    const group = !linked.has(`/${name}`) ? name : name.startsWith('admin') ? 'admin' : 'app';
+    if (!versions.has(group)) versions.set(group, sha256(group === name ? scripts.get(name) : [...scripts].filter(([f]) => f.startsWith('admin') === (group === 'admin')).flat().join('\n')).toString('base64url').slice(0, 12));
+    return versions.get(group);
+  };
   // Admin ka portal (admin.*) app ke sath nahi utarta: aam log use kabhi nahi kholte.
   const shell = () => ['/', ...[...files.keys()].filter((url) => !url.startsWith('/admin') && ( /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png')).filter((url) => url !== '/baloo-urdu.woff2')].map(known);
   // Tarteeb: jo doosron ka pata likhta hai woh baad mein.

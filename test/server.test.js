@@ -1457,7 +1457,7 @@ test('app ki files: pehchan wala pata hamesha ke liye, baqi har dafa poocha jata
   const get = (path, headers = {}) => fetch(base + path, { headers });
   const html = await (await get('/')).text();
   const preloaded = [...html.matchAll(/<link rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
-  const urls = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]).filter((u) => !preloaded.includes(u));
+  const urls = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]);
   // Pehle se mangwayi hui file ka pata harf-ba-harf wohi ho jo app.js maangti hai, warna woh do dafa utarti hai.
   const app = await (await get('/app.js')).text();
   assert(preloaded.length > 0);
@@ -1477,6 +1477,24 @@ test('app ki files: pehchan wala pata hamesha ke liye, baqi har dafa poocha jata
   const list = JSON.parse((await (await get('/sw.js')).text()).match(/const SHELL = (\[.+\]);/)[1]);
   assert(list[0].startsWith('/?v=') && list.length > 8 && !list.some((u) => /apk|sw\.js/.test(u)));
   for (const u of list) { const res = await get(u); assert.match(res.headers.get('cache-control'), /immutable/, u); await res.arrayBuffer(); }
+});
+
+test('JavaScript ki files aik doosre ko bhi pehchan ke sath mangwati hain: har file ka aik hi pata', async () => { // saade pate wali file Cloudflare ghanton purani deta tha
+  const seen = new Map();
+  const look = async (text) => {
+    for (const [, name, v = ''] of text.matchAll(/["'`](?:\.?\/)?([\w-]+\.js)(\?v=[^"'`]*)?["'`]/g)) {
+      if (name === 'sw.js') { assert.equal(v, ''); continue; } // is ka pata hamesha wohi: badle to naya service worker ban jata
+      if (seen.has(name)) { assert.equal(v, seen.get(name), name); continue; }
+      const res = await fetch(`${base}/${name}${v}`);
+      if (res.status === 404) continue; // hamari file nahi, bas likhai
+      seen.set(name, v);
+      assert.match(res.headers.get('cache-control'), /immutable/, `${name}${v}`);
+      await look(await res.text());
+    }
+  };
+  for (const page of ['/', '/admin']) await look(await (await fetch(base + page)).text());
+  for (const name of ['app.js', 'actions.js', 'actions2.js', 'emoji-worker.js', 'pin-worker.js', 'admin.js', 'admin-portal.js', 'admin-pdf.js', 'admin-xlsx.js']) assert.ok(seen.has(name), name);
+  assert.notEqual(seen.get('app.js'), seen.get('admin.js')); // portal badle to chat app dobara na utre
 });
 
 test('bari list chhoti ho kar jati hai, aur connection proxy se pehle band nahi hota', async () => {
