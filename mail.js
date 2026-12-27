@@ -59,8 +59,8 @@ export function createMailer({ key = '', from = '', daily = 100, monthly = 3000,
   let failed = null; // aakhri email nahi gayi: { at, why }. Pate kabhi nahi likhte
   return {
     on: !!key && !!site, daily, monthly, failed: () => failed,
-    /** true: Resend ne le li. Masroof ho ya jawab na de to do dafa aur; pehchan (Idempotency-Key) wohi, is liye do nahi jatin. */
-    async send(kind, to, facts, id) {
+    /** true: Resend ne le li. Na li to tell ko wajah. Masroof ho ya jawab na de to do dafa aur; pehchan (Idempotency-Key) wohi, is liye do nahi jatin. */
+    async send(kind, to, facts, id, tell = () => {}) {
       const body = JSON.stringify({ from, to: [to], ...letter(kind, { ...facts, site }), attachments: [{ filename: 'logo.png', content: LOGO, content_type: 'image/png', content_id: 'logo' }] });
       for (let turn = 0; ; turn++) {
         let why;
@@ -76,6 +76,7 @@ export function createMailer({ key = '', from = '', daily = 100, monthly = 3000,
         // Aik ghalat pata poore nizaam ki kharabi nahi: admin ko sirf woh dikhta hai jo sab par asar kare.
         if (!why.startsWith('422')) failed = { at: Date.now(), why };
         log(`EMAIL NOT SENT: Resend said ${why}.`);
+        tell(why);
         return false;
       }
     },

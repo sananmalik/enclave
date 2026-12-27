@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { fileBlob, onDevice, photoUrl } from '../lib/media';
 import { deviceName, sizeText } from '../lib/format';
+import { ipText, placeText, whatOf, type Watched } from '../lib/watch';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
@@ -387,8 +388,10 @@ function Contacts() {
 function Devices() {
   const [list, setList] = useState<Device[] | null>(null);
   const [error, setError] = useState('');
+  const [past, setPast] = useState<{ rows: Watched[]; days: number } | null>(null);
   const load = () => {
     setError('');
+    api<{ rows: Watched[]; days: number }>('my-log').then(setPast, () => {}); // purana server ho to yeh hissa nahi dikhta
     api<{ devices: Device[] }>('devices').then((r) => setList(r.devices), (e: unknown) => setError(errorText(e)));
   };
   useEffect(load, []);
@@ -418,6 +421,12 @@ function Devices() {
         </div>
       )}
       {others > 0 && <div className="lines"><Line id="devices-others" icon="exit" danger onClick={() => void endOthers()}>Log out all other devices</Line></div>}
+      {past && past.rows.length > 0 && <section id="my-log" className="lines"><h3>What happened on your account</h3>
+        {past.rows.map((r) => {
+          const [text, tone] = whatOf(r);
+          return <div key={r.id} className={`line device past ${tone}`}><i aria-hidden="true" /><span className="row-main"><span>{text}</span><small>{[whenText(r.ts), deviceName(r.device), placeText(r.place), r.ip && ipText(r.ip)].filter(Boolean).join(' · ')}</small></span></div>;
+        })}
+        <p className="hint devices-note">Kept for {past.days} days. The owner and admins of this server can see it too.</p></section>}
     </Sheet>
   );
 }

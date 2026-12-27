@@ -256,6 +256,21 @@ function fillGaps(db) {
     CREATE INDEX IF NOT EXISTS shares_username ON shares (username);
     CREATE TABLE IF NOT EXISTS mails (day TEXT PRIMARY KEY, sent INTEGER NOT NULL);
   `);
+  // Version 23. Portal ki kitabein (logs.js), 30 din: kaun kab kahan se login hua, server ka haal, aur kaunsi email gayi (pata chhupa hua).
+  // username par foreign key nahi: account mite to forget() mitata hai. blocks: roke hue pate. seen: khatre ki kaunsi ghanti dekh li gayi.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS security_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, what TEXT NOT NULL, username TEXT, ip TEXT NOT NULL, place TEXT, device TEXT, known INTEGER);
+    CREATE INDEX IF NOT EXISTS security_log_ts ON security_log (ts);
+    CREATE INDEX IF NOT EXISTS security_log_ip ON security_log (ip);
+    CREATE INDEX IF NOT EXISTS security_log_username ON security_log (username);
+    CREATE TABLE IF NOT EXISTS server_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, last INTEGER NOT NULL, n INTEGER NOT NULL, level TEXT NOT NULL, area TEXT NOT NULL, text TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS mail_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, username TEXT, address TEXT NOT NULL, why TEXT);
+    CREATE TABLE IF NOT EXISTS blocks (ip TEXT PRIMARY KEY, until INTEGER NOT NULL, ts INTEGER NOT NULL, who TEXT NOT NULL, why TEXT);
+    CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, ts INTEGER NOT NULL);
+  `);
 }
 
 export function openDb(path) {
@@ -266,7 +281,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 22) upgrade(db, version);
+    if (version < 23) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -285,7 +300,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 22'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 23'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

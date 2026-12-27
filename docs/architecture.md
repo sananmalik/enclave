@@ -48,6 +48,7 @@ flowchart LR
 | Daily backup, keep the newest three | `backup.js` | At start, then every day |
 | Web push notifications | `push.js` | On a new message |
 | Codes and notices by email, through Resend | `mail.js` | When someone asks for a code, or a password or address changes. Off without `RESEND_API_KEY` and `MAIL_FROM` |
+| Security log, server log, email log, alerts and blocked addresses | `logs.js` | With each login, email, restart or error |
 | Ask GitHub for the newest version | `updates.js` | When someone opens Settings > About, about once an hour at most |
 
 ## Encryption
@@ -93,7 +94,7 @@ erDiagram
 
 | Area | Tables |
 |---|---|
-| Accounts | `users`, `sessions` (with when it started and which browser), `invites`, `meta`, `codes` (hashed codes by email, one day), `shares` (the server's half for each known device), `mails` (how many were sent each day) |
+| Accounts | `users`, `sessions` (with when it started and which browser), `invites`, `meta`, `codes` (hashed codes by email, one day), `shares` (the server's half for each known device), `mails` (how many were sent each day), `mail_log` (kind, account and result of each email, 30 days) |
 | Contacts | `links` (a < b, with a state and who started it), `reports` |
 | Chats | `chats`, `chat_members` (with `read_id` and `delivered_id`) |
 | Messages | `msgs` (unique on sender and `cid`, so a resend does not duplicate), `reactions`, `edits`, `pins`, `hidden`, `votes`, `opened`, `scheduled` |
@@ -101,7 +102,7 @@ erDiagram
 | Groups | `group_links`, `group_requests` |
 | Stories | `stories`, `story_views` |
 | Walls | `notes`, `note_marks` |
-| Admin portal | `admin_log` (who did what, 180 days), `days` (one row of counts for each day, 400 days), `staff_notes`. The role is in `users.role`, and the end and reason of a suspension in `users.suspended_until` and `users.suspended_why` |
+| Admin portal | `security_log` (logins, wrong passwords and changes, with the IP address, 30 days), `server_log` (restarts, backups and errors, 30 days), `blocks` (blocked addresses), `seen` (alerts someone has looked at), `admin_log` (who did what, 180 days), `days` (one row of counts for each day, 400 days), `staff_notes`. The role is in `users.role`, and the end and reason of a suspension in `users.suspended_until` and `users.suspended_why` |
 | Sync and push | `events`, `runs`, `push_subs`, `things` (each person's nicknames, folders and wallpapers, locked with their own key, with a version number) |
 
 ## API
@@ -111,19 +112,21 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-co
 | Area | Requests |
 |---|---|
 | Forgotten password and email | `signup-code`, `forgot`, `forgot-code`, `reset`, `email-code`, `email-set`, `my-device` |
-| Account | `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `things`, `privacy`, `devices`, `device-end`, `delete-account` |
+| Account | `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `things`, `privacy`, `devices`, `device-end`, `my-log`, `delete-account` |
 | Messages | `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote` |
 | Files | `file`, `files` (one chat's files, 50 at a time, by date or size), `storage` (how much each chat uses) |
 | Groups | `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave` |
 | Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
-| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-photos`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
+| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-photos`, `admin-security`, `admin-server-log`, `admin-mails` (50 lines at a time, with a search), `block-ip`, `unblock-ip`, `alert-seen`, `show-email`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
 | Push and version | `push`, `test-notification`, `about` |
 
 The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. The graphs are drawn as SVG, without a chart library. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
 
 The server checks the role on every admin request (`requireStaff` in `server.js`): owner, admin or moderator. The portal hides what a role cannot do, but it is the server that refuses it. An open portal asks for the newest state once a minute, and locks after 10 minutes without use.
+
+`logs.js` writes the three logs and works out the alerts from them: 15 wrong passwords in a day from one address, or for one account from several addresses, and a team member who logs in on a new device or sets a new password by email. If a log cannot be written, for example because the disk is full, the login itself still works.
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 

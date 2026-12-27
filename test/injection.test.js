@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server.js';
 
 const SOURCE = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+const LOGS = readFileSync(new URL('../logs.js', import.meta.url), 'utf8');
 const b = (n) => randomBytes(n).toString('base64url');
 const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntries(users.map((u) => [u, b(104)])) });
 
@@ -146,8 +147,12 @@ const VALID = {
   'backup-now': () => ({ x: 1 }),
   role: () => ({ username: 'laila', role: null }),
   'hand-over': () => ({ username: 'laila', authKey: people.ali.authKey }),
+  'block-ip': () => ({ ip: '203.0.113.9', hours: 1, why: 'x' }),
+  'unblock-ip': () => ({ ip: '203.0.113.9' }),
+  'alert-seen': () => ({ key: 'ip 203.0.113.9' }),
+  'show-email': () => ({ username: 'laila' }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite']);
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */
@@ -184,6 +189,15 @@ test('address, cookie aur headers par hamla', async () => {
       for (const attack of words) {
         const query = new URLSearchParams({ ...((path === 'messages' || path === 'files') && { chat }), ...(path === 'edits' && { id: message.id }), [field]: attack });
         unharmed(await call('sara', `${path}?${query}`), `${path}?${query}`);
+      }
+    }
+  }
+  for (const path of ['admin-security', 'admin-server-log', 'admin-mails']) {
+    for (const field of ['page', 'q', 'kind', 'size', 'ip', 'who']) {
+      for (const attack of words) {
+        const r = await call('ali', `${path}?${new URLSearchParams({ [field]: attack })}`);
+        unharmed(r, `${path}.${field} = ${attack}`);
+        assert.equal(r.status, 200);
       }
     }
   }
@@ -249,8 +263,9 @@ function rawQueries(source) {
   }
   return bad;
 }
-test('server.js mein koi query user ki likhai jor kar nahi banti', () => {
+test('server.js aur logs.js mein koi query user ki likhai jor kar nahi banti', () => {
   assert.deepEqual(rawQueries(SOURCE), []);
+  assert.deepEqual(rawQueries(LOGS), []);
   // Jo cheezein jurne ki ijazat hai woh khud bhi pakki likhai hain.
   assert.match(SOURCE, /const NOT_HIDDEN = '[^'$]*';/);
   assert.match(SOURCE, /const withGone = \(url\) => \(url\.searchParams\.has\('gone'\) \? '' : ' AND NOT gone'\);/);

@@ -457,7 +457,7 @@ function EmailForm() {
   return (
     <form id="email-form" noValidate onSubmit={onSubmit}>
       <h2 id="email-title">{now ? 'Change email' : 'Add your email'}</h2>
-      <p className="hint">{now ? <>Now it is <b dir="ltr">{now}</b>. We tell that address about the change.</> : 'If you forget your password, we send a code to it. Your contacts and the admins do not see the address.'}</p>
+      <p className="hint">{now ? <>Now it is <b dir="ltr">{now}</b>. We tell that address about the change.</> : 'If you forget your password, we send a code to it. Your contacts do not see it. Admins see only a hint, like n•••d@gmail.com, and only the owner of this server can open the whole address.'}</p>
       <Row name="email" label={now ? 'New email' : 'Email'} type="email" inputMode="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
       <Row name="password" label="Your password" type="password" autoComplete="current-password" />
       {error}

@@ -1,6 +1,7 @@
 // Ginti, tareekh aur graph ke khane. Koi DOM nahi: test/admin.test.ts isay seedha jaanchta hai.
 import type { Role } from '../types';
-import type { Account, Day, LogLine } from './server';
+import { ipText, placeText } from '../lib/watch';
+import type { Account, Alert, Day, LogLine } from './server';
 
 export const DAY = 86_400_000;
 const MB = 1_048_576;
@@ -134,26 +135,56 @@ export function ticksFor(most: number, whole: boolean): number[] {
 // ---------- kis ne kya kiya ----------
 /** Rokne ke sath likha hua: kitne din, aur kyun. */
 export function termsOf(l: LogLine): string | null {
-  if (l.what !== 'suspend' || !l.more) return null;
+  if (!l.more || !['suspend', 'block-ip', 'unblock-ip', 'seen'].includes(l.what)) return null;
   try {
+    if (l.what !== 'suspend') {
+      const { ip, hours, why } = JSON.parse(l.more) as { ip?: string | null; hours?: number; why?: string | null };
+      return [ip && ipText(ip), hours && `For ${hoursText(hours)}`, why].filter(Boolean).join('. ') || null;
+    }
     const { days, why } = JSON.parse(l.more) as { days: number | null; why: string | null };
     return [days && `For ${count(days, 'day')}`, why].filter(Boolean).join('. ') || null;
   } catch { return null; }
 }
+/** 1 hour, 7 days. */
+export const hoursText = (h: number) => (h < 24 ? count(h, 'hour') : count(Math.round(h / 24), 'day'));
 const DID: Record<string, (l: LogLine) => string> = {
   note: () => 'wrote a note about', 'note-gone': () => 'deleted a note about', 'cancel-invite': () => 'cancelled an invite link',
   suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about', remove: () => 'deleted the account',
   'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
   announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup',
+  'block-ip': () => 'blocked an internet address', 'unblock-ip': () => 'unblocked an internet address', seen: (l) => (l.target ? 'marked an alert as seen, about' : 'marked an alert as seen'), 'show-email': () => 'opened the email address of',
   role: (l) => (l.more === 'admin' || l.more === 'moderator' ? `gave the ${ROLES[l.more]} role to` : 'took away the role of'), 'hand-over': () => 'handed the server over to',
 };
 export const didText = (l: LogLine) => (Object.hasOwn(DID, l.what) ? DID[l.what]!(l) : l.what);
 export const KINDS: Record<string, [string, string[]]> = {
-  all: ['Everything', []], accounts: ['Accounts', ['suspend', 'allow', 'log-out', 'remove', 'note', 'note-gone']], reports: ['Reports', ['dismiss']],
-  roles: ['Roles', ['role', 'hand-over']], server: ['Server', ['cancel-invite', 'cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup']],
+  all: ['Everything', []], accounts: ['Accounts', ['suspend', 'allow', 'log-out', 'remove', 'note', 'note-gone', 'show-email']], reports: ['Reports', ['dismiss']],
+  roles: ['Roles', ['role', 'hand-over']], security: ['Security', ['block-ip', 'unblock-ip', 'seen']], server: ['Server', ['cancel-invite', 'cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup']],
 };
 export const initials = (name: string, username: string) => {
   const words = name.split(/\s+/).map((w) => /[\p{L}\p{N}]/u.exec(w)?.[0]).filter((c): c is string => !!c);
   const [a = username[0]!, z] = [words[0], words.length > 1 ? words.at(-1) : undefined];
   return `${a}${z ?? ''}`.toUpperCase();
 };
+
+// ---------- khatre ki ghanti, emails ----------
+/** 12 minutes, 3 hours: pehle se aakhri tak. */
+export function alertText(a: Alert, me: string, nameOf: (u: string) => string, device: string, now = Date.now()): [title: string, more: string] {
+  const span = (first: number) => (a.last - first < 60_000 ? 'within a minute' : `in ${spanText(a.last - first)}`);
+  const last = `Last one: ${agoText(a.last, now).replace('Just', 'just')}.`;
+  if (a.kind === 'ip') return [`${number(a.n)} wrong passwords from ${ipText(a.ip)}`, `${[placeText(a.place), a.accounts ? `on ${count(a.accounts, 'account')}` : 'for usernames that do not exist', span(a.first)].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}. ${last}`];
+  if (a.kind === 'account') return [`${number(a.n)} wrong passwords for ${nameOf(a.username)}`, `From ${number(a.places)} addresses, ${span(a.first)}. ${last} None of them opened the account.`];
+  const you = a.username === me;
+  const did = a.what === 'reset' ? 'set a new password with a code by email' : 'logged in on a new device';
+  return [`${you ? 'You' : nameOf(a.username)} ${did}`, `${[device, placeText(a.place), ipText(a.ip), agoText(a.last, now).replace('Just', 'just')].filter(Boolean).join(', ')}. ${you ? 'If this was not you, change your password now.' : 'If it was not them, log the account out and call them.'}`];
+}
+const LETTERS: Record<string, string> = {
+  signup: 'Code for a new account', reset: 'Code for a new password', email: 'Code to confirm an address',
+  password: 'Password was changed', moved: 'Address was changed', have: 'Already has an account',
+};
+export const letterText = (kind: string) => (Object.hasOwn(LETTERS, kind) ? LETTERS[kind]! : kind);
+/** Resend ka jawab saaf lafzon mein. */
+export function whyText(why: string) {
+  if (why === 'no answer') return 'Resend did not answer.';
+  const code = Number(why.slice(0, 3));
+  return code === 422 ? 'Resend did not accept this address.' : code === 401 || code === 403 ? 'Resend refused the key or the domain.' : code === 429 ? 'The limit at Resend was reached.' : code >= 500 ? 'Resend had a problem of its own.' : 'Resend refused the email.';
+}
