@@ -5,9 +5,10 @@ import { canOpen, dayOf, daysTo, linesOf, opensText, type Form, type Line, type 
 import { isBigEmoji } from '../lib/format';
 import { fileBlob, hasFile, photoUrl } from '../lib/media';
 import { useApp, useMe } from '../state/store';
+import type { FileInfo } from '../types';
 import { Button, Face, Icon, type IconName } from './basics';
 
-const FORMS: [Form, string, IconName][] = [['note', 'Note', 'note'], ['photo', 'Photo', 'photo'], ['letter', 'Letter', 'letter'], ['list', 'List', 'list'], ['days', 'Countdown', 'days']];
+const FORMS: [Form, string, IconName][] = [['note', 'Note', 'note'], ['photo', 'Photo', 'photo'], ['list', 'List', 'list'], ['days', 'Countdown', 'days'], ['letter', 'Letter', 'letter']];
 /** Kya lagana hai: deewar ke upar bhi, aur banane wale dabbe mein bhi. */
 export const Kinds = ({ on, pick, label }: { on?: Form; pick(form: Form): void; label: string }) => (
   <div className="bd-kinds" role="group" aria-label={label}>{FORMS.map(([id, name, icon]) => (
@@ -27,26 +28,22 @@ export function useNow(until: number, step?: number) {
   return now;
 }
 
-const developed = new Set<string>();
-/** Photo: pehle note ke andar wali chhoti tasveer, phir asli. Nayi lagi ho to polaroid ki tarah dheere dheere ubharti hai. */
-export function Shot({ note, whole }: { note: Note; whole?: boolean }) {
-  const { file, preview, text } = note.body;
-  const id = file!.id!;
+/** Asli photo, jab kaghaz ya card nazar ke paas aaye (data bachana ho to nahi). now: foran. room: jis dabbe mein scroll hota hai. */
+export function useWhole(file: FileInfo | undefined, room: string, now = false) {
+  const id = file?.id ?? '';
   const auto = useApp((s) => autoOn(s, 'photos'));
-  const [fresh] = useState(() => !whole && !developed.has(id) && Date.now() - note.ts < 15_000);
   const [url, setUrl] = useState<string>();
-  const [near, setNear] = useState(!!whole || hasFile(id));
+  const [near, setNear] = useState(now || hasFile(id));
   const [bad, setBad] = useState(false);
   const el = useRef<HTMLSpanElement>(null);
-  useEffect(() => { developed.add(id); }, [id]);
   useEffect(() => {
-    if (near) return;
-    const watch = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) setNear(true); }, { root: el.current!.closest('.board'), rootMargin: '60% 0px' });
+    if (near || !id) return;
+    const watch = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) setNear(true); }, { root: el.current!.closest(room), rootMargin: '60% 0px' });
     watch.observe(el.current!);
     return () => watch.disconnect();
-  }, [near]);
+  }, [near, id, room]);
   useEffect(() => {
-    if (!near || !(whole || auto || hasFile(id))) return;
+    if (!near || !id || !(now || auto || hasFile(id))) return;
     let gone = false;
     setBad(false);
     fileBlob(file!).then(async (f) => {
@@ -55,7 +52,18 @@ export function Shot({ note, whole }: { note: Note; whole?: boolean }) {
       if (!gone) setUrl(f.url);
     }).catch(() => { if (!gone) setBad(true); });
     return () => { gone = true; };
-  }, [near, auto, id, whole]); // eslint-disable-line
+  }, [near, auto, id, now]); // eslint-disable-line
+  return { el, url, bad };
+}
+
+const developed = new Set<string>();
+/** Photo: pehle note ke andar wali chhoti tasveer, phir asli. Nayi lagi ho to polaroid ki tarah dheere dheere ubharti hai. */
+export function Shot({ note, whole }: { note: Note; whole?: boolean }) {
+  const { file, preview, text } = note.body;
+  const id = file!.id!;
+  const [fresh] = useState(() => !whole && !developed.has(id) && Date.now() - note.ts < 15_000);
+  const { el, url, bad } = useWhole(file, '.board', !!whole);
+  useEffect(() => { developed.add(id); }, [id]);
   const ratio = file!.w! / file!.h!;
   return (
     <>
