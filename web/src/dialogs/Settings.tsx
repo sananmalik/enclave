@@ -253,7 +253,7 @@ function Appearance() {
         <Icon name="sun" /><span>Pure black when dark</span><i className="switch" /></Button>
       <p className="hint privacy-note">Easier on the eyes at night, and saves battery on AMOLED screens.</p>
       <fieldset id="list-size" className="segments two"><legend>Chat list</legend>
-        {([[false, 'Large'], [true, 'Compact']] as const).map(([value, label]) => (
+        {([[false, 'Large'], [true, 'List']] as const).map(([value, label]) => (
           <label key={label}><input type="radio" name="list-size" value={label} checked={compact === value} onChange={() => setCompact(value)} /><span>{label}</span></label>
         ))}
       </fieldset>

@@ -103,7 +103,7 @@ function Quiet({ friends, alone }: { friends: Person[]; alone: boolean }) {
   );
 }
 
-export function Stories() {
+export function Stories({ head }: { head?: ReactNode }) {
   const me = useMe().username;
   const { stories, people } = useApp(useShallow((s) => ({ stories: s.stories, people: s.people })));
   const [now, setNow] = useState(Date.now);
@@ -123,6 +123,7 @@ export function Stories() {
   );
   return (
     <section id="stories" className="stories" aria-label="Stories">
+      {head}
       <Today mine={mine} now={now} />
       {fresh.length > 0 && <section aria-labelledby="fresh-title"><header><h3 id="fresh-title">New</h3>
         {fresh.length > 1 && <Button id="story-all" onClick={() => watch(fresh[0]!.who)}><Icon name="play" />Play all</Button>}</header>{wall(fresh)}</section>}

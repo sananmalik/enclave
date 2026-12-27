@@ -34,7 +34,7 @@ export function Menu({ picks }: { picks: Picks }) {
     placed.current = sheet.at;
     el.classList.toggle('pop', pop);
     el.style.left = el.style.top = '';
-    if (pop && sheet.at) place(el, sheet.at, sheet.menu === 'new');
+    if (pop && sheet.at) place(el, sheet.at);
   }, [sheet, pop]);
   return (
     <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'who' ? 'Reactions' : sheet?.menu === 'chat' ? 'Chat options' : sheet?.menu === 'new' ? 'New' : 'Message options'} open={!!sheet} onClose={close}>
@@ -58,10 +58,9 @@ export function Menu({ picks }: { picks: Picks }) {
     </Dialog>
   );
 }
-/** left: menu button ke daayein kinare se baayein khule. */
-function place(el: HTMLElement, at: Spot, left = false) {
+function place(el: HTMLElement, at: Spot) {
   const { offsetWidth: w, offsetHeight: h } = el;
-  const [right, under] = [left || at.x + w + 8 > innerWidth, at.y + h + 8 > innerHeight];
+  const [right, under] = [at.x + w + 8 > innerWidth, at.y + h + 8 > innerHeight];
   el.style.left = `${Math.max(8, right ? at.x - w : at.x)}px`;
   el.style.top = `${Math.max(8, under ? Math.min(at.y - 8, innerHeight - 8) - h : at.y)}px`;
   el.style.transformOrigin = `${right ? '100%' : '0'} ${under ? '100%' : '0'}`;
@@ -73,7 +72,7 @@ const Act = ({ icon, danger, count = 0, onClick, children, ...rest }: { id?: str
   }}><Icon name={icon} />{children}{count > 0 && <b className="badge">{count}</b>}</Button>
 );
 
-/** Neeche wala +. Koi intezar mein ho to darkhwastein sab se upar. */
+/** Peela +. Koi intezar mein ho to darkhwastein sab se upar. */
 function NewMenu() {
   const waiting = useApp((s) => s.server.requests.length);
   const newGroup = () => {

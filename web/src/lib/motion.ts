@@ -27,10 +27,11 @@ let settle: (() => void) | null = null;
 /** Khirki ki asal jagah. Khirkiyan khud bhi khisak rahi hoti hain, is liye getBoundingClientRect raaste ki jagah batata. */
 function place(el: Element | null | undefined): DOMRect | undefined {
   const row = el?.closest<HTMLElement>('.row-chat');
-  const list = row?.parentElement;
+  const list = row?.closest<HTMLElement>('.chats');
   if (!row || !list || !(el instanceof HTMLElement)) return el?.getBoundingClientRect();
   const r = list.getBoundingClientRect();
-  return new DOMRect(r.x + row.offsetLeft + el.offsetLeft, r.y + row.offsetTop + el.offsetTop - list.scrollTop, el.offsetWidth, el.offsetHeight);
+  const slid = row.parentElement!.scrollLeft; // phone par naye messages ke card daayein-baayein khisakte hain
+  return new DOMRect(r.x + row.offsetLeft - slid + el.offsetLeft, r.y + row.offsetTop + el.offsetTop - list.scrollTop, el.offsetWidth, el.offsetHeight);
 }
 /** Chalti harkat fauran poori kar do. */
 export const settlePassage = () => settle?.();
@@ -324,6 +325,7 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
   let way: Toward | null | undefined;
   let scroller: HTMLElement | null = null;
   let row: HTMLElement | null = null;
+  let shelf: HTMLElement | null = null;
   let sign: HTMLElement | null = null;
   let by = 0;
   let ready = false;
@@ -343,7 +345,7 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
     if (row && by) move(row, [{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 320, easing: SPRING });
     if (row) row.style.transform = '';
     sign?.remove();
-    start = scroller = row = sign = null;
+    start = scroller = row = shelf = sign = null;
     way = undefined;
     by = 0;
     ready = false;
@@ -351,12 +353,13 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
   side.addEventListener('touchstart', (e) => {
     reset();
     const target = e.target as Element;
-    if (e.touches.length !== 1 || target.closest('input, textarea, select, .ground, .filters, .bd-picks, dialog')) return;
+    if (e.touches.length !== 1 || target.closest('input, textarea, select, .dock, .filters, .bd-picks, dialog')) return;
     const t = e.touches[0]!;
     start = { x: t.clientX, y: t.clientY };
     run.begin(e.timeStamp);
     scroller = target.closest<HTMLElement>('.chats, .stories');
     row = target.closest<HTMLElement>('.chats.compact .row-chat');
+    shelf = target.closest<HTMLElement>('.cards, .rings');
   }, { passive: true, signal });
   side.addEventListener('touchmove', (e) => {
     if (!start) return;
@@ -369,6 +372,7 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
       if (way === undefined) return;
       if (way === 'down' && !(scroller && scroller.scrollTop <= 0)) way = null; // beech mein: yeh scroll hai
       if ((way === 'left' || way === 'right') && !(row && moves.row(way)) && !moves.canTab(way)) way = null;
+      if ((way === 'left' || way === 'right') && shelf && shelf.scrollWidth > shelf.clientWidth) way = null; // card khud khisakte hain
       if (way === null) { start = null; return; }
       if (way !== 'down' && row && moves.row(way)) { sign = signOf(moves.row(way)!.icon); sign.classList.add(way); row.append(sign); }
       else if (way !== 'down') row = null; // qatar nahi, tab badlega
@@ -525,5 +529,7 @@ export function onLongPress(el: HTMLElement, action: (e?: MouseEvent) => void, s
 
 const WIDE = matchMedia('(min-width: 1240px)');
 export const useWide = () => useSyncExternalStore((f) => { WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f); }, () => WIDE.matches);
-export const onPhone = () => matchMedia('(max-width: 760px)').matches;
+const NARROW = matchMedia('(max-width: 760px)');
+export const usePhone = () => useSyncExternalStore((f) => { NARROW.addEventListener('change', f); return () => NARROW.removeEventListener('change', f); }, () => NARROW.matches);
+export const onPhone = () => NARROW.matches;
 export const hasMouse = () => matchMedia('(pointer: fine)').matches;

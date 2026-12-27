@@ -12,6 +12,7 @@ export const sizeText = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(
 /** Aa chuka aur kul, dono aik hi paimane mein: 3.1 of 8.4 MB */
 export const amountText = (got: number, total: number) => (total < 1048576 ? `${Math.round(got / 1024)} of ${sizeText(total)}` : `${(got / 1048576).toFixed(1)} of ${sizeText(total)}`);
 export const leftText = (s: number) => (s < 60 ? `${Math.max(1, Math.ceil(s))} s left` : s < 3600 ? `${Math.ceil(s / 60)} min left` : `${Math.ceil(s / 3600)} h left`);
+export const greeting = (hour: number) => (hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
 export const midnight = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
 
 /** Browser ke apne taaruf se "Chrome on Windows" jaisa naam. Pehchan na ho to "Unknown device". */

@@ -111,9 +111,9 @@ export const photoQuality = {
 };
 
 const COMPACT = 'baithak.compact';
-/** Chhoti qataaron wali chat list, bare chehron ki jagah. */
+/** Chhoti qataaron wali chat list, bare chehron ki jagah. Khud na chuna ho to phone par qataarein, computer par bare kirdaar. */
 export const compactList = {
-  get: () => typeof window !== 'undefined' && read<boolean>(COMPACT, false),
+  get: () => typeof window !== 'undefined' && (read<boolean | null>(COMPACT, null) ?? matchMedia('(max-width: 760px)').matches),
   set: (on: boolean) => write(COMPACT, on),
 };
 
