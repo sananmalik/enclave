@@ -1084,7 +1084,8 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 /* Logged-in devices */
 .devices-note { padding: 0 26px 10px; margin: 0; }
 .device { cursor: default; } .device .row-main { min-width: 0; flex: 1; }
-.device-tag { margin-left: 8px; color: var(--firoza); font-weight: 600; }
+.past { min-height: 0; padding-block: 8px; } .past > i { flex: none; width: 10px; height: 10px; margin: 0 7px; border-radius: 50%; background: var(--firoza); } .past.note > i { background: var(--lamp); } .past.bad > i { background: var(--bad); } .past small { white-space: normal; }
+.device .cut:has(.device-tag) { white-space: normal; } .device-tag { margin-left: 8px; white-space: nowrap; color: var(--firoza); font-weight: 600; }
 .quality-open .bad { color: var(--bad); font-weight: 600; }
 
 #preview-more { margin-left: auto; }

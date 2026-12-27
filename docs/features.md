@@ -146,6 +146,9 @@ These need [email to be set up](server.md#email) on the server.
 - One search for every account and page, with Ctrl K
 - Accounts and the activity log as a CSV file
 - An announcement above everyone's chats, for a few hours or until you remove it
+- Alerts when someone is guessing passwords, or when a team member logs in on a new device
+- A security log of logins and wrong passwords, with the address, the country and the browser, and a button to block an address for a while
+- A server log of restarts, backups and errors, and a list of every email with the reason when one was not sent
 - An activity log of who did what in the portal
 - Suspend accounts for a day up to 30 days, or until you allow them again, with a reason they can read. Log accounts out everywhere, or delete one
 - Open or invite-only sign-up, and a list of unused invite links to cancel one or all

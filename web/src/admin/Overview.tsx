@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Chart } from './Chart';
 import { agoText, changeOf, count, DAY, GB, greeting, joinedIn, number, RANGES, rank, sizeText, slotsFor, spanText, timeText, valuesFor, type Range } from './facts';
 import { Line } from './Activity';
+import { Alerts } from './Logs';
 import { useAbout } from './ServerPage';
 import { Card, Empty, Here, Icon, Logo, Meter, Person, RoleTag, Tabs, useDesk } from './ui';
 
@@ -24,6 +25,7 @@ function useSigns(): Sign[] {
     const spent = (!!daily && today >= daily - 20) || (!!monthly && month >= monthly - 20);
     list.push({ name: 'Emails today', href: page, ...(failed ? { say: 'The last one was not sent', state: 'bad' } : { say: daily ? `${number(today)} of ${number(daily)}` : number(today), state: spent ? 'bad' : 'good' }) });
   }
+  if (server) list.push({ name: 'Errors in the last day', say: number(server.faults), state: server.faults ? 'bad' : 'good', href: '#log' });
   if (free !== null) list.push({ name: 'Disk', say: `${sizeText(free)} free`, state: free < GB ? 'bad' : 'good', href: page });
   list.push({ name: 'Space for files and messages', say: `${Math.round(full * 100)}% used`, state: full > 0.9 ? 'bad' : 'good', href: page });
   if (server) list.push({ name: 'Running for', say: spanText(Date.now() - server.started), state: 'good', href: page });
@@ -33,7 +35,7 @@ function useSigns(): Sign[] {
 
 function Hero({ signs }: { signs: Sign[] }) {
   const { data: { accounts, reports, server, online }, me } = useDesk();
-  const bad = signs.filter((s) => s.state === 'bad').length;
+  const bad = signs.filter((s) => s.state === 'bad').length + (server?.alerts.length ?? 0);
   const first = (accounts.find((a) => a.username === me)?.name ?? me).trim().split(/\s+/)[0];
   return (
     <section className="hero">
@@ -106,6 +108,7 @@ export function Overview() {
   const team = accounts.filter((a) => a.role).sort((a, b) => Number(here.includes(b.username)) - Number(here.includes(a.username)) || rank(b.role) - rank(a.role)).slice(0, 5);
   return (
     <>
+      <Alerts />
       <Hero signs={signs} />
       <div className="split">
         <Numbers />

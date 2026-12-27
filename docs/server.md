@@ -213,8 +213,9 @@ sudo bash check.sh
 | The page opens, but nobody can log in or send | Set `TRUST_PROXY=1`, see [Settings](#settings) |
 | "The server is out of storage" | Less than 100 MB of disk is free, or a limit in [Settings](#settings) is reached. Reading, logging in and deleting still work |
 | Email worked, then switched itself off after an update | Run `sudo bash auto-update.sh on`, then step 5 of [Email](#email) again |
-| Codes do not arrive | Look in the spam folder, then at **Email** on the portal's Server page. The reason is in `sudo docker logs baithak`: usually the domain is not verified in Resend, or the key is wrong |
-| No new backup | The reason is in `sudo docker logs baithak` |
+| Codes do not arrive | Look in the spam folder, then at **Emails** in the portal. The reason is next to each one: usually the domain is not verified in Resend, or the key is wrong |
+| No new backup | The reason is in **Server log** in the portal, and in `sudo docker logs baithak` |
+| The security log shows the same address for everyone | A proxy such as Cloudflare Tunnel or Tailscale stands in front of the server. Set `TRUST_PROXY=1` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
 
 ## The admin portal
@@ -223,14 +224,17 @@ The first account is the owner of the server. On a computer, open **Settings > A
 
 | Page | What it is for |
 |---|---|
-| Overview | Anything that needs attention, the health of the server, who else is in the portal, and graphs. Click a number to see its graph |
+| Overview | Security alerts at the top, anything else that needs attention, the health of the server, who else is in the portal, and graphs. Click a number to see its graph |
 | Accounts | Search, filter and sort every account, and open one to see its details and the team's notes. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
 | Reports | What people reported, with the same choices. **I am on it** tells the others that you are looking at a report |
 | Invite links | Create an invite link, see and cancel the unused ones, and choose who may create an account |
 | Team | Who helps you run the server, and what each role can do |
 | Announcement | A short message above everyone's chats, for some hours or until you remove it |
+| Security log | Who logged in, when and from where, wrong passwords, and changed passwords and addresses. Click an address to see only that one, and block it for an hour up to 30 days |
 | Activity log | Who did what in the portal in the last 180 days |
 | Server | The last backup and **Back up now**, space used, free disk space, the version, emails sent, and how long the server has been running |
+| Server log | Restarts, backups, errors and warnings, with a search |
+| Emails | Which email went to whom, whether it was sent, and if not, why |
 
 ### Roles
 
@@ -244,7 +248,9 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Change who can join, and cancel invite links | Yes | Yes | |
 | Publish announcements | Yes | Yes | |
 | Start a backup | Yes | Yes | |
-| See the activity log | Yes | Yes | |
+| See the security, server, email and activity logs | Yes | Yes | |
+| Block and unblock an internet address | Yes | Yes | |
+| See a whole email address | Yes | | |
 | Give and take away roles | Yes | | |
 | Hand the server over | Yes | | |
 
@@ -259,7 +265,10 @@ The first account is the owner of the server. On a computer, open **Settings > A
 - The graphs of active people, messages and space start on the day you update to a version that has them. The server did not count these before.
 - Press **Ctrl K** anywhere to find an account or a page. The portal updates by itself every minute.
 - Announcements, suspension reasons and team notes are not encrypted, so do not write anything private in them.
-- The portal does not show anyone's messages, contacts, groups or devices. [Security](security.md#who-sees-whom) lists what it shows.
+- **Alerts** appear after 15 wrong passwords in a day from one address, or for one account from several addresses, and when someone on the team logs in on a new device or sets a new password by email. **Seen** removes an alert for the whole team, until it happens again.
+- **Blocking an address** stops logins, new accounts and codes from it. Start with a short time: on mobile internet many people can share one address.
+- The security, server and email logs keep 30 days.
+- The portal does not show anyone's messages, contacts or groups. [Security](security.md#who-sees-whom) lists what it shows.
 
 ## Good to know
 

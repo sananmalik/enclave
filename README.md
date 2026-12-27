@@ -68,7 +68,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 | **Your account** | Confirmed with a code by email, a new password when you forget it, and old messages that open again on your own device |
 | **Privacy** | Disappearing messages, app lock with a PIN, fingerprint or face, contact verification, hidden online status and logged-in devices |
 | **Feels like an app** | Share into a chat from other apps, unread count on the icon, gestures, notifications, dark mode and six colour themes |
-| **For whoever runs it** | An admin portal for a small team, with graphs, server health, accounts, reports, invite links, roles, notes, announcements and an activity log. Open or invite-only sign-up, daily backups with restore, and automatic updates |
+| **For whoever runs it** | An admin portal for a small team, with graphs, server health, security alerts, logs of logins, errors and emails, accounts, reports, invite links, roles, notes and announcements. Open or invite-only sign-up, daily backups with restore, and automatic updates |
 
 The [full feature list](docs/features.md) has the details.
 

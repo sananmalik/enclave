@@ -308,8 +308,8 @@ test('roka hua account code se nahi khulta, aur portal naye password ke baad ban
   assert.equal((await s.boss.call('admin')).error, 'admin_locked');
   await s.boss.call('admin-open', { authKey: s.boss.authKey });
   const d = await s.boss.call('admin');
-  assert.deepEqual([d.accounts.find((a) => a.username === 'rokna').mail, d.server.mail.daily, d.server.mail.failed], [true, 100, null]);
-  assert.ok(!JSON.stringify(d).includes('@mail.test')); // pate portal mein nahi
+  assert.deepEqual([d.accounts.find((a) => a.username === 'rokna').mail, d.server.mail.daily, d.server.mail.failed], ['r•••a@mail.test', 100, null]); // owner ko bhi pehle chhupa hua
+  assert.ok(!JSON.stringify(d).includes('rokna@') && !JSON.stringify(await s.boss.call('admin-mails')).includes('rokna@')); // poora pata portal mein nahi
 });
 
 test('raftaar: 30 second ka waqfa, ghante mein 6, din mein 12; jane pehchane device ka mauqa alag', async () => {

@@ -9,6 +9,7 @@ import { Invites } from './Invites';
 import { Overview } from './Overview';
 import { Reports } from './Reports';
 import { Roles } from './Roles';
+import { Mails, Security, ServerLog } from './Logs';
 import { api, keyOf, openPhotos, Problem, type Data } from './server';
 import { ServerPage } from './ServerPage';
 import { Button, DeskContext, Face, Icon, Logo, type Answer, type Desk, type IconName, type Question } from './ui';
@@ -21,9 +22,12 @@ const PAGES: { id: string; title: string; icon: IconName; needs: Role; group?: s
   { id: 'reports', title: 'Reports', icon: 'reports', needs: 'moderator', words: 'complaints', Page: Reports },
   { id: 'invites', title: 'Invite links', icon: 'invite', needs: 'admin', words: 'join sign up new account who can', Page: Invites },
   { id: 'roles', title: 'Team', icon: 'roles', needs: 'moderator', words: 'roles owner admin moderator', Page: Roles },
+  { id: 'security', title: 'Security log', icon: 'shield', needs: 'admin', group: 'Security', words: 'logins wrong password ip address block device history', Page: Security },
+  { id: 'activity', title: 'Activity log', icon: 'activity', needs: 'admin', words: 'history who did what team', Page: Activity },
   { id: 'announcement', title: 'Announcement', icon: 'announce', needs: 'admin', group: 'Server', words: 'message to everyone', Page: Announce },
-  { id: 'activity', title: 'Activity log', icon: 'activity', needs: 'admin', words: 'history who did what', Page: Activity },
   { id: 'server', title: 'Server', icon: 'server', needs: 'admin', words: 'backup space version memory disk', Page: ServerPage },
+  { id: 'log', title: 'Server log', icon: 'lines', needs: 'admin', words: 'errors warnings crash restart', Page: ServerLog },
+  { id: 'emails', title: 'Emails', icon: 'mail', needs: 'admin', words: 'email log codes sent failed resend', Page: Mails },
 ];
 interface Me { username: string; name: string; role: Role }
 type Gate = { text: string; me?: Me };
@@ -113,13 +117,18 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const seen = useRef(first.reports.map((r) => r.id));
+  const rung = useRef(first.server?.alerts.map((a) => a.key) ?? []);
   const load = useCallback(async () => {
     const got = await api<Data>('admin');
     if (!alive.current) return;
     const old = new Set(seen.current);
     seen.current = got.reports.map((r) => r.id);
     const more = seen.current.filter((id) => !old.has(id)).length;
-    if (more) setNotice({ text: more === 1 ? 'A new report came in.' : `${more} new reports came in.`, bad: false });
+    const bells = got.server?.alerts.map((a) => a.key) ?? [];
+    const ring = bells.some((k) => !rung.current.includes(k));
+    rung.current = bells;
+    if (ring) setNotice({ text: 'A new security alert came in. It is at the top of the Overview.', bad: true });
+    else if (more) setNotice({ text: more === 1 ? 'A new report came in.' : `${more} new reports came in.`, bad: false });
     setData(got);
     setLoadedAt(Date.now());
   }, []);
@@ -198,10 +207,11 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
   }, [shut, load, trouble]);
 
   const pages = PAGES.filter((p) => RANK[data.role] >= RANK[p.needs]);
-  const page = pages.find((p) => p.id === hash) ?? pages[0]!; // address mein kuch bhi likha ho, safha isi list se
-  const waiting = data.reports.length;
+  const page = pages.find((p) => p.id === hash.split('?')[0]) ?? pages[0]!; // address mein kuch bhi likha ho, safha isi list se
+  const alerts = data.server?.alerts.length ?? 0;
+  const waiting = data.reports.length + alerts;
   useEffect(() => { document.title = `${waiting ? `(${waiting}) ` : ''}${page.title} - Enclave Admin`; }, [page, waiting]);
-  const desk = useMemo<Desk>(() => ({ data, me, photos, run, ask, open: setAccount }), [data, me, photos, run, ask]);
+  const desk = useMemo<Desk>(() => ({ data, me, photos, run, ask, trouble, open: setAccount }), [data, me, photos, run, ask, trouble]);
   const mine = data.accounts.find((a) => a.username === me);
   return (
     <DeskContext value={desk}>
@@ -209,7 +219,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
         <aside>
           <a className="brand" href="#overview"><Logo /><span>Enclave</span><small>Admin</small></a>
           <nav aria-label="Admin pages">
-            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined}><Icon name={p.icon} />{p.title}{p.id === 'reports' && data.reports.length > 0 && <b id="count" aria-label={count(data.reports.length, 'report')}>{data.reports.length}</b>}</a></Fragment>)}
+            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined}><Icon name={p.icon} />{p.title}{p.id === 'reports' && data.reports.length > 0 && <b id="count" aria-label={count(data.reports.length, 'report')}>{data.reports.length}</b>}{p.id === 'security' && alerts > 0 && <b id="alert-count" aria-label={count(alerts, 'alert')}>{alerts}</b>}</a></Fragment>)}
           </nav>
           <div className="mine"><Face username={me} name={mine?.name ?? me} /><span className="who"><strong dir="auto">{mine?.name ?? me}</strong><small>{ROLES[data.role]}</small></span>
             <Button id="lock" kind="icon" icon="lock" aria-label="Lock" title="Lock" onClick={() => shut('Locked. Enter your password to continue.')} /></div>
@@ -218,7 +228,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
           <header className="top"><h1>{page.title}</h1>
             <button type="button" id="find-all" className="find-all" onClick={() => setFinding(true)}><Icon name="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
             <Button id="refresh" kind="icon" icon="refresh" disabled={busy} aria-label="Refresh" title={`Updated ${clockText(loadedAt)}. It updates by itself every minute.`} onClick={() => void run(async () => 'Up to date.')} /><a className="button" href="/"><Icon name="out" />Open Enclave</a></header>
-          <div id="view" key={page.id}><page.Page /></div>
+          <div id="view" key={hash.startsWith(page.id) ? hash : page.id}><page.Page /></div>
         </main>
         <div className="notices" role="status">{notice && <p id="notice" className={notice.bad ? 'bad' : ''}><Icon name={notice.bad ? 'warn' : 'check'} /><span>{notice.text}</span><Button kind="icon" icon="close" aria-label="Close" onClick={() => setNotice(null)} /></p>}</div>
         {account && <Drawer key={account} username={account} close={() => setAccount(null)} />}
@@ -231,20 +241,25 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
 
 /** word: yeh likhe baghair haan nahi ho sakti. password: jawab mein wohi jata hai. */
 const TIMES: [string, number | null][] = [['1 day', 1], ['3 days', 3], ['7 days', 7], ['30 days', 30], ['Until someone allows it again', null]];
-function Ask({ title, text, yes, danger, word, password, suspend, close }: Question & { close(answer: Answer | null): void }) {
+const HOURS: [string, number][] = [['1 hour', 1], ['1 day', 24], ['7 days', 168], ['30 days', 720]];
+function Ask({ title, text, yes, danger, word, password, suspend, block, close }: Question & { close(answer: Answer | null): void }) {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState('');
-  const [time, setTime] = useState(2);
+  const [time, setTime] = useState(block === undefined ? 2 : 1);
+  const [ip, setIp] = useState(block ?? '');
   const [why, setWhy] = useState('');
   useEffect(() => { box.current!.showModal(); (box.current!.querySelector<HTMLElement>('input, select') ?? box.current!.querySelector<HTMLElement>('#ask-no'))!.focus(); }, []);
-  const ok = word ? typed.trim() === word : password ? !!typed : true;
+  const ok = word ? typed.trim() === word : password ? !!typed : block === undefined || !!ip.trim();
   return (
     <dialog ref={box} id="ask" className="ask" aria-labelledby="ask-title" onCancel={(e) => { e.preventDefault(); close(null); }}>
-      <form onSubmit={(e) => { e.preventDefault(); if (ok) close({ password: typed, days: TIMES[time]![1], why: why.trim() }); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) close({ password: typed, days: TIMES[time]![1], why: why.trim(), ip: ip.trim(), hours: HOURS[time]?.[1] ?? 24 }); }}>
         <h2 id="ask-title">{title}</h2>
         <p>{text}</p>
         {(word || password) && <label>{word ? <>Type <b>{word}</b> to confirm</> : 'Your password'}
           <input id="ask-word" type={password ? 'password' : 'text'} autoComplete={password ? 'current-password' : 'off'} autoCapitalize="none" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
+        {block !== undefined && <>{!block && <label>Internet address<input id="ask-ip" autoComplete="off" spellCheck={false} placeholder="203.0.113.9" value={ip} onChange={(e) => setIp(e.target.value)} /></label>}
+          <label>For how long<select id="ask-time" value={time} onChange={(e) => setTime(Number(e.target.value))}>{HOURS.map(([label], i) => <option key={label} value={i}>{label}</option>)}</select></label>
+          <label>Reason <small>(optional, only the team sees it)</small><textarea id="ask-why" rows={2} maxLength={200} dir="auto" value={why} onChange={(e) => setWhy(e.target.value)} /></label></>}
         {suspend && <><label>For how long<select id="ask-time" value={time} onChange={(e) => setTime(Number(e.target.value))}>{TIMES.map(([label], i) => <option key={label} value={i}>{label}</option>)}</select></label>
           <label>Reason <small>(optional, they see it when they try to log in)</small><textarea id="ask-why" rows={2} maxLength={200} dir="auto" value={why} onChange={(e) => setWhy(e.target.value)} /></label></>}
         <div className="buttons"><Button id="ask-no" onClick={() => close(null)}>Cancel</Button><button id="ask-yes" className={`button main${danger ? ' danger' : ''}`} disabled={!ok}>{yes}</button></div>

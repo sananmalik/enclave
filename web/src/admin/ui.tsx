@@ -4,8 +4,8 @@ import type { Role } from '../types';
 import { csvOf, initials, ROLES, timeText } from './facts';
 import type { Data } from './server';
 
-export interface Question { title: string; text: string; yes: string; danger?: boolean; word?: string; password?: boolean; suspend?: boolean }
-export interface Answer { password: string; days: number | null; why: string }
+export interface Question { title: string; text: string; yes: string; danger?: boolean; word?: string; password?: boolean; suspend?: boolean; block?: string }
+export interface Answer { password: string; days: number | null; why: string; ip: string; hours: number }
 export interface Desk {
   data: Data;
   me: string;
@@ -14,6 +14,8 @@ export interface Desk {
   run(work: () => Promise<string | void>): Promise<void>;
   /** Dabba khol kar poochna. Na kaha to null. */
   ask(q: Question): Promise<Answer | null>;
+  /** run ke baghair aayi hui ghalti: band ho gaya to password, warna likh do. */
+  trouble(e: unknown): void;
   /** Aik account ki poori patti kholna. */
   open(username: string): void;
 }
@@ -32,6 +34,7 @@ const ICONS = {
   search: 'M11 17.500a6.500 6.500 0 100-13 6.500 6.500 0 000 13zM16 16l4.500 4.500', close: 'M6 6l12 12M18 6L6 18', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7',
   warn: 'M12 4.500l8.500 15h-17zM12 10v4.500M12 17.200v.01', check: 'M5 12.500l4.500 4.500L19 7.500', exit: 'M10 4H5v16h5M14.500 7.500L19 12l-4.500 4.500M19 12H9.500',
   stop: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM6 6l12 12', bin: 'M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13', messages: 'M4 5h16v11.500H10L5.500 20v-3.500H4z', disk: 'M4 7c0-4 16-4 16 0v10c0 4-16 4-16 0zM4 7c0 4 16 4 16 0M4 12c0 4 16 4 16 0', add: 'M12 5v14M5 12h14', up: 'M12 19V6M6.500 11.500L12 6l5.500 5.500', down: 'M12 5v13M6.500 12.500L12 18l5.500-5.500', same: 'M5 12h14', info: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM12 11v5M12 8v.01', invite: 'M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1',
+  shield: 'M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6zM12 8.500v4M12 15.700v.01', mail: 'M3.500 5.500h17v13h-17zM4 6.500l8 6.500 8-6.500', lines: 'M5 6h14M5 10h14M5 14h9M5 18h6',
   note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.500 8.500h7M8.500 12h4', eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 15a3 3 0 100-6 3 3 0 000 6z', save: 'M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14', copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
 };
 export type IconName = keyof typeof ICONS;

@@ -1,5 +1,6 @@
 import type { Role } from '../types';
-import { count, ROLES } from './facts';
+import { ipText } from '../lib/watch';
+import { count, hoursText, ROLES } from './facts';
 import { api, keyOf, Problem } from './server';
 import { useDesk } from './ui';
 
@@ -48,6 +49,15 @@ export function useDeeds() {
       await run(async () => { await api('hand-over', { username, authKey: await keyOf(me, answer.password) }); return `${username} is now the owner.`; });
       return true;
     },
+    /** ip khaali: dabbe mein likhte hain. */
+    async block(ip = '') {
+      const how = await ask({ title: ip ? `Block ${ipText(ip)}?` : 'Block an address', text: 'Nobody can log in, create an account or ask for a code from this address until the time ends. People who are already logged in there stay logged in. On mobile internet many people can share one address.', yes: 'Block', danger: true, block: ip && ipText(ip) });
+      if (!how) return false;
+      await run(async () => { await api('block-ip', { ip: how.ip, hours: how.hours, why: how.why }); return `${how.ip} is blocked for ${hoursText(how.hours)}.`; });
+      return true;
+    },
+    unblock: (ip: string) => run(async () => { await api('unblock-ip', { ip: ipText(ip) }); return `${ipText(ip)} is no longer blocked.`; }),
+    seen: (key: string) => run(async () => { await api('alert-seen', { key }); return 'Marked as seen for the whole team.'; }),
     take: (id: number, on: boolean) => run(async () => { await api('take-report', { id, on }); return on ? 'The others can see that you are on it.' : 'You are no longer on this report.'; }),
     dismiss: (id: number) => run(async () => { await api('dismiss', { id }); return 'The report is dismissed.'; }),
   };

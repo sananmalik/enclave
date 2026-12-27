@@ -4,7 +4,15 @@ import { pins } from '../lib/local';
 import { session } from '../lib/session';
 import type { Announcement, Role, Sealed } from '../types';
 
-export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean; until: number | null; why: string | null; mail?: boolean }
+export interface Page<T> { rows: T[]; total: number; size: number }
+export interface Block { ip: string; until: number; ts: number; who: string; why: string | null }
+export interface ServerLine { id: number; ts: number; last: number; n: number; level: 'error' | 'warning' | 'info'; area: string; text: string }
+export interface MailLine { id: number; ts: number; kind: string; username: string | null; address: string; why: string | null } // why khaali: chali gayi
+export type Alert = { key: string; last: number } & (
+  | { kind: 'ip'; ip: string; place: string | null; n: number; accounts: number; first: number }
+  | { kind: 'account'; username: string; n: number; places: number; first: number }
+  | { kind: 'team'; username: string; what: string; ip: string; place: string | null; device: string | null });
+export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean; until: number | null; why: string | null; mail?: boolean | string }
 export interface Report { id: number; username: string; name: string; reporter: string; reason: string; ts: number; taken: string | null }
 export interface StaffNote { id: number; username: string; who: string; text: string; ts: number }
 export interface Invite { id: string; by: string | null; expires: number }
@@ -15,6 +23,7 @@ export interface ServerState {
   backup: number | null; // null: band. 0: abhi tak koi nahi bana
   backupDays: number; backingUp: boolean; backupFailed: boolean; logDays: number; log: LogLine[];
   started: number; memory: number; node: string;
+  alerts: Alert[]; faults: number; blocks: Block[]; keepDays: number; myIp: string; oneAddress: boolean;
   mail?: { today: number; month: number; daily: number; monthly: number; failed: { at: number; why: string } | null } | null; // null: email band
 }
 export interface Data {
@@ -29,6 +38,8 @@ const SAY: Record<string, string> = {
   no_user: 'This account no longer exists.', higher_role: 'You can only do this to someone with a lower role than yours.', not_allowed: 'Your role does not allow this.',
   is_suspended: 'This account is suspended. Allow it again first.', no_backup: 'Backups are turned off on this server.', too_long: 'This text is too long.',
   no_report: 'Someone else has already closed this report.', too_many_notes: 'This account has 50 notes. Delete an old one first.', not_admin: 'Your role does not allow this.',
+  bad_ip: 'This is not an internet address that can be blocked. It looks like 203.0.113.9 or 2001:db8:1:2::/64.', own_ip: 'This is your own address. Blocking it would keep you out too.',
+  team_ip: 'Someone with the same role as yours or a higher one logs in from this address, so you cannot block it.', too_many_blocks: 'There are already 1,000 blocked addresses. Unblock some first.', no_email: 'This account has no email address.',
 };
 export class Problem extends Error { constructor(readonly code: string) { super(SAY[code] ?? 'Something went wrong. Please try again.'); } }
 export async function api<T = unknown>(path: string, body?: object): Promise<T> {

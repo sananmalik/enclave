@@ -67,6 +67,7 @@ export function againText(wait: number, now = Date.now()) {
 const LATER: Record<string, (wait: number) => string> = {
   code_wait: (wait) => `Wait ${Math.ceil(wait / 1000)} seconds, then ask for a code again.`,
   code_many: (wait) => `Too many codes were asked for. You can ask again ${againText(wait)}.`,
+  blocked_ip: (wait) => `Logging in from this internet connection is blocked. It opens again ${againText(wait)}. Try another connection, or ask the people who run this server.`,
   mail_limit: (wait) => `The server cannot send more emails right now. You can ask again ${againText(wait)}. Logging in and chatting work as usual.`,
 };
 /** Server ka inkaar, jo tafseel us ne di us ke sath. */

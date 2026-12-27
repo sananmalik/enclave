@@ -10,7 +10,7 @@ export function useAbout() {
   useEffect(() => { let on = true; api<About>('about').then((a) => { known = a; if (on) setAbout(a); }, () => {}); return () => { on = false; }; }, []);
   return about;
 }
-const Used = ({ name, n, most }: { name: string; n: number; most: number }) => (most
+export const Used = ({ name, n, most }: { name: string; n: number; most: number }) => (most
   ? <div className="space"><span>{name}</span><b>{number(n)} <small>of {number(most)}</small></b><Meter part={n / most} label={`Emails used: ${name}`} /></div>
   : <div className="line"><span>{name}</span><b>{number(n)}</b></div>);
 export function ServerPage() {
@@ -27,7 +27,7 @@ export function ServerPage() {
       <Card title="Backups" note={backup === null ? undefined : `A full copy every day. The last ${count(backupDays, 'day')} ${backupDays === 1 ? 'is' : 'are'} kept.`}>
         {backup === null ? <p className="soft">Backups are turned off. Set BACKUP_PATH on the server to turn them on.</p> : <>
           <p id="last-backup" className={`big-line${wrong ? ' bad' : ''}`}>{!backingUp && <Icon name={wrong ? 'warn' : backup ? 'check' : 'activity'} />}{backingUp ? 'Making a backup…' : backup ? timeText(backup) : 'No backup yet'}</p>
-          {backupFailed && !backingUp && <p className="bad">The last try did not finish. The reason is in the server's log.</p>}
+          {backupFailed && !backingUp && <p className="bad">The last try did not finish. The reason is in the <a href="#log">server log</a>.</p>}
           {backingUp && <span className="meter busy"><i style={{ '--part': '30%' } as CSSProperties} /></span>}
           <Button id="backup-now" icon="disk" disabled={backingUp} onClick={() => void run(async () => { await api('backup-now', {}); return 'The backup has started.'; })}>Back up now</Button>
           <p className="soft foot">A second backup on the same day replaces the first.</p></>}
@@ -41,7 +41,7 @@ export function ServerPage() {
           {mail.failed && <p id="mail-failed" className="big-line bad"><Icon name="warn" />The last email was not sent</p>}
           {mail.failed && <p className="bad">Resend said {mail.failed.why}, {timeText(mail.failed.at)}. Check the key, the domain and the limits on resend.com.</p>}
           <Used name="Today" n={mail.today} most={mail.daily} /><Used name="This month" n={mail.month} most={mail.monthly} />
-          <p className="soft foot">A day ends at midnight UTC, as Resend counts it.</p></>}
+          <p className="soft foot"><a href="#emails">See every email</a></p></>}
       </Card>
       <Card title="Running"><dl id="running" className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Card>
     </div>

@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest';
-import { agoText, canTouch, changeOf, csvOf, didText, greeting, initials, joinedIn, pickAccounts, sizeText, slotsFor, spanText, termsOf, ticksFor, valuesFor } from '../src/admin/facts';
-import type { Account, Day } from '../src/admin/server';
+import { describe, expect, it, test } from 'vitest';
+import { agoText, alertText, canTouch, changeOf, csvOf, didText, greeting, hoursText, initials, joinedIn, letterText, pickAccounts, sizeText, slotsFor, spanText, termsOf, ticksFor, valuesFor, whyText } from '../src/admin/facts';
+import { ipText, placeText, whatOf } from '../src/lib/watch';
+import type { Account, Alert, Day } from '../src/admin/server';
 
 const DAY = 86_400_000;
 const account = (username: string, more: Partial<Account> = {}): Account => ({ username, name: username, role: null, joined: null, activity: 'week', bytes: 0, suspended: false, until: null, why: null, ...more });
@@ -73,4 +74,35 @@ test('rokne ki muddat aur wajah, waqt ka andaza, salaam', () => {
   expect(didText(line(null, 'note'))).toBe('wrote a note about');
   expect([spanText(20_000), spanText(3 * 3_600_000), spanText(47 * 3_600_000), spanText(5 * DAY)]).toEqual(['1 minute', '3 hours', '47 hours', '5 days']);
   expect([2, 9, 14, 20].map(greeting)).toEqual(['Good night', 'Good morning', 'Good afternoon', 'Good evening']);
+});
+
+describe('kitabein: security, emails, ghanti', () => {
+  it('naya device alag dikhta hai, aur anjaan lafz par safha nahi toot-ta', () => {
+    expect(whatOf({ what: 'login', known: 1 })).toEqual(['Logged in', 'good']);
+    expect(whatOf({ what: 'login', known: 0 })).toEqual(['Logged in on a new device', 'note']);
+    expect(whatOf({ what: 'wrong', known: null })[1]).toBe('bad');
+    expect(whatOf({ what: 'constructor', known: null })).toEqual(['constructor', 'note']);
+  });
+  it('pata aur mulk', () => {
+    expect([ipText('203.0.113.9'), ipText('2001:db8:1:2'), ipText('')]).toEqual(['203.0.113.9', '2001:db8:1:2::/64', 'Not known']);
+    expect([placeText('PK'), placeText('T1'), placeText(null)]).toEqual(['Pakistan', 'Tor network', null]);
+  });
+  it('ghanti ki likhai', () => {
+    const now = 1_800_000_000_000;
+    const say = (a: Alert, device = '') => alertText(a, 'ali', (u) => u.toUpperCase(), device, now);
+    expect(say({ key: 'k', kind: 'ip', ip: '203.0.113.9', place: 'DE', n: 30, accounts: 3, first: now - 660_000, last: now - 60_000 })).toEqual(['30 wrong passwords from 203.0.113.9', 'Germany, on 3 accounts, in 10 minutes. Last one: 1 min ago.']);
+    expect(say({ key: 'k', kind: 'ip', ip: '203.0.113.9', place: null, n: 30, accounts: 0, first: now, last: now })[1]).toBe('For usernames that do not exist, within a minute. Last one: just now.');
+    expect(say({ key: 'k', kind: 'account', username: 'sara', n: 20, places: 4, first: now, last: now })).toEqual(['20 wrong passwords for SARA', 'From 4 addresses, within a minute. Last one: just now. None of them opened the account.']);
+    expect(say({ key: 'k', kind: 'team', username: 'ali', what: 'login', ip: '203.0.113.9', place: null, device: null, last: now }, 'Chrome on Windows')).toEqual(['You logged in on a new device', 'Chrome on Windows, 203.0.113.9, just now. If this was not you, change your password now.']);
+    expect(say({ key: 'k', kind: 'team', username: 'sara', what: 'reset', ip: '203.0.113.9', place: null, device: null, last: now }, 'x')[0]).toBe('SARA set a new password with a code by email');
+  });
+  it('log: roka hua pata. 30 din baad server pata mita deta hai, tab bhi line parhi jati hai', () => {
+    const l = { id: 1, ts: 1, who: 'ali', what: 'block-ip', target: null, more: '{"ip":"2001:db8:1:2","hours":168,"why":"spam"}' };
+    expect([didText(l), termsOf(l), termsOf({ ...l, more: null }), termsOf({ ...l, more: 'x' })]).toEqual(['blocked an internet address', '2001:db8:1:2::/64. For 7 days. spam', null, null]);
+    expect(hoursText(1)).toBe('1 hour');
+  });
+  it('emails', () => {
+    expect([letterText('reset'), letterText('toString')]).toEqual(['Code for a new password', 'toString']);
+    expect([whyText('422 validation_error'), whyText('no answer'), whyText('403'), whyText('500'), whyText('418')]).toEqual(['Resend did not accept this address.', 'Resend did not answer.', 'Resend refused the key or the domain.', 'Resend had a problem of its own.', 'Resend refused the email.']);
+  });
 });

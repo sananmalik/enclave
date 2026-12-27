@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
+import { createLogs, faultText, KEEP_DAYS, MOST_BLOCKS, netOf, readNet } from './logs.js';
 import { createMailer, isEmail, maskEmail, tidyEmail } from './mail.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 import { createUpdates, version } from './updates.js';
@@ -78,16 +79,6 @@ const checkSealed = (v) => {
   return { cid: v.cid, box: v.box, keys: JSON.stringify(v.keys) };
 };
 
-const v4 = (ip) => /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip)?.[1];
-/** Aik ghar ko IPv6 mein arbon pate milte hain, pehla aadha (/64) sab ka aik hota hai: isi ko aik jagah ginte hain. */
-export function netOf(ip) {
-  const s = String(ip ?? '').split('%')[0];
-  if (v4(s) || !s.includes(':')) return v4(s) ?? s.slice(0, 64);
-  const [head, tail] = s.toLowerCase().split('::');
-  const [a, b] = [head, tail ?? ''].map((p) => (p ? p.split(':') : []));
-  const all = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
-  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '').slice(0, 4)).join(':');
-}
 /** Us se bara hissa (/48), jo aik hi grahak ko mil sakta hai. IPv4 waisa hi rehta hai. */
 const wideOf = (net) => (net.includes(':') ? `${net.split(':').slice(0, 3).join(':')}|48` : net);
 
@@ -102,6 +93,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (!cache.has(sql)) cache.set(sql, db.prepare(sql));
     return cache.get(sql);
   };
+
+  const logs = createLogs(q);
+  /** Terminal mein bhi, aur portal ke Server log mein bhi. */
+  const report = (level, area, text) => { log(text); logs.server(level, area, text); };
+  const fault = (e, area = 'server') => { log('server error:', e); logs.server('error', area, faultText(e)); };
 
   // Kayi tabdeeliyan ek sath: disk par ek hi dafa likhna parta hai, har line par alag nahi.
   // Andar await ya push na ho: khabar tab jaye jab baat disk par mehfooz ho chuki.
@@ -173,7 +169,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     expiring.unref();
   };
   /** Waqt par khud chalne wale kaam: aik dafa ki ghalti (disk bhar gayi waghera) se poora server band na ho. */
-  const safely = (work) => { try { work(); } catch (e) { log('server error:', e); } };
+  const safely = (work) => { try { work(); } catch (e) { fault(e); } };
   // Assigned after the live-connection registry is initialized.
   let closeExpiredSessions = () => {};
   /** Jin ki sazaa ka waqt poora hua woh khud khul jate hain. */
@@ -200,6 +196,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM days WHERE day < ?').run(dayOf(now - GRAPH_DAYS * DAY));
     q('DELETE FROM codes WHERE ts < ?').run(now - DAY); // din bhar rehte hain: usi se ginte hain ke aik account ko kitne gaye
     q('DELETE FROM mails WHERE day < ?').run(utcDay(now - 40 * DAY));
+    logs.tidy();
+    if (diskFree() + minFreeMb * MB < 1000 * MB) logs.server('warning', 'disk', 'Less than 1 GB is free on the disk.', DAY);
     tidyLog(db);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
     for (const [k, p] of portals) if (p.until < now) portals.delete(k);
@@ -210,7 +208,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const portals = new Map(); // login (session) -> { who, until: portal kab tak khula, seen: aakhri request }. Sirf memory mein: server dobara chale to phir password
   const startedAt = Date.now();
-  const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
+  const attempts = new Map(); // ginti sirf memory mein. Disk par IP sirf login ke waqt, 30 din ke liye (logs.js)
   // A body can take a while to arrive. Count its reserved space until its file row is written,
   // so parallel uploads cannot all pass the quota check against the same free space.
   let reservedFileBytes = 0;
@@ -312,11 +310,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       backup = startBackup({ dbPath, filesPath, dir: backupPath, keep: backupDays });
       await backup.done;
       backupFailed = false;
-      log('Backup done.');
+      report('info', 'backup', 'Backup done.');
     } catch (e) {
       retryAt = Date.now() + 60 * 60_000;
       backupFailed = true;
-      if (!closing) log(`BACKUP FAILED: ${e.message}. Trying again in an hour.`);
+      if (!closing) report('error', 'backup', `BACKUP FAILED: ${e.message}. Trying again in an hour.`);
     } finally { backup = null; }
   };
   const backupIfDue = () => backUp();
@@ -421,7 +419,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint);
     } else if (answer !== 'ok' && Date.now() - refusedAt > 3_600_000) {
       refusedAt = Date.now();
-      log(`Notifications: ${new URL(s.endpoint).hostname} said ${answer}. Is the clock of this server right?`);
+      report('warning', 'notifications', `Notifications: ${new URL(s.endpoint).hostname} said ${answer}. Is the clock of this server right?`);
     }
     return answer;
   }, () => {
@@ -466,6 +464,19 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const fwd = trustProxy && req.headers['x-forwarded-for'];
     return netOf(fwd ? fwd.split(',').at(-1).trim() : req.socket.remoteAddress);
   };
+  /** Portal ke Security log mein aik line. Mulk Cloudflare batata hai, khud kisi se nahi poochte. */
+  const watch = (req, what, username = null, known = null) => logs.security(what, {
+    username, known, ip: clientIp(req), device: String(req.headers['user-agent'] ?? '').slice(0, 200) || null,
+    place: (trustProxy && /^(?!XX)([A-Z]{2}|T1)$/.exec(req.headers['cf-ipcountry'] ?? '')?.[1]) || null,
+  });
+  /** Portal se roka hua pata: login, naya account aur codes band. Jo pehle se andar hain un par asar nahi: mobile internet par bohat log aik hi pate se aate hain. */
+  const refuseBlocked = (req) => {
+    const ip = clientIp(req);
+    const until = logs.blockOf(ip);
+    if (!until) return;
+    if (!tries(`refused|${ip}`)) { limit(`refused|${ip}`, Infinity, 3_600_000); watch(req, 'refused'); }
+    fail(403, 'blocked_ip', { wait: until - Date.now() });
+  };
   // ---------- login ki koshishein ----------
   // Sirf ghalat koshish ginti hai. Teen ghere: yeh jagah, yeh jagah is account par, aur poora account.
   const tries = (key) => { const a = attempts.get(key); return a && a.reset >= Date.now() ? a.n : 0; };
@@ -477,11 +488,18 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const [, id, mark] = /(?:^|;\s*)dev=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie ?? '') ?? [];
     return id && timingSafeEqual(Buffer.from(mark), Buffer.from(deviceMark(username, id))) ? id : null;
   };
+  /** Aisa account na ho to log mein naam nahi jata: log kabhi ghalti se password wahan likh dete hain. */
+  const realName = (username) => q('SELECT username FROM users WHERE username = ?').get(username)?.username ?? null;
   /** Rokta hai ya chup rehta hai. Jawab: ghalat nikle to kin khanon mein likhna hai. */
   const mayTry = (req, username) => {
     const device = deviceOf(req, username);
+    const hold = () => { // har 15 minute mein aik line, har koshish par nahi
+      const key = `held|${clientIp(req)}`;
+      if (!tries(key)) { missed(key); watch(req, 'held', realName(username)); }
+      fail(429, 'too_many');
+    };
     if (device) {
-      if (tries(`login-device|${device}`) >= 10) fail(429, 'too_many');
+      if (tries(`login-device|${device}`) >= 10) hold();
       return [`login-device|${device}`];
     }
     const near = clientIp(req);
@@ -490,14 +508,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     // Account par bohat koshishein ho rahi hon to har nayi jagah ko kam mauqe, magar band nahi: warna koi bhi malik ko bahar rakh sakta tha.
     const each = all >= 60 ? 3 : 10;
     if (all >= 1000 || tries(`login-ip|${near}`) >= 60 || tries(`login-ip|${wide}`) >= 240
-      || tries(`login|${username}|${near}`) >= each || tries(`login|${username}|${wide}`) >= each * 3) fail(429, 'too_many');
+      || tries(`login|${username}|${near}`) >= each || tries(`login|${username}|${wide}`) >= each * 3) hold();
     return [`login|${username}`, ...new Set([`login-ip|${near}`, `login-ip|${wide}`, `login|${username}|${near}`, `login|${username}|${wide}`])];
   };
   /** Andar aa chuke shakhs se password dobara poochna. Bahar walon ki ghalat koshishein yahan nahi lagtin. */
-  const confirmPassword = (me, authKey) => {
+  const confirmPassword = (me, authKey, req) => {
     if (tries(`confirm|${me.username}`) >= 20) fail(429, 'too_many');
     if (isB64(authKey, 32) && timingSafeEqual(sha256(authKey), Buffer.from(me.auth_hash))) return;
     missed(`confirm|${me.username}`);
+    watch(req, 'wrong-again', me.username);
     fail(403, 'bad_password');
   };
   const sessionHash = (req) => {
@@ -767,6 +786,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
       q('UPDATE reports SET taken = NULL WHERE taken = ?').run(username);
       q('DELETE FROM users WHERE username = ?').run(username);
+      logs.forget(username);
       return files;
     }));
     textOf.delete(username);
@@ -775,7 +795,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   // ---------- email ----------
-  const mailer = createMailer(mail, log);
+  const mailer = createMailer(mail, (text) => report('warning', 'email', text));
   const mailed = () => {
     const day = utcDay(Date.now());
     return { today: q('SELECT sent FROM mails WHERE day = ?').get(day)?.sent ?? 0, month: q('SELECT COALESCE(SUM(sent), 0) n FROM mails WHERE day >= ?').get(`${day.slice(0, 8)}01`).n };
@@ -786,12 +806,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const sendMail = async (kind, to, facts) => {
     const day = utcDay(Date.now());
     q('INSERT INTO mails VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET sent = sent + 1').run(day);
-    const gone = await mailer.send(kind, to, facts, token(16));
-    if (!gone && !closing) q('UPDATE mails SET sent = sent - 1 WHERE day = ?').run(day);
+    let why = null;
+    const gone = await mailer.send(kind, to, facts, token(16), (w) => { why = w; });
+    if (closing) return gone;
+    if (!gone) q('UPDATE mails SET sent = sent - 1 WHERE day = ?').run(day);
+    logs.mail(kind, facts.who || null, maskEmail(to), why);
     return gone;
   };
   /** Khabar (password badla, email badli): na ja sake to kaam nahi rukta. */
-  const notice = (kind, to, facts) => { if (mailer.on && to && mayMail(true)) sendMail(kind, to, facts).catch((e) => log('server error:', e)); };
+  const notice = (kind, to, facts) => { if (mailer.on && to && mayMail(true)) sendMail(kind, to, facts).catch((e) => fault(e, 'email')); };
   const noMoreToday = (must) => { // kab dobara: aglay din (UTC), ya maheene ki hadd ho to aglay maheene
     const now = new Date(Date.now());
     const day = roomFor(mailed().month, mailer.monthly, must) ? [now.getUTCMonth(), now.getUTCDate() + 1] : [now.getUTCMonth() + 1, 1];
@@ -836,7 +859,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const row = ticketRow(kind, ticket);
     q('UPDATE codes SET tries = tries + 1 WHERE ticket = ?').run(row.ticket);
     const good = typeof code === 'string' && /^\d{6}$/.test(code) && timingSafeEqual(codeHash(ticket, code), row.code ? Buffer.from(row.code) : Buffer.alloc(32));
-    if (!good) fail(403, 'bad_code', { left: CODE_TRIES - 1 - row.tries });
+    if (!good) { watch(req, 'wrong-code', row.username); fail(403, 'bad_code', { left: CODE_TRIES - 1 - row.tries }); }
     spent(row);
     return row;
   };
@@ -940,6 +963,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q(`INSERT INTO users (username, name, is_admin, role, salt, auth_hash, public_key, wrapped_key, joined, email)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(username, name, isFirst ? 1 : 0, isFirst ? 'owner' : null, salt, sha256(authKey), publicKey, wrappedKey, Date.now(), email);
+      watch(req, 'signup', username);
       startSession(req, res, username);
       if (found) q('DELETE FROM invites WHERE hash = ?').run(found.hash);
       if (found?.inviter && friendsOf(found.inviter).length < MAX_CONTACTS) befriend(username, found.inviter);
@@ -953,9 +977,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       endSuspensions();
       const u = q('SELECT * FROM users WHERE username = ?').get(username);
       const ok = timingSafeEqual(sha256(authKey), u ? Buffer.from(u.auth_hash) : Buffer.alloc(32));
-      if (!u || !ok) { wrong.forEach(missed); fail(401, 'bad_login'); }
-      if (u.suspended) fail(403, 'suspended', { until: u.suspended_until, why: u.suspended_why }); // sahi password ke baad hi: warna koi bhi pooch leta ke kaun roka hua hai
+      if (!u || !ok) { wrong.forEach(missed); watch(req, 'wrong', u?.username); fail(401, 'bad_login'); }
+      if (u.suspended) { watch(req, 'suspended', username); fail(403, 'suspended', { until: u.suspended_until, why: u.suspended_why }); } // sahi password ke baad hi: warna koi bhi pooch leta ke kaun roka hua hai
       limit(`signin|${username}`, 60); // sahi password: sirf be-hisaab sessions na banein
+      watch(req, 'login', username, !!deviceOf(req, username));
       startSession(req, res, username);
       return { publicKey: u.public_key, wrappedKey: u.wrapped_key };
     },
@@ -985,7 +1010,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!u?.email || accountFull(u.username, known ?? null)) return { ticket: newTicket('reset', { device: known ?? null }) };
       const code = newCode();
       const ticket = newTicket('reset', { username: u.username, device: known ?? null, code });
-      setImmediate(() => { if (!closing) sendMail('reset', u.email, { who: u.username, code }).then((gone) => { if (!gone && !closing) q('UPDATE codes SET code = NULL WHERE ticket = ?').run(sha256(ticket)); }).catch((e) => log('server error:', e)); }); // na gayi: ginti mein nahi
+      setImmediate(() => { if (!closing) sendMail('reset', u.email, { who: u.username, code }).then((gone) => { if (!gone && !closing) q('UPDATE codes SET code = NULL WHERE ticket = ?').run(sha256(ticket)); }).catch((e) => fault(e, 'email')); }); // na gayi: ginti mein nahi
       return { ticket };
     },
     /** Code sahi: naye password ki ijazat, aur is device par rakhi hui chabi ka doosra aadha. */
@@ -1020,6 +1045,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       });
       for (const [k, p] of portals) if (p.who === u.username) portals.delete(k);
       for (const ws of sockets.get(u.username) ?? []) if (!here || !ws.sessionHash.equals(here)) ws.close(4001);
+      watch(req, 'reset', u.username);
       if (!here) startSession(req, res, u.username);
       if (over) {
         dropFiles(over.files);
@@ -1432,7 +1458,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     // Naya password: wohi secret key naye password se lock. Baqi devices se log out.
     'POST /api/password'({ me, req, body }) {
-      confirmPassword(me, body.authKey);
+      confirmPassword(me, body.authKey, req);
       const { salt, newAuthKey, wrappedKey } = body;
       if (!isB64(salt, 16) || !isB64(newAuthKey, 32) || !isB64Max(wrappedKey, 200)) fail(400, 'bad_request');
       q('UPDATE users SET salt = ?, auth_hash = ?, wrapped_key = ? WHERE username = ?').run(salt, sha256(newAuthKey), wrappedKey, me.username);
@@ -1442,6 +1468,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       for (const ws of sockets.get(me.username) ?? []) if (!ws.sessionHash.equals(mine)) ws.close(4001);
       q('UPDATE codes SET expires = 0 WHERE username = ?').run(me.username);
       q('DELETE FROM shares WHERE username = ? AND session IS NOT ?').run(me.username, mine);
+      watch(req, 'password', me.username);
       notice('password', me.email, { who: me.username });
       return { ok: true, loggedOut: others.length };
     },
@@ -1452,7 +1479,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!mailer.on) fail(404, 'not_found');
       const email = tidyEmail(body.email);
       if (!isEmail(email)) fail(400, 'bad_email');
-      confirmPassword(me, body.authKey);
+      confirmPassword(me, body.authKey, req);
       if (email === me.email) fail(400, 'same_email');
       const uncount = paced(req, `email|${me.username}`);
       return codeTo('email', email, me.username).catch((e) => { uncount(); throw e; });
@@ -1462,6 +1489,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (row.username !== me.username || q('SELECT 1 FROM users WHERE email = ?').get(row.email)) fail(400, 'code_over');
       q('UPDATE users SET email = ? WHERE username = ?').run(row.email, me.username);
       q('UPDATE codes SET expires = 0 WHERE username = ?').run(me.username); // purane pate par gaya hua code ab nahi chalta
+      watch(req, 'email', me.username);
       notice('moved', me.email, { who: me.username, to: maskEmail(row.email) });
       push(me.username, { type: 'chats' });
       return { email: row.email };
@@ -1484,6 +1512,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const list = q('SELECT hash, created, device, expires FROM sessions WHERE username = ? AND expires > ? ORDER BY COALESCE(created, 0) DESC').all(me.username, Date.now());
       return { devices: list.map((s) => ({ id: Buffer.from(s.hash).toString('hex').slice(0, 16), created: s.created, device: s.device, current: Buffer.from(s.hash).equals(mine) })) };
     },
+    /** Apne account ka haal: kab kahan se login hua, ghalat password, badla hua password. */
+    'GET /api/my-log': ({ me }) => ({ rows: logs.mine(me.username), days: KEEP_DAYS }),
     // Aik device (id) ya apne ke ilawa sab (others) se log out. Apna device logout se hota hai.
     'POST /api/device-end'({ me, req, body }) {
       const mine = sessionHash(req);
@@ -1780,8 +1810,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { sent: service.length + answers.filter((a) => a === 'ok' || a === 'later').length, refused: answers.find((a) => typeof a === 'number') };
     },
 
-    'POST /api/delete-account'({ me, body }) {
-      confirmPassword(me, body.authKey);
+    'POST /api/delete-account'({ me, req, body }) {
+      confirmPassword(me, body.authKey, req);
       if (me.role === 'owner') fail(400, 'owner_stays'); // pehle kisi aur ko owner banaye
       eraseUser(me.username);
       return { ok: true };
@@ -1790,8 +1820,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     // ---------- admin ka portal ----------
     'POST /api/admin-open'({ me, req, body }) {
       mustBe(me, 'moderator');
-      confirmPassword(me, body.authKey);
+      confirmPassword(me, body.authKey, req);
       openPortal(portalOf(req), me);
+      watch(req, 'portal', me.username);
       return { ok: true };
     },
     'POST /api/admin-close'({ me, req }) {
@@ -1803,7 +1834,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'GET /api/admin'({ me, req }) {
       requireStaff(me, req);
       safely(countDay); // taake graph mein aaj abhi tak ka ho
-      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, u.suspended_until, u.suspended_why, u.email IS NOT NULL AS mail, COALESCE(f.n, 0) AS bytes
+      const accounts = q(`SELECT u.username, u.name, u.role, u.joined, u.last_seen, u.hide_presence, u.suspended, u.suspended_until, u.suspended_why, u.email, COALESCE(f.n, 0) AS bytes
                           FROM users u LEFT JOIN (SELECT owner, SUM(size) AS n FROM files GROUP BY owner) f ON f.owner = u.username`).all();
       const free = diskFree() + minFreeMb * MB;
       let last = null; // null: backup band hai. 0: abhi tak koi nahi bana
@@ -1811,7 +1842,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return {
         role: me.role, users: accounts.length, maxUsers, version,
         accounts: accounts.map((u) => ({
-          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended, until: u.suspended_until, why: u.suspended_why, ...(mailer.on && { mail: !!u.mail }),
+          username: u.username, name: u.name, role: u.role, joined: u.joined, activity: activityOf(u), bytes: u.bytes, suspended: !!u.suspended, until: u.suspended_until, why: u.suspended_why, ...(mailer.on && { mail: rankOf(me) < RANK.admin ? !!u.email : !!u.email && maskEmail(u.email) }),
         })),
         online: [...sockets.keys()].filter(isOnline).length, here: inPortal(),
         notes: q('SELECT n.id, n.username, n.who, n.text, n.ts, u.role FROM staff_notes n JOIN users u USING (username) ORDER BY n.id DESC').all().filter((n) => mayRead(me, n)).map(({ role, ...n }) => n),
@@ -1827,6 +1858,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS,
           mail: mailer.on ? { ...mailed(), daily: mailer.daily, monthly: mailer.monthly, failed: mailer.failed() } : null,
           log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 500').all(),
+          alerts: logs.alerts(), faults: logs.faults(), blocks: logs.blocks(), keepDays: KEEP_DAYS, myIp: clientIp(req),
+          oneAddress: !trustProxy && !!req.headers['x-forwarded-for'], // aage proxy hai magar server ko bataya nahi: sab log aik hi pate se aate dikhte hain
         },
       };
     },
@@ -1838,6 +1871,48 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         people: [me.username, ...visibleTo(me.username)].filter((u) => !blocked.has(u)).map((u) => q('SELECT username, public_key, profile FROM users WHERE username = ?').get(u))
           .filter((u) => u?.profile).map((u) => ({ username: u.username, publicKey: u.public_key, profile: sealedFor(me.username, JSON.parse(u.profile)) })),
       };
+    },
+    // Teenon kitabein safha safha: ?page, ?q (dhoond), ?kind. IP address hain, is liye moderator ko nahi.
+    'GET /api/admin-security'({ me, req, url }) { requireStaff(me, req, 'admin'); return logs.securityPage(url); },
+    'GET /api/admin-server-log'({ me, req, url }) { requireStaff(me, req, 'admin'); return logs.serverPage(url); },
+    'GET /api/admin-mails'({ me, req, url }) { requireStaff(me, req, 'admin'); return logs.mailPage(url); },
+    /** Is pate se login, naye account aur codes band, itne ghante. Apna pata nahi, aur na us ka jis par mera hukm nahi chalta: warna admin owner ko bahar rakh deta. */
+    'POST /api/block-ip'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const ip = readNet(body.ip) ?? fail(400, 'bad_ip');
+      if (![1, 24, 168, 720].includes(body.hours)) fail(400, 'bad_request');
+      const why = (typeof body.why === 'string' && body.why.replace(/\s+/g, ' ').trim()) || null;
+      if (why && why.length > MAX_WHY) fail(400, 'too_long');
+      if (ip === clientIp(req)) fail(400, 'own_ip');
+      if (logs.usersAt(ip).some((u) => u !== me.username && rankOf(q('SELECT role FROM users WHERE username = ?').get(u) ?? {}) >= rankOf(me))) fail(403, 'team_ip');
+      if (!logs.blockOf(ip) && logs.blocks().length >= MOST_BLOCKS) fail(400, 'too_many_blocks');
+      logs.block(ip, Date.now() + body.hours * 3_600_000, me.username, why);
+      noteDown(me, 'block-ip', null, JSON.stringify({ ip, hours: body.hours, why }));
+      return { ok: true };
+    },
+    'POST /api/unblock-ip'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const ip = readNet(body.ip) ?? fail(400, 'bad_ip');
+      if (logs.unblock(ip)) noteDown(me, 'unblock-ip', null, JSON.stringify({ ip }));
+      return { ok: true };
+    },
+    /** Khatre ki ghanti dekh li: sab ke liye hat jati hai, aur wohi baat phir ho to wapas aati hai. */
+    'POST /api/alert-seen'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const alert = logs.alerts().find((a) => a.key === body.key);
+      if (!alert) return { ok: true };
+      logs.seen(alert.key);
+      noteDown(me, 'seen', alert.username ?? null, JSON.stringify({ kind: alert.kind, ip: alert.kind === 'ip' ? alert.ip : null }));
+      return { ok: true };
+    },
+    /** Poora email pata sirf owner ko, aik aik kar ke, aur har dafa log mein. */
+    'POST /api/show-email'({ me, req, body }) {
+      requireStaff(me, req, 'owner');
+      const u = isUsername(body.username) && q('SELECT username, email FROM users WHERE username = ?').get(body.username);
+      if (!u) fail(404, 'no_user');
+      if (!u.email) fail(404, 'no_email');
+      noteDown(me, 'show-email', u.username);
+      return { email: u.email };
     },
     /** Rokna: account aur us ka sab kuch waisa hi rehta hai, bas wapas ijazat milne tak login nahi. */
     'POST /api/suspend'({ me, req, body }) {
@@ -1974,7 +2049,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     /** Server kisi aur ke hawale. Password dobara, kyunke yeh wapas sirf naya owner kar sakta hai. Dene wala admin rehta hai. */
     'POST /api/hand-over'({ me, req, body }) {
       requireStaff(me, req, 'owner');
-      confirmPassword(me, body.authKey);
+      confirmPassword(me, body.authKey, req);
       const u = requireOther(me, body.username);
       if (u.suspended) fail(400, 'is_suspended');
       together(() => { setRole(me.username, 'admin'); setRole(u.username, 'owner'); });
@@ -2094,9 +2169,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return body;
   };
 
-  const failed = (e) => {
+  const failed = (e, what) => {
     if (e instanceof HttpError) return [e.status, { ...e.more, error: e.code }];
-    log('server error:', e);
+    fault(e, what);
     return [500, { error: 'server' }];
   };
   const handleApi = async (req, res, url) => {
@@ -2108,7 +2183,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       ctx.body = await readBody(req);
     }
     if (key === 'GET /api/file') return download(res, currentUser(req) || fail(401, 'signed_out'), url);
-    if (Object.hasOwn(open, key)) return open[key](ctx);
+    if (Object.hasOwn(open, key)) {
+      if (req.method === 'POST' && key !== 'POST /api/logout') refuseBlocked(req);
+      return open[key](ctx);
+    }
     if (!Object.hasOwn(secured, key)) fail(404, 'not_found');
     ctx.me = currentUser(req) || fail(401, 'signed_out');
     return secured[key](ctx);
@@ -2125,7 +2203,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       try {
         out = await handleApi(req, res, url);
       } catch (e) {
-        [status, out] = failed(e);
+        [status, out] = failed(e, url.pathname.slice(1));
       }
       if (res.headersSent) return; // file download khud jawab bhejta hai
       let body = Buffer.from(JSON.stringify(out));
@@ -2169,7 +2247,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!LIVE.includes(url.pathname.slice(5)) || !Object.hasOwn(secured, key)) fail(404, 'not_found');
       const me = currentUser(req) || fail(401, 'signed_out');
       data = await secured[key]({ me, req, url, body: m.body });
-    } catch (e) { [status, data] = failed(e); }
+    } catch (e) { [status, data] = failed(e, 'live connection'); }
     const text = JSON.stringify({ type: 'answer', id: m.id, status, data });
     const out = m.zip && text.length > 1400 ? await promisify(gzip)(text) : text;
     if (ws.readyState === 1) ws.send(out);
@@ -2250,7 +2328,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   }, 30_000);
   heartbeat.unref();
 
+  // Shuru aur band hona bhi log mein. Pichhli dafa "Stopped" na likha gaya ho to server gira tha, ya bijli gayi.
+  const kept = (key) => q('SELECT value FROM meta WHERE key = ?').get(key)?.value;
+  const before = kept('last_version');
+  if (kept('running') === 'yes') logs.server('error', 'server', 'The server did not close properly last time: a crash, a power cut, a forced restart, or a restored backup.', 0);
+  logs.server('info', 'server', before && before !== version ? `Started, updated from version ${before} to ${version}.` : `Started, version ${version}.`, 0);
+  q("INSERT OR REPLACE INTO meta VALUES ('running', 'yes'), ('last_version', ?)").run(version);
   const close = () => new Promise((resolve) => {
+    if (!closing) safely(() => { logs.server('info', 'server', 'Stopped.', 0); q("UPDATE meta SET value = 'no' WHERE key = 'running'").run(); });
     closing = true;
     const stopped = backup?.stop();
     clearInterval(sweeper);
@@ -2264,7 +2349,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, close };
+  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, crashed: (e) => logs.server('error', 'server', `CRASHED: ${faultText(e)}`, 0), close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -2296,6 +2381,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       console.log(`\nInvite code for the first (admin) account:\n\n    ${app.firstInvite}\n`);
     }
   });
+  process.on('uncaughtExceptionMonitor', (e) => app.crashed(e)); // sirf likhta hai: server waise hi rukta aur dobara chalta hai
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => app.close().then(() => process.exit(0)));
 }
 

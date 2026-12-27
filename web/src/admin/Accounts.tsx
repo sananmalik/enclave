@@ -3,6 +3,7 @@ import type { Role } from '../types';
 import { useDeeds } from './deeds';
 import { ACTIVE, agoText, canTouch, count, dateText, FILTERS, number, pickAccounts, RANK, ROLES, sizeText, timeText, type Filter, type Sort } from './facts';
 import { Line } from './Activity';
+import { AccountLog, Email } from './Logs';
 import { api } from './server';
 import { Button, Card, Empty, Face, Here, Icon, Person, RoleTag, saveCsv, Status, Tabs, useDesk } from './ui';
 
@@ -68,7 +69,7 @@ export function Accounts() {
         {!all.length && <Empty icon="search" title="No accounts match">Try another name, or choose All.</Empty>}
         {pages > 1 && <div className="pager"><span className="soft">{number(at * PER_PAGE + 1)} to {number(at * PER_PAGE + shown.length)} of {number(all.length)}</span><Button id="before" icon="left" disabled={!at} onClick={() => setPage(at - 1)}>Previous</Button><Button id="after" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next<Icon name="right" /></Button></div>}
       </Card>
-      <p className="soft foot">Photos are encrypted, so they appear only for people in your own contacts and groups. Messages, contacts, groups and devices are never shown here.</p>
+      <p className="soft foot">Photos are encrypted, so they appear only for people in your own contacts and groups. Messages, contacts and groups are never shown here.</p>
     </>
   );
 }
@@ -88,7 +89,7 @@ export function Drawer({ username, close }: { username: string; close(): void })
   const log = data.server?.log.filter((l) => l.target === username).slice(0, 5) ?? [];
   const facts: [string, React.ReactNode][] = [
     ['Status', <Status key="s" suspended={a.suspended} />], ['Created', a.joined ? dateText(a.joined) : 'Not recorded'], ['Last active', a.activity ? ACTIVE[a.activity] : 'Not known'],
-    ['Files', sizeText(a.bytes)], ['Reports', number(reports.length)], ...(a.mail === undefined ? [] : [['Email for a new password', a.mail ? 'Added' : 'Not added'] as [string, string]]),
+    ['Files', sizeText(a.bytes)], ['Reports', number(reports.length)], ...(a.mail === undefined ? [] : [['Email', typeof a.mail === 'string' ? <Email key="e" username={username} hint={a.mail} /> : a.mail ? 'Added' : 'Not added'] as [string, React.ReactNode]]),
   ];
   return (
     <dialog ref={box} id="drawer" className="drawer" aria-labelledby="drawer-name" onCancel={(e) => { e.preventDefault(); close(); }} onPointerDown={(e) => { if (e.target === box.current && e.clientX < box.current.getBoundingClientRect().left) close(); }}>
@@ -106,6 +107,7 @@ export function Drawer({ username, close }: { username: string; close(): void })
         {RANK[data.role] >= RANK.admin && <Button icon="bin" id="one-delete" kind="danger" onClick={() => void deeds.remove(username)}>Delete account</Button>}
       </section> : <p className="soft foot">{username === me ? 'This is your own account.' : 'You cannot change this account: its role is the same as yours or higher.'}</p>}
       {username !== me && (may || data.role === 'owner') && <Notes username={username} />}
+      {data.server && <AccountLog username={username} />}
       {reports.length > 0 && <section><h3>Reports</h3><ul className="rows">{reports.map((r) => <li key={r.id}><span className="who"><span dir="auto">{r.reason}</span><small>By {r.reporter}, {agoText(r.ts)}</small></span></li>)}</ul></section>}
       {log.length > 0 && <section><h3>History</h3><ul className="rows">{log.map((l) => <li key={l.id}><Line line={l} /><span className="soft">{agoText(l.ts)}</span></li>)}</ul></section>}
     </dialog>
