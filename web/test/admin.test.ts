@@ -2,6 +2,7 @@ import { describe, expect, it, test } from 'vitest';
 import { agoText, alertText, canTouch, changeOf, csvOf, didText, greeting, hoursText, initials, letterText, busiest, gridOf, hourText, partText, ranksOf, sizeText, slotsBefore, slotsFor, spanText, sumIn, termsOf, ticksFor, valuesFor, whyText } from '../src/admin/facts';
 import { ipText, placeText, whatOf } from '../src/lib/watch';
 import { cellText, csvText, levelOf, tableOf, type Paper } from '../src/admin/paper';
+import { askText, graphsOf, healthOf, joined, msText, partOf, ramText, type Live, type Point } from '../src/admin/live';
 import type { Account, Alert, Day } from '../src/admin/server';
 
 const DAY = 86_400_000;
@@ -131,4 +132,59 @@ test('file: har graph table bhi hai, aur CSV mein number aur tareekh saaf', () =
   const graph = tableOf({ kind: 'graph', title: 'G', note: '', bars: true, unit: 'number', slots: slotsFor('week', '2026-12-27'), series: [{ name: 'A', look: 'main', values: [null, 1, 2, 3, 4, 5, 6] }] });
   expect([graph.columns.map((c) => c.label), graph.rows.length, graph.rows[0]![1], graph.rows[6]![1]]).toEqual([['When', 'A'], 7, null, 6]);
   expect([levelOf(0, 9), levelOf(1, 900), levelOf(900, 900), cellText(1234, 'number')]).toEqual([0, 1, 4, '1,234']);
+});
+
+// ---------- live monitor ----------
+const MINUTE = 60_000;
+const sample = (ts: number, more: Partial<Record<number, number | null>> = {}): Point => Object.assign([ts, 0.02, 0.2, 90e6, 2 * 2 ** 30, 4, 0, 12, 40, 6] as Point, more);
+const liveOf = (points: Point[], more: Partial<Live> = {}): Live => ({ every: 5000, cores: 4, total: 8 * 2 ** 30, points, slow: [], started: 1, online: 3, ...more });
+const run = (n: number, end: number, more: Partial<Record<number, number | null>> = {}) => Array.from({ length: n }, (_, i) => sample(end - (n - 1 - i) * 5000, more));
+describe('live monitor', () => {
+  const end = Date.UTC(2026, 11, 27, 9, 30, 20);
+  it('naye namoone jurte hain, dohraye nahi jate, aur server dobara chale to purane hat jate hain', () => {
+    const old = liveOf(run(700, end));
+    const more = joined(old, liveOf(run(30, end + 100_000)));
+    expect([more.points.length, more.points.at(-1)![0], new Set(more.points.map((p) => p[0])).size]).toEqual([720, end + 100_000, 720]);
+    expect(joined(old, liveOf(run(2, end + 10_000), { started: 2 })).points.length).toBe(2);
+    expect(joined(old, liveOf([])).points).toEqual(old.points);
+  });
+  it('sab theek: koi shikayat nahi, aur number aakhri minute ke', () => {
+    const { tiles, troubles } = healthOf(liveOf(run(720, end)));
+    expect(troubles).toEqual([]);
+    expect(tiles.map((t) => [t.value, t.note, t.bad])).toEqual([['20%', 'Enclave uses 2%', false], ['25%', '2 GB of 8 GB', false], ['48', '2,880 in the last hour', false], ['12 ms', 'Slowest 5%: 40 ms', false], ['0', 'In the last hour', false], ['6', '3 people online', false]]);
+  });
+  it('khatra: surkh number, aur wajah saaf lafzon mein', () => {
+    const bad = (more: Partial<Record<number, number | null>>) => healthOf(liveOf(run(24, end, more)));
+    expect(bad({ 2: 0.97 }).troubles[0]!.text).toMatch(/not Enclave but another program/);
+    expect(bad({ 1: 0.8, 2: 0.97 }).troubles[0]!.text).toMatch(/Most of it is Enclave/);
+    expect(bad({ 1: 0.24 }).troubles[0]!.text).toMatch(/without a pause/); // 4 mein se aik core poora
+    expect(bad({ 4: 7.9 * 2 ** 30 }).tiles[1]!.bad).toBe(true);
+    expect(bad({ 7: 2500 }).troubles[0]!.text).toMatch(/usually 2.5 s/);
+    const failed = healthOf(liveOf([...run(20, end - 5000), sample(end, { 6: 2 })]));
+    expect([failed.troubles[0]!.text, failed.tiles[4]!.value]).toEqual(['2 requests failed in the last minute because of an error in the server.', '2']);
+    expect(healthOf(liveOf(run(12, end, { 5: 0, 7: null, 8: null }))).tiles[3]).toMatchObject({ value: '–', note: 'No requests in the last minute', bad: false });
+  });
+  it('graph ke khane: 10 minute mein har namoona, aik ghante mein har minute, khaali waqt sifar nahi', () => {
+    const live = liveOf([sample(end - 9 * MINUTE), ...run(24, end)]);
+    const ten = graphsOf(live, 'ten');
+    expect([ten.cpu.slots.length, ten.requests.series[0]!.values.filter((v) => v !== null).length, ten.requests.series[0]!.values.at(-1), ten.requests.series[0]!.values[0]]).toEqual([120, 25, 4, null]);
+    const hour = graphsOf(live, 'hour');
+    expect(hour.requests.series[0]!.values.slice(-3)).toEqual([28, 48, 20]); // 9:28 aadha, 9:29 poora, 9:30 abhi chal raha
+    expect([hour.requests.open, ten.requests.open, hour.requests.series.length, new Set(hour.cpu.slots.map((s) => s.from)).size]).toEqual([true, false, 1, 60]);
+    expect(graphsOf(liveOf([sample(end, { 6: 1 })]), 'ten').requests.series.map((s) => s.name)).toEqual(['Requests', 'Failed']);
+    expect(tableOf(ten.cpu).rows.at(-1)!.slice(1).map((v) => cellText(v!, 'percent'))).toEqual(['2%', '20%']);
+  });
+  it('waqt, hissa aur memory ka likhna', () => {
+    expect([0.42, 9.96, 48.4, 999.6, 1500, 2000].map(msText)).toEqual(['0.4 ms', '10 ms', '48 ms', '1000 ms', '1.5 s', '2 s']);
+    expect([null, 0, 0.004, 0.5, 1].map(partOf)).toEqual(['–', '0%', 'under 1%', '50%', '100%']);
+    expect([ramText(8 * 2 ** 30), ramText(3.26 * 2 ** 30), askText('messages'), askText('constructor')]).toEqual(['8 GB', '3.3 GB', 'Open a chat', 'constructor']);
+  });
+});
+test('settings ki tabdeeli log mein saaf lafzon mein', () => {
+  const line = (more: object | null) => ({ id: 1, ts: 0, who: 'a', what: 'settings', target: null, more: more && JSON.stringify(more) });
+  expect(termsOf(line({ key: 'messageDays', from: 30, to: 7 }))).toBe('Messages stay: from 30 days to 7 days');
+  expect(termsOf(line({ key: 'messageDays', from: 1, to: 0 }))).toBe('Messages stay: from 1 day to no end');
+  expect(termsOf(line({ key: 'storageMb', from: 5000, to: 500 }))).toBe('Space for everyone: from 5 GB to 500 MB');
+  expect(termsOf(line(null))).toBe(null);
+  expect(didText(line(null))).toBe('changed a limit of the server');
 });

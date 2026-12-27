@@ -9,9 +9,9 @@ import { Button, Card, Here, Icon, Person, RoleTag, Tabs, useDesk } from './ui';
 
 const CAN: [string, Role][] = [
   ['See accounts and the overview, and export them', 'moderator'], ['Review and dismiss reports', 'moderator'], ['Write team notes about accounts', 'moderator'], ['Suspend accounts and log them out', 'moderator'],
-  ['Delete accounts', 'admin'], ['Change who can join, and cancel invite links', 'admin'], ['Publish announcements', 'admin'], ['Start a backup', 'admin'], ['See the activity, security and server logs', 'admin'], ['See internet addresses and block them', 'admin'],
+  ['Delete accounts', 'admin'], ['Change who can join, and cancel invite links', 'admin'], ['Publish announcements', 'admin'], ['Start a backup', 'admin'], ['Watch the live monitor', 'admin'], ['See the activity, security and server logs', 'admin'], ['See internet addresses and block them', 'admin'],
   ['Open the full email address of an account', 'owner'],
-  ['Give and take away roles', 'owner'], ['Hand the server over', 'owner'],
+  ['Change the limits of the server', 'owner'], ['Give and take away roles', 'owner'], ['Hand the server over', 'owner'],
 ];
 const ORDER: Role[] = ['owner', 'admin', 'moderator'];
 export function Roles() {

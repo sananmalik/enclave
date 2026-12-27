@@ -97,7 +97,7 @@ export function Overview() {
         <section className="card flush">{heat ? <Frame id="hours" block={heat.block} say={heat.say} save={setSaving}><Heat block={heat.block} /></Frame> : <Waiting rows={5} />}</section>
       </div>
       {server && <div className="cards">
-        <Card title="Space" note="The most is set by the server"><Space data={data} /></Card>
+        <Card title="Space" note={data.role === 'owner' ? 'The most is set by you' : 'The most is set by the owner'} side={data.role === 'owner' && <a href="#settings">Change</a>}><Space data={data} /></Card>
         <section className="card flush">{browsers ? <Frame id="browsers" block={browsers} save={setSaving}><Ranks block={browsers} icon={browserIcon} /></Frame> : <Waiting rows={4} />}</section>
         <section className="card flush">{places ? <Frame id="places" block={places} save={setSaving}><Ranks block={places} icon={() => <Icon name="globe" />} /></Frame> : <Waiting rows={4} />}</section>
       </div>}

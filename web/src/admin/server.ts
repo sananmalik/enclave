@@ -53,6 +53,7 @@ const SAY: Record<string, string> = {
   no_user: 'This account no longer exists.', higher_role: 'You can only do this to someone with a lower role than yours.', not_allowed: 'Your role does not allow this.',
   is_suspended: 'This account is suspended. Allow it again first.', no_backup: 'Backups are turned off on this server.', too_long: 'This text is too long.',
   no_report: 'Someone else has already closed this report.', too_many_notes: 'This account has 50 notes. Delete an old one first.', not_admin: 'Your role does not allow this.',
+  bad_limit: 'One of these numbers cannot be used.', user_over_total: 'One person cannot have more space than everyone together.',
   bad_ip: 'This is not an internet address that can be blocked. It looks like 203.0.113.9 or 2001:db8:1:2::/64.', own_ip: 'This is your own address. Blocking it would keep you out too.',
   team_ip: 'Someone with the same role as yours or a higher one logs in from this address, so you cannot block it.', too_many_blocks: 'There are already 1,000 blocked addresses. Unblock some first.', no_email: 'This account has no email address.',
 };

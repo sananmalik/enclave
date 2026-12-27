@@ -10,6 +10,7 @@ import { createApp } from '../server.js';
 
 const SOURCE = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const LOGS = readFileSync(new URL('../logs.js', import.meta.url), 'utf8');
+const SETTINGS = readFileSync(new URL('../settings.js', import.meta.url), 'utf8');
 const PORTAL = readFileSync(new URL('../portal.js', import.meta.url), 'utf8');
 const b = (n) => randomBytes(n).toString('base64url');
 const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntries(users.map((u) => [u, b(104)])) });
@@ -152,9 +153,10 @@ const VALID = {
   'unblock-ip': () => ({ ip: '203.0.113.9' }),
   'alert-seen': () => ({ key: 'ip 203.0.113.9' }),
   'show-email': () => ({ username: 'laila' }),
+  'admin-settings': () => ({ changes: { accounts: 1500 }, authKey: 'x' }),
   'admin-export': () => ({ what: 'accounts', format: 'pdf', rows: 3 }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export']);
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export', 'admin-settings']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */
@@ -266,10 +268,11 @@ function rawQueries(source) {
   }
   return bad;
 }
-test('server.js, logs.js aur portal.js mein koi query user ki likhai jor kar nahi banti', () => {
+test('server.js, logs.js, portal.js aur settings.js mein koi query user ki likhai jor kar nahi banti', () => {
   assert.deepEqual(rawQueries(SOURCE), []);
   assert.deepEqual(rawQueries(LOGS), []);
   assert.deepEqual(rawQueries(PORTAL), []);
+  assert.deepEqual(rawQueries(SETTINGS), []);
   // Jo cheezein jurne ki ijazat hai woh khud bhi pakki likhai hain.
   assert.match(PORTAL, /const PEOPLE = `[^`$]*`;/);
   assert.match(SOURCE, /const NOT_HIDDEN = '[^'$]*';/);

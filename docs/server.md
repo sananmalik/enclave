@@ -139,6 +139,8 @@ sudo MESSAGE_DAYS=30 bash update.sh
 > [!IMPORTANT]
 > **Behind a proxy with HTTPS, `TRUST_PROXY=1` is required.** Without it nobody can log in or send, because the server does not know that the page was opened over HTTPS. Your proxy must pass on `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`. Tailscale Funnel and Caddy do this by themselves.
 
+The owner can also change `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB` and `MAX_USERS` on the **Settings** page of [the admin portal](#the-admin-portal). A value saved there counts more than the one here.
+
 With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS`, `UPDATE_CHECK` and the four email settings go in `.env`. The others go under `environment` in `docker-compose.yml`.
 
 | Variable | Meaning | Default |
@@ -229,12 +231,14 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Reports | What people reported, with the same choices. **I am on it** tells the others that you are looking at a report |
 | Invite links | Create an invite link, see and cancel the unused ones, and choose who may create an account |
 | Team | Who helps you run the server, and what each role can do |
+| Live monitor | How busy the server is at this moment, with graphs of the last 10 minutes or the last hour: processor, memory, requests, response time, errors and connections. A number turns red when something is wrong, with the reason above it |
 | Announcement | A short message above everyone's chats, for some hours or until you remove it |
 | Security log | Who logged in, when and from where, wrong passwords, and changed passwords and addresses. Click an address to see only that one, and block it for an hour up to 30 days |
 | Activity log | Who did what in the portal in the last 180 days, with a search |
 | Server | The last backup and **Back up now**, space used, free disk space, the version, emails sent, and how long the server has been running |
 | Server log | Restarts, backups, errors and warnings, with a search |
 | Emails | Which email went to whom, whether it was sent, and if not, why |
+| Settings | How long messages stay, the space for everyone and for each person, and how many accounts there can be. Only the owner sees it |
 
 ### Roles
 
@@ -248,9 +252,11 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Change who can join, and cancel invite links | Yes | Yes | |
 | Publish announcements | Yes | Yes | |
 | Start a backup | Yes | Yes | |
+| Watch the live monitor | Yes | Yes | |
 | See the security, server, email and activity logs | Yes | Yes | |
 | Block and unblock an internet address | Yes | Yes | |
 | See a whole email address | Yes | | |
+| Change the limits of the server | Yes | | |
 | Give and take away roles | Yes | | |
 | Hand the server over | Yes | | |
 
@@ -269,6 +275,10 @@ The first account is the owner of the server. On a computer, open **Settings > A
 - **Alerts** appear after 15 wrong passwords in a day from one address, or for one account from several addresses, and when someone on the team logs in on a new device or sets a new password by email. **Seen** removes an alert for the whole team, until it happens again.
 - **Blocking an address** stops logins, new accounts and codes from it. Start with a short time: on mobile internet many people can share one address.
 - The security, server and email logs keep 30 days.
+- **Settings** work as soon as you save them, without a restart. Keeping messages for a shorter time deletes the older ones, so the page first shows how many and asks for your password. A smaller space limit deletes nothing. It only stops new files and messages until there is room.
+- What you save in **Settings** counts more than `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB` and `MAX_USERS`, also after an update. **Back to** next to a limit returns it to the value the server was started with.
+- **Live monitor** shows the processor and memory of the whole computer, and next to it how much of the processor Enclave uses. The response time is measured inside the server, so the internet of a person adds to it. The history is not saved and starts again when the server restarts. If the computer is more than 90% busy or more than 95% of its memory is in use for 5 minutes, that is also written in the server log.
+- The portal runs on the same server, so it cannot tell you that the server is down. An outside service that checks your address can do that.
 - The portal does not show anyone's messages, contacts or groups. [Security](security.md#who-sees-whom) lists what it shows.
 
 ## Good to know

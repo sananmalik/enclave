@@ -154,6 +154,8 @@ These need [email to be set up](server.md#email) on the server.
 - A security log of logins and wrong passwords, with the address, the country and the browser, and a button to block an address for a while
 - A server log of restarts, backups and errors, and a list of every email with the reason when one was not sent
 - An activity log of who did what in the portal
+- A live monitor: processor, memory, requests, response time and errors, with graphs of the last hour
+- Settings for the owner: how long messages stay, space and the number of accounts, without a restart
 - Suspend accounts for a day up to 30 days, or until you allow them again, with a reason they can read. Log accounts out everywhere, or delete one
 - Open or invite-only sign-up, and a list of unused invite links to cancel one or all
 - How many emails were sent today and this month, out of what the email service allows

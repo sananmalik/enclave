@@ -10,6 +10,7 @@ export type Drawn = Exclude<Block, TilesBlock>;
 export function Frame({ id, block, say, save, side, children }: { id: string; block: Drawn; say?: ReactNode; save?(block: Drawn): void; side?: ReactNode; children: ReactNode }) {
   const [table, setTable] = useState(false);
   const t = table ? tableOf(block) : null;
+  const none = block.kind === 'graph' ? block.none : undefined;
   return (
     <div className="chart" id={id}>
       <header><div><h2>{block.title}</h2><p className="soft">{block.note}</p></div>
@@ -18,7 +19,7 @@ export function Frame({ id, block, say, save, side, children }: { id: string; bl
           {save && <Button kind="icon" icon="save" aria-label={`Download ${block.title}`} title="Download" data-save onClick={() => save(block)} />}</span></header>
       {say && !table && <p className="say">{say}</p>}
       {t ? <div className="chart-table"><table><thead><tr>{t.columns.map((c, i) => <th key={i} scope="col" className={i ? 'number' : ''}>{c.label}</th>)}</tr></thead>
-        <tbody>{(block.kind === 'graph' ? t.rows.toReversed() : t.rows).map((r, i) => <tr key={i}>{r.map((v, k) => <td key={k} className={k ? 'number' : ''}>{v === null ? 'Not counted yet' : cellText(v, t.columns[k]!.kind)}</td>)}</tr>)}</tbody></table></div> : children}
+        <tbody>{(block.kind === 'graph' ? t.rows.toReversed() : t.rows).map((r, i) => <tr key={i}>{r.map((v, k) => <td key={k} className={k ? 'number' : ''}>{v === null ? none ?? 'Not counted yet' : cellText(v, t.columns[k]!.kind)}</td>)}</tr>)}</tbody></table></div> : children}
     </div>
   );
 }
@@ -26,7 +27,7 @@ export const Legend = ({ items }: { items: [string, string][] }) => <ul classNam
 
 /** Lakeer ya khambe, aik hi paimana. Kursor ya teer ke button se har khane ka number. */
 export function Graph({ block }: { block: GraphBlock }) {
-  const { title, note, bars, slots, series, unit, open } = block;
+  const { title, note, bars, slots, series, unit, open, top: upTo, beat = 1, within, none } = block;
   const box = useRef<HTMLDivElement>(null);
   const [{ width, height: H }, setSize] = useState({ width: 0, height: 0 });
   const [on, setOn] = useState<number | null>(null);
@@ -36,7 +37,7 @@ export function Graph({ block }: { block: GraphBlock }) {
     return () => look.disconnect();
   }, []);
   const format = (n: number) => unitText(n, unit);
-  const ticks = ticksFor(Math.max(0, ...series.flatMap((s) => s.values.map((v) => v ?? 0))), unit === 'number');
+  const ticks = upTo ? [0, 0.25, 0.5, 0.75, 1].map((n) => n * upTo) : ticksFor(Math.max(0, ...series.flatMap((s) => s.values.map((v) => v ?? 0))), unit !== 'size');
   const most = ticks.at(-1) || 1;
   const left = Math.max(...ticks.map((t) => format(t).length)) * 6.6 + 12;
   const wide = Math.max(0, width - left - RIGHT);
@@ -46,8 +47,9 @@ export function Graph({ block }: { block: GraphBlock }) {
   const base = y(0);
   const known = (values: (number | null)[]) => values.flatMap((v, i) => (v === null ? [] : [{ v, i }]));
   const path = (list: { v: number; i: number }[]) => list.map(({ v, i }, n) => `${n ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
-  const every = Math.max(1, Math.ceil(slots.length / Math.max(1, Math.floor(wide / 62)))); // neeche utne hi naam jitne aik doosre se na takrayein
+  const every = beat * Math.max(1, Math.ceil(slots.length / Math.max(1, Math.floor(wide / 62)) / beat)); // neeche utne hi naam jitne aik doosre se na takrayein
   const pillars = bars ? series.filter((s) => s.look !== 'before') : [];
+  const beside = within ? 1 : pillars.length;
   const lines = bars ? series.filter((s) => s.look === 'before') : series.toSorted((a, b) => Number(b.look === 'before') - Number(a.look === 'before'));
   const last = slots.length - 1;
   const move = (i: number) => setOn(Math.max(0, Math.min(last, i)));
@@ -67,12 +69,12 @@ export function Graph({ block }: { block: GraphBlock }) {
     <div ref={box} className="plot" tabIndex={0} role="img" aria-label={`${title}, ${note}. Use the arrow keys to read each value.`} onPointerMove={point} onPointerLeave={() => setOn(null)} onKeyDown={key} onBlur={() => setOn(null)}>
       {width > 0 && <svg width={width} height={H} aria-hidden="true">
         {ticks.map((t) => <g key={t}><line className={t ? 'grid' : 'base'} x1={left} x2={width - RIGHT} y1={Math.round(y(t)) + 0.5} y2={Math.round(y(t)) + 0.5} /><text className="tick" x={left - 8} y={y(t) + 4} textAnchor="end">{format(t)}</text></g>)}
-        {slots.map((s, i) => ((last - i) % every === 0 ? <text key={s.from} className="tick" x={x(i)} y={H - 7} textAnchor={!bars && i === last ? 'end' : i === 0 && !bars ? 'start' : 'middle'}>{s.short}</text> : null))}
+        {slots.map((s, i) => ((last - i) % every === 0 ? <text key={s.from} className="tick" x={x(i)} y={H - 7} textAnchor={x(i) > width - 20 ? 'end' : i === 0 && !bars ? 'start' : 'middle'}>{s.short}</text> : null))}
         {on !== null && bars && <rect className="band" x={left + step * on} y={TOP} width={step} height={base - TOP} />}
         {pillars.map((s, k) => known(s.values).map(({ v, i }) => {
           const room = step - Math.max(2, step * 0.28);
-          const w = Math.min(24, Math.max(2, (room - 2 * (pillars.length - 1)) / pillars.length));
-          const from = x(i) - (w * pillars.length + 2 * (pillars.length - 1)) / 2 + k * (w + 2);
+          const w = Math.min(24, Math.max(2, (room - 2 * (beside - 1)) / beside));
+          const from = x(i) - (w * beside + 2 * (beside - 1)) / 2 + (within ? 0 : k * (w + 2));
           const top = Math.min(y(v), base - 2);
           const r = Math.min(4, w / 2, base - top);
           return v > 0 && <path key={`${k} ${i}`} className={`bar ${s.look}${open && i === last ? ' so-far' : ''}`} style={{ '--i': i } as CSSProperties} d={`M${from} ${base}V${top + r}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}V${base}z`} />;
@@ -93,9 +95,9 @@ export function Graph({ block }: { block: GraphBlock }) {
         {on !== null && lines.map((s) => s.values[on] !== null && s.values[on] !== undefined && <g key={s.name} className={s.look}><circle className="dot" cx={x(on)} cy={y(s.values[on]!)} r={s.look === 'before' ? 3.5 : 5} /></g>)}
       </svg>}
       {on !== null && width > 0 && <div className={`tip${series.length > 1 ? ' many' : ''}`} role="status" style={{ transform: `translate(${Math.round(Math.max(0, Math.min(width - tip, x(on) - tip / 2)))}px, ${Math.round(Math.max(-14, high - 34 - 24 * series.length))}px)` }}>
-        {series.length > 1 ? <><span>{slots[on]!.label}</span>{series.map((s) => <span key={s.name} className="tip-row"><i className={s.look} />{s.name}<b>{s.values[on] === null || s.values[on] === undefined ? 'Not counted' : format(s.values[on]!)}</b></span>)}</>
-          : <><strong>{series[0]!.values[on] === null ? 'Not counted yet' : format(series[0]!.values[on]!)}</strong><span>{slots[on]!.label}</span></>}</div>}
-      {series.every((s) => s.values.every((v) => v === null)) && <p className="no-data">Counting starts today.</p>}
+        {series.length > 1 ? <><span>{slots[on]!.label}</span>{series.map((s) => <span key={s.name} className="tip-row"><i className={s.look} />{s.name}<b>{s.values[on] === null || s.values[on] === undefined ? none ?? 'Not counted' : format(s.values[on]!)}</b></span>)}</>
+          : <><strong>{series[0]!.values[on] === null ? none ?? 'Not counted yet' : format(series[0]!.values[on]!)}</strong><span>{slots[on]!.label}</span></>}</div>}
+      {series.every((s) => s.values.every((v) => v === null)) && <p className="no-data">{none ? `${none} in this time.` : 'Counting starts today.'}</p>}
     </div>
   );
 }
