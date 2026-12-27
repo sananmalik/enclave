@@ -1,0 +1,156 @@
+// Ghar ka menu: computer par baayein patti, phone par neeche. Jagah do, buttons wohi.
+import { flushSync } from 'react-dom';
+import { greeting } from '../lib/format';
+import { buzz } from '../lib/haptic';
+import { isWinter } from '../lib/snow';
+import { calm, onPhone, usePhone } from '../lib/motion';
+import { lockNow, setSnow } from '../state/actions';
+import { goBack } from '../state/open';
+import { contacts, tellers } from '../state/select';
+import { get, set, useApp, useMe } from '../state/store';
+import { watch } from '../state/stories';
+import { freshWall } from '../lib/board';
+import { Avatar, Button, Face, Icon, IconButton, type IconName } from '../ui/basics';
+import { SnowCap, useWinter } from '../ui/Winter';
+import { Frame } from './Stories';
+
+type Tab = 'chats' | 'stories' | 'wall';
+const TITLES: Record<Tab, string> = { chats: 'Chats', stories: 'Stories', wall: 'Wall' };
+
+/** Jahan pehle se hain wohi dabaya: computer par khuli chat band (poora ghar), warna safha upar. */
+function go(tab: Tab) {
+  const s = get();
+  if (s.tab !== tab) { set({ tab, finding: false }); return; }
+  if (s.current && !onPhone()) { goBack(); return; }
+  document.querySelector('.floor > :is(.chats, .stories, .board)')?.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
+}
+/** Talash kholo. flushSync: iPhone keyboard sirf usi lamhe kholta hai jab ungli lagi ho. */
+export function find() {
+  flushSync(() => set({ tab: 'chats', finding: true }));
+  document.getElementById('search')?.focus();
+}
+
+function useTabs() {
+  const tab = useApp((s) => s.tab);
+  const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
+  const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
+  const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
+  const item = (id: Tab, icon: IconName, count: number, what: string) => (
+    <Button id={`tab-${id}`} className="nav" aria-pressed={tab === id} onClick={() => go(id)}><Icon name={icon} /><span>{TITLES[id]}</span>
+      {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count > 99 ? 99 : count}</b>}</Button>
+  );
+  return { chats: item('chats', 'chats', unread, 'unread'), stories: item('stories', 'ring', fresh, 'with new stories'), wall: item('wall', 'board', stuck, 'with something new') };
+}
+
+/** Peela paanch-kona: naya contact, group, invite. Koi darkhwast ho to us ki ginti. */
+function Plus() {
+  const waiting = useApp((s) => s.server.requests.length);
+  const open = useApp((s) => s.sheet?.menu === 'new');
+  const winter = useWinter();
+  const press = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    set({ sheet: { menu: 'new', at: { x: r.right + 10, y: r.bottom + 8 } } });
+  };
+  return (
+    <div className="plus-spot">
+      <Button id="new" className={`primary send${open ? ' turned' : ''}`} aria-haspopup="dialog" title="Add contact, new group and more"
+        aria-label={waiting ? `New, ${waiting} contact ${waiting === 1 ? 'request' : 'requests'} waiting` : 'New'} onClick={press}><Icon name="close" /></Button>
+      {winter.shown && <SnowCap on={winter.on} />}
+      {waiting > 0 && <b id="requests-count" className="badge" aria-hidden="true">{waiting}</b>}
+    </div>
+  );
+}
+/** Apna kirdaar: Settings ka darwaza. */
+export function MyDoor() {
+  const me = useMe();
+  return (
+    <Button id="me" className="my-door" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
+      <Avatar photo={me.photo} seed={me.username} className="small" /><span className="gear"><Icon name="settings" /></span></Button>
+  );
+}
+/** Sardiyon mein barf ka button. */
+export function SnowSwitch({ words }: { words?: boolean }) {
+  const winter = useApp((s) => !s.current && isWinter(s.today));
+  const snow = useApp((s) => s.snow);
+  if (!winter) return null;
+  return <Button id="snow-toggle" className={words ? 'nav' : 'icon'} aria-label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)}><Icon name="snow" />{words && <span>Snow</span>}</Button>;
+}
+const useLock = () => {
+  const on = useApp((s) => s.lockOn);
+  return { on, label: on ? 'Lock now' : 'Set up app lock', press: () => (on ? lockNow() : set({ pin: 'on' })) };
+};
+
+export function Rail() {
+  const tabs = useTabs();
+  const lock = useLock();
+  return (
+    <nav className="rail" aria-label="Chats, stories or wall">
+      <MyDoor />{tabs.chats}{tabs.stories}{tabs.wall}
+      <span className="rail-gap" />
+      <Plus /><SnowSwitch words />
+      <Button id="lock-now-home" className="nav" title={lock.label} aria-label={lock.label} onClick={lock.press}><Icon name="lock" /><span>Lock</span></Button>
+    </nav>
+  );
+}
+export function Dock() {
+  const tabs = useTabs();
+  return (
+    <nav className="dock" aria-label="Chats, stories or wall">
+      {tabs.chats}{tabs.stories}<Plus />{tabs.wall}
+      <Button id="find" className="nav" onClick={find}><Icon name="search" /><span>Search</span></Button>
+    </nav>
+  );
+}
+
+/** Kitni nayi baatein hain, aur kaun jaag raha hai. */
+function Tally() {
+  const awake = useApp((s) => contacts(s).filter((p) => p.online).length);
+  const fresh = useApp((s) => [...s.chats.values()].filter((c) => (c.unread > 0 || s.marked[c.id]) && !s.archived[c.id]).length);
+  const any = useApp((s) => s.chats.size > 0);
+  const parts = [any && (fresh ? `${fresh} new` : 'All caught up'), awake && `${awake} ${awake === 1 ? 'friend is' : 'friends are'} awake`].filter(Boolean);
+  return <p id="tally" className="tally">{parts.join(', ') || 'Your chats will live here'}</p>;
+}
+
+const RINGS = 4;
+/** Jin ki nayi story hai, sar-e-fehrist. Koi na ho to yeh qatar hi nahi. */
+function Rings() {
+  const me = useMe().username;
+  const stories = useApp((s) => s.stories);
+  const fresh = tellers(stories, me).filter((t) => t.fresh).slice(0, RINGS);
+  if (!fresh.length) return null;
+  return (
+    <div className="rings" role="group" aria-label="New stories">
+      {fresh.map((t) => <Teller key={t.who} who={t.who} seen={t.list.map((s) => !!s.seen)} />)}
+      <Button id="story-add" className="told add" aria-label="Add your story" onClick={() => set({ storyMaker: {} })}><span className="pane"><Frame parts={1} lit={() => false} /><Icon name="close" /></span><small>Add</small></Button>
+    </div>
+  );
+}
+function Teller({ who, seen }: { who: string; seen: boolean[] }) {
+  const name = useApp((s) => s.people.get(who)?.name ?? who);
+  return (
+    <Button className="told" data-ring={who} aria-label={`Watch ${name}'s story`} onClick={() => watch(who)}>
+      <span className="pane"><Frame parts={seen.length} lit={(i) => !seen[i]} /><Face username={who} /></span><small className="cut" dir="auto">{name.trim().split(/\s+/)[0]}</small></Button>
+  );
+}
+
+/** Safhe ka upar wala hissa. Naam dabane par sab taaza. */
+export function Head({ tab, busy, refresh }: { tab: Tab; busy: boolean; refresh(): void }) {
+  const me = useMe();
+  const phone = usePhone();
+  const beside = useApp((s) => !!s.current) && !phone;
+  const lock = useLock();
+  const home = tab === 'chats' && !beside;
+  return (
+    <header className="salam">
+      <div className="salam-words">
+        <h1><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" onClick={() => { buzz('tap'); refresh(); }}>
+          {home ? <>{greeting(new Date().getHours())}, <span dir="auto">{me.name.trim().split(/\s+/)[0]}</span></> : TITLES[tab]}<span className="sr">, refresh</span></Button></h1>
+        {tab === 'chats' && <Tally />}
+      </div>
+      {beside && tab === 'chats' && <IconButton id="find" icon="search" label="Search" title="Search chats and messages" onClick={find} />}
+      {phone && lock.on && <IconButton id="lock-now-home" icon="lock" label={lock.label} title={lock.label} onClick={lock.press} />}
+      {phone && <MyDoor />}
+      {home && <Rings />}
+    </header>
+  );
+}

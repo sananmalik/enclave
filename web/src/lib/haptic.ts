@@ -15,7 +15,7 @@ export function buzz(feel: Feel) {
 }
 
 /** In sab par ungli lagte hi halka sa ehsaas. Alag alag har button mein likhne ke bajaye aik hi jagah. */
-const FELT = '[role=switch], [role=checkbox], .rooms button, .filters button, .segments label, .quick button, .answer-quick button, .poll-option, .primary, .send, #add, #new, #emoji, .bd-pick, .bd-quick button';
+const FELT = '[role=switch], [role=checkbox], .nav, .list-switch button, .filters button, .segments label, .quick button, .answer-quick button, .poll-option, .primary, .send, #add, #new, #emoji, .bd-pick, .bd-quick button';
 export function watchTouch() {
   addEventListener('click', (e) => {
     const at = e.target as Element;

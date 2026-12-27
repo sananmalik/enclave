@@ -33,6 +33,7 @@ function stepBack() {
   else if (s.current && draft.edit) endEdit(s.current);
   else if (s.current && draft.reply) patchDraft(s.current, { reply: null });
   else if (s.current && s.info) set({ info: null });
+  else if (s.finding) set({ finding: false });
   else if (s.current) goBack();
   else return false;
   return true;
@@ -48,7 +49,7 @@ export function watchBack() {
     const s = get();
     if (!s.me || s.phase !== 'app' || s.locked) return null;
     if (s.current) return s.emoji ? { emoji: false } : s.picked ? { picked: null } : null;
-    return s.tab !== 'chats' ? { tab: 'chats' as const } : null;
+    return s.finding ? { finding: false } : s.tab !== 'chats' ? { tab: 'chats' as const } : null;
   };
   const look = () => {
     const need = !!step();
@@ -82,9 +83,9 @@ export function watchKeys() {
     } else if (e.key.startsWith('Arrow') && at?.matches('.row-chat')) {
       e.preventDefault();
       walk(at, e.key);
-    } else if (e.key === 'ArrowDown' && !s.current && (!writing(at) || at?.id === 'search')) {
+    } else if (e.key === 'ArrowDown' && (!s.current || at?.id === 'search') && (!writing(at) || at?.id === 'search')) {
       e.preventDefault();
-      document.querySelector<HTMLElement>('#chats .row-chat')?.focus();
+      document.querySelector<HTMLElement>(at?.id === 'search' ? '#chats .rows .row-chat' : '#chats .row-chat')?.focus();
     } else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && s.current && !writing(at) && at?.tagName !== 'BUTTON') {
       focusText(); // likhna shuru karo, khana khud mil jata hai
     }

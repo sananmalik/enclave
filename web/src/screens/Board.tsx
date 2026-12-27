@@ -1,5 +1,5 @@
 // Wall: har chat ki saanjhi deewar. Kaghaz eenton ki tarah lagte hain; utha kar kahin aur rakho to baqi raasta dete hain.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Press } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { arranged, freshWall, linesOf, rankAt, reactionsOf, seats, tiltOf, type Form, type Line, type Note } from '../lib/board';
 import { burst, move } from '../lib/motion';
@@ -20,7 +20,7 @@ export function ticked(note: Note, line: Line, at: HTMLElement | null) {
   if (at && !line.done && lines.length > 1 && lines.every((l) => l.done || l.id === line.id)) burst(at, '🎉✨👏');
 }
 
-export function Board() {
+export function Board({ head }: { head?: ReactNode }) {
   const { me, people, chats, current, front, archived } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: null, front: s.front, archived: s.archived })));
   const { wallNews: news, wallSeen: seen, wall } = useApp(useShallow((s) => ({ wallNews: s.wallNews, wallSeen: s.wallSeen, wall: s.wall })));
   const list = useMemo(() => chatList({ me, people, chats, current, front }, 'all', '').filter((c) => !archived[c.id] || news[c.id]), [me, people, chats, current, front, archived, news]);
@@ -29,9 +29,10 @@ export function Board() {
   // Pehli dafa: jahan kuch naya hai, warna jahan kuch laga hai, warna pehli chat.
   useEffect(() => { if (!chat && list.length) openWall((list.find(isNew) ?? list.find((c) => news[c.id]) ?? list[0]!).id); });
   useEffect(() => { if (wall) openWall(wall); }, []); // eslint-disable-line
-  if (!list.length) return <section id="board" className="board"><p className="empty">Your wall is shared with your contacts.<Button className="primary" onClick={() => set({ add: true })}>Add a contact</Button></p></section>;
+  if (!list.length) return <section id="board" className="board">{head}<p className="empty">Your wall is shared with your contacts.<Button className="primary" onClick={() => set({ add: true })}>Add a contact</Button></p></section>;
   return (
     <section id="board" className="board" aria-label="Wall">
+      {head}
       <div className="bd-picks" role="group" aria-label="Choose a wall">{list.map((c) => <Pick key={c.id} chat={c} on={c.id === wall} fresh={isNew(c)} />)}</div>
       {chat && <Surface key={chat.id} chat={chat} />}
     </section>

@@ -2,7 +2,9 @@
 // Pehle lamhe kuch nahi dikhta (style.css, .ghosts): tez internet par yeh jhalak kar shor na machaye.
 import type { CSSProperties, ReactNode } from 'react';
 import { useApp } from '../state/store';
-import { IconButton, Wordmark } from './basics';
+import { greeting } from '../lib/format';
+import { usePhone } from '../lib/motion';
+import { Icon, type IconName } from './basics';
 import { BODY } from './shape';
 
 const Ghosts = ({ id, className, children }: { id: string; className: string; children: ReactNode }) => (
@@ -29,13 +31,20 @@ const NAMES = ['62%', '48%', '70%', '54%', '66%', '45%'];
 /** App khul rahi hai aur is device par list abhi nahi: poori home ka saaya. */
 export function HomeGhost() {
   const compact = useApp((s) => s.compact);
+  const phone = usePhone();
+  const nav = (icon: IconName, name: string, on = false) => <button type="button" className="nav" id={`tab-${name.toLowerCase()}`} disabled aria-pressed={on}><Icon name={icon} /><span>{name}</span></button>;
+  const me = <span className="my-door ghosts"><span className="avatar small"><Face /></span></span>;
   return (
     <div className="app"><aside className="side">
-      <header className="side-head"><h1 className="brand"><Wordmark /></h1><span className="my-door ghosts"><span className="avatar small"><Face /></span></span></header>
-      <div className="rooms" aria-hidden="true"><button type="button" disabled aria-pressed>Chats</button><button type="button" disabled>Stories</button><button type="button" disabled>Wall</button><span className="rooms-end"><IconButton icon="list" label="" disabled style={{ visibility: 'hidden' }} /></span></div>
-      <Ghosts id="home-ghost" className={`chats still${compact ? ' compact' : ''}`}>
-        {NAMES.map((wide, i) => <div key={i} className="row-chat" style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide={wide} /><Bar wide="84%" /></span></div>)}
-      </Ghosts>
+      {!phone && <div className="rail" aria-hidden="true">{me}{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}{nav('board', 'Wall')}</div>}
+      <div className="floor"><div className={`chats calm${compact ? ' compact' : ''}`}>
+        <header className="salam"><div className="salam-words"><h1>{greeting(new Date().getHours())}</h1><p className="tally">Opening your chats</p></div>{phone && me}</header>
+        <div className="sift" aria-hidden="true" />
+        <Ghosts id="home-ghost" className="rows">
+          {NAMES.map((wide, i) => <div key={i} className="row-chat" style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide={wide} /><Bar wide="84%" /></span></div>)}
+        </Ghosts>
+      </div></div>
+      {phone && <div className="dock" aria-hidden="true">{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}<span className="plus-spot"><span className="send" /></span>{nav('board', 'Wall')}{nav('search', 'Search')}</div>}
     </aside></div>
   );
 }

@@ -24,7 +24,7 @@ export function agoText(ts: number, now = Date.now()) {
   return min < 7 * 24 * 60 ? `${count(Math.floor(min / 1440), 'day')} ago` : dateText(ts);
 }
 
-export const greeting = (hour: number) => (hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
+export { greeting } from '../lib/format';
 /** Kitni der se: 3 days, 5 hours. */
 export const spanText = (ms: number) => (ms < 3_600_000 ? count(Math.max(1, Math.floor(ms / 60_000)), 'minute') : ms < 2 * DAY ? count(Math.floor(ms / 3_600_000), 'hour') : count(Math.floor(ms / DAY), 'day'));
 /** Excel ke liye. = + - @ se shuru hone wala naam wahan formula ban kar chal jata, is liye aage nishan lagta hai. */

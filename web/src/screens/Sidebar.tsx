@@ -1,94 +1,47 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
 import { buzz } from '../lib/haptic';
-import { isWinter } from '../lib/snow';
-import { calm, centre, hasMouse, move, onListGestures, toast } from '../lib/motion';
+import { calm, centre, hasMouse, move, onListGestures, SPRING, toast, usePhone } from '../lib/motion';
 import { nextTab, rowAction } from '../lib/gesture';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, lockNow, markUnread, MAX_FOLDERS, setCompact, setSnow, toggleArchive } from '../state/actions';
+import { goToMessage, loadEverything, markUnread, MAX_FOLDERS, setCompact, toggleArchive } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { AnnouncementStrip, EmailStrip, NewStrip, NotifyStrip } from '../dialogs/Notifications';
-import { chatList, contacts, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
-import { freshWall } from '../lib/board';
 import { Board } from './Board';
+import { Dock, Head, Rail, SnowSwitch } from './Nav';
 import { Stories } from './Stories';
-import { Avatar, Button, Face, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
+import { Avatar, Button, Face, Icon, IconButton, Tick, type IconName } from '../ui/basics';
 import { Boundary } from '../ui/Boundary';
 import { MoodSign } from '../ui/Mood';
 import { Night, useNight } from '../ui/Night';
-import { SnowCap, useWinter, Winter } from '../ui/Winter';
+import { useWinter, Winter } from '../ui/Winter';
 
 const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile' };
 type View = Filter | 'archived' | `folder:${string}`;
 const folderIn = (view: View) => (view.startsWith('folder:') ? view.slice(7) : null);
 const FILTERS: [View, string][] = [['all', 'All'], ['unread', 'Unread'], ['groups', 'Groups'], ['archived', 'Archived']];
 
-const MAC = /Mac|iP/.test(navigator.platform);
 /** Chhoti list mein qatar khiskane ke kaam: wohi jo chat ke menu mein hain. */
 const ROW_MOVES = {
   unread: { icon: 'one', act: (id: string) => { const on = !get().marked[id]; markUnread(id, on); toast(on ? 'Marked as unread' : 'Marked as read'); } },
   archive: { icon: 'inbox', act: toggleArchive },
 };
 
-/** Dewar ka khulasa: kitni batiyan jali hain, kitni khirkiyon mein nayi baat hai. */
-function Tally() {
-  const online = useApp((s) => contacts(s).filter((p) => p.online).length);
-  const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 || s.marked[c.id]).length);
-  const parts = [online && `${online} online`, unread && `${unread} unread`].filter(Boolean);
-  return <p id="tally" className="tally">{parts.join(', ')}</p>;
-}
-/** Teen alag deewarein: chats, stories aur wall. */
-function Rooms() {
-  const tab = useApp((s) => s.tab);
-  const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
-  const compact = useApp((s) => s.compact);
-  const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
-  const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
-  const winter = useApp((s) => !s.current && isWinter(s.today));
-  const snow = useApp((s) => s.snow);
-  const lockOn = useApp((s) => s.lockOn);
-  const room = (id: typeof tab, label: string, count: number, what: string) => (
-    <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
-      {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
-  );
-  return <div className="rooms" role="group" aria-label="Chats, stories or wall">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}{room('wall', 'Wall', stuck, 'with something new')}
-    <span className="rooms-end"><IconButton id="lock-now-home" icon="lock" label={lockOn ? 'Lock now' : 'Set up app lock'} title={lockOn ? 'Lock now' : 'Set up app lock'} onClick={() => (lockOn ? lockNow() : set({ pin: 'on' }))} />
-    {winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
-    {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</span></div>;
-}
-/** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
-function rowsOf(spans: number[], columns: number) {
-  const rows: number[][] = [];
-  for (const span of spans) {
-    let y = 0;
-    let x = -1;
-    for (; x < 0; y++) {
-      const row = (rows[y] ??= Array<number>(columns).fill(0));
-      x = row.findIndex((_, i) => i + span <= columns && row.slice(i, i + span).every((n) => !n));
-      if (x >= 0) row.fill(1, x, x + span);
-    }
-  }
-  return rows.length;
-}
+const MAC = /Mac|iP/.test(navigator.platform);
 
 export function Sidebar() {
   const [search, setSearch] = useState('');
-  const [chosen, setFilter] = useState<View>('all');
-  const folders = useApp((s) => s.folders);
-  const open = folderIn(chosen);
-  const filter = open && !folders[open] ? 'all' : chosen; // folder mit gaya
+  const [filter, setFilter] = useState<View>('all');
   const offline = useApp((s) => s.offline);
   const newer = useApp((s) => s.newer);
-  const many = useApp((s) => s.chats.size >= 4);
-  const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
-  const stories = useApp((s) => s.tab === 'stories') && !search.trim(); // talash hamesha chats mein hoti hai
-  const board = useApp((s) => s.tab === 'wall') && !search.trim();
-  const away = stories || board; // chats ki list samne nahi
-  const sieve = many || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
-  const hasFolders = Object.keys(folders).length > 0;
+  const tab = useApp((s) => s.tab);
+  const finding = useApp((s) => s.finding);
+  const phone = usePhone();
+  const home = tab === 'chats';
   const [busy, setBusy] = useState(false);
   /** Naam dabane par: sab band, list shuru se, aur server se taaza data. Page dobara load nahi hota, is liye na bheje messages nahi khote. */
   const refresh = async () => {
@@ -96,7 +49,7 @@ export function Sidebar() {
     setBusy(true);
     setSearch('');
     setFilter('all');
-    set({ info: null, sheet: null, settings: null, picked: null });
+    set({ info: null, sheet: null, settings: null, picked: null, finding: false });
     if (get().current) closeChat();
     document.getElementById('chats')?.scrollTo({ top: 0 });
     try {
@@ -107,22 +60,22 @@ export function Sidebar() {
       if (!signedOut(e)) toast('Could not refresh. Check your internet connection.');
     } finally { setBusy(false); }
   };
+  // Talash band hui, ya kisi aur safhe par gaye: likha hua mit jaye, warna wapsi par adhoori list milti hai.
+  useEffect(() => { if (!finding || !home) setSearch(''); }, [finding, home]);
   const winter = useWinter();
   const night = useNight();
   const side = useRef<HTMLElement>(null);
-  /** Tab ke neeche ki saari cheezein; upar ki patti aur talash apni jagah rehti hain. */
-  const panes = () => [...side.current!.querySelectorAll<HTMLElement>(':scope > :is(.sieve, .notify-strip, .chats, .stories, .board)')];
-  // Tab badla: nayi cheezein usi taraf se aati hain jidhar woh tab hai, aur peeli lakeer khisak kar pohanchti hai.
-  const tab = useApp((s) => s.tab);
+  const page = () => [...side.current!.querySelectorAll<HTMLElement>('.floor > :is(.chats, .stories, .board)')];
+  // Tab badla: naya safha usi taraf se aata hai jidhar woh tab hai, aur nishan khisak kar naye button tak pohanchta hai.
   const wasTab = useRef(tab);
   useLayoutEffect(() => {
     const from = wasTab.current;
     wasTab.current = tab;
     if (from === tab) return;
     const way = nextTab(from, 'left') === tab || from === 'chats' ? 1 : -1;
-    for (const p of panes()) move(p, [{ transform: `translateX(${way * Math.min(150, innerWidth * 0.34)}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 270 });
-    const [a, b] = [from, tab].map((t) => document.getElementById(`tab-${t}`)!);
-    if (a && b) move(b, [{ transform: `translateX(${a.offsetLeft - b.offsetLeft}px) scaleX(${a.offsetWidth / b.offsetWidth})` }, { transform: 'none' }], { duration: 300, pseudoElement: '::after' });
+    for (const p of page()) move(p, [{ transform: `translateX(${way * Math.min(150, innerWidth * 0.34)}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 270 });
+    const [a, b] = [from, tab].map((t) => document.getElementById(`tab-${t}`));
+    if (a && b) move(b, [{ transform: `translate(${a.offsetLeft - b.offsetLeft}px, ${a.offsetTop - b.offsetTop}px)` }, { transform: 'none' }], { duration: 300, pseudoElement: '::before' });
   }, [tab]);
   const latest = useRef(refresh);
   latest.current = refresh;
@@ -130,120 +83,120 @@ export function Sidebar() {
     const off = new AbortController();
     onListGestures(side.current!, {
       refresh: () => void latest.current(),
-      canTab: (way) => nextTab(get().tab, way) !== null,
+      canTab: (way) => !get().finding && nextTab(get().tab, way) !== null,
       tab: (way) => { const tab = nextTab(get().tab, way); if (tab) set({ tab }); },
-      panes,
+      panes: page,
       row: (way) => (get().compact && get().tab === 'chats' ? ROW_MOVES[rowAction(way)] : null),
     }, off.signal);
     return () => off.abort();
   }, []);
+  const head = (
+    <>
+      <Head tab={tab} busy={busy} refresh={() => void refresh()} />
+      <AnnouncementStrip />
+      {newer ? <NewStrip /> : !offline && home && <><NotifyStrip open={() => set({ info: { view: 'notifications' } })} /><EmailStrip /></>}
+    </>
+  );
   return (
     <aside ref={side} className={`side${winter.shown || night ? ' scenic' : ''}`}>
       <span className="pull-sign" aria-hidden="true"><Icon name="down" /></span>
       {night && <Night />}
-      {winter.shown && <Winter people={!away && !search.trim()} on={winter.on} />}
-      <header className="side-head">
-        <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
-        <Tally />
-        <MyDoor />
-      </header>
-      <Rooms />
-      {!away && (sieve || hasFolders) && (
-        <div className="sieve">
-          {sieve && <div id="filters" className="filters" role="group" aria-label="Filter chats">
-            {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
-          </div>}
-          {hasFolders && (
-            <div id="folders" className="filters folders" role="group" aria-label="Folders">
-              {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
-              {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
-              {Object.keys(folders).length < MAX_FOLDERS && <IconButton id="folder-new" className="plus" icon="close" label="New folder" title="New folder" onClick={() => set({ folder: { id: null } })} />}
-            </div>
-          )}
-        </div>
-      )}
-      <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
-      <AnnouncementStrip />
-      {newer ? <NewStrip /> : !offline && !away && <><NotifyStrip open={() => set({ info: { view: 'notifications' } })} /><EmailStrip /></>}
-      {board ? <Board /> : stories ? <Stories /> : <ChatList search={search} filter={filter} />}
-      {search.trim().length >= 2 && <Hits search={search} />}
-      <Ground search={search} setSearch={setSearch} />
+      {winter.shown && <Winter people={home && !search.trim()} on={winter.on} />}
+      {!phone && <Rail />}
+      <div className="floor">
+        <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
+        {home ? <Home head={head} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} /> : tab === 'stories' ? <Stories head={head} /> : <Board head={head} />}
+      </div>
+      {phone && !(home && (finding || search)) && <Dock />}
     </aside>
   );
 }
 
-/** Upar kone mein apna kirdaar: Settings ka darwaza. */
-function MyDoor() {
-  const me = useMe();
-  return (
-    <Button id="me" className="my-door" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
-      <Avatar photo={me.photo} seed={me.username} className="small" /><span className="gear"><Icon name="settings" /></span></Button>
-  );
-}
-/** Imarat ka farsh: talash aur nayi baat, angoothe ke paas. Talash likhte hi + ghoom kar × ban jata hai. */
-function Ground({ search, setSearch }: { search: string; setSearch(s: string): void }) {
-  const waiting = useApp((s) => s.server.requests.length);
-  const open = useApp((s) => s.sheet?.menu === 'new');
+/** Talash ka khana. Bari screen par hamesha samne; phone par aur khuli chat ke sath tab, jab maanga jaye. */
+function Search({ search, setSearch, asked }: { search: string; setSearch(s: string): void; asked: boolean }) {
   const box = useRef<HTMLInputElement>(null);
-  const winter = useWinter();
-  const plus = (e: React.MouseEvent<HTMLElement>) => {
-    if (search) { setSearch(''); box.current!.focus(); return; }
-    const r = e.currentTarget.getBoundingClientRect();
-    set({ sheet: { menu: 'new', at: { x: r.right, y: r.top } } });
+  const clear = () => {
+    setSearch('');
+    if (asked) set({ finding: false });
+    else box.current!.focus();
   };
   return (
-    <div className="ground">
-      <div className="search" onClick={() => box.current!.focus()}><Icon name="search" />
-        <input id="search" ref={box} type="search" placeholder="Search chats" aria-label="Search chats and messages" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
-        {!search && hasMouse() && <Button id="go-open" className="go-open" title="Go to a chat or an action" onClick={() => set({ go: true })}><kbd>{MAC ? '⌘ K' : 'Ctrl K'}</kbd></Button>}</div>
-      <div className="plus-spot">
-        <Button id="new" className={`primary send${search || open ? ' turned' : ''}`} aria-haspopup={search ? undefined : 'dialog'} title={search ? 'Clear search' : 'Add contact, new group and more'}
-          aria-label={search ? 'Clear search' : waiting ? `New, ${waiting} contact ${waiting === 1 ? 'request' : 'requests'} waiting` : 'New'} onClick={plus}><Icon name="close" /></Button>
-        {winter.shown && <SnowCap on={winter.on} />}
-        {waiting > 0 && !search && <b id="requests-count" className="badge" aria-hidden="true">{waiting}</b>}
-      </div>
+    <div className="search" onClick={() => box.current!.focus()}><Icon name="search" />
+      <input id="search" ref={box} type="search" placeholder={asked ? 'Search chats and messages' : 'Search'} aria-label="Search chats and messages" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {search || asked ? <IconButton id="search-close" icon="close" label={asked ? 'Close search' : 'Clear search'} title={asked ? 'Close search' : 'Clear search'} onClick={clear} />
+        : hasMouse() && <Button id="go-open" className="go-open" title="Go to a chat or an action" onClick={() => set({ go: true })}><kbd>{MAC ? '⌘ K' : 'Ctrl K'}</kbd></Button>}</div>
+  );
+}
+
+/** Kis tarah dekhna hai. Chunao is device par yaad rehta hai. */
+function ListSwitch() {
+  const compact = useApp((s) => s.compact);
+  return (
+    <div id="list-toggle" className="list-switch" role="group" aria-label="How chats are shown">
+      <Button id="list-large" aria-pressed={!compact} aria-label="Large" title="Large" onClick={() => setCompact(false)}><Icon name="grid" /><span>Large</span></Button>
+      <Button id="list-rows" aria-pressed={compact} aria-label="List" title="List" onClick={() => setCompact(true)}><Icon name="list" /><span>List</span></Button>
     </div>
   );
 }
 
-function ChatList({ search, filter }: { search: string; filter: View }) {
+const CARDS = 3;
+/** Chats ka safha: salaam, naye messages ke card, chhantne wali patti, aur baqi sab. Sab aik sath scroll hota hai. */
+function Home({ head, search, setSearch, filter: chosen, setFilter }: { head: ReactNode; search: string; setSearch(s: string): void; filter: View; setFilter(v: View): void }) {
   const { me, people, chats, current, front, archived, folders, removed, marked } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: s.current, front: s.front, archived: s.archived, folders: s.folders, removed: s.removed, marked: s.marked })));
+  const phone = usePhone();
+  const asked = useApp((s) => s.finding) || (!!search && (phone || !!current));
+  const beside = !!current && !phone; // chat ke sath patli list: hamesha qataarein
+  const compact = useApp((s) => s.compact) || beside;
+  const open = folderIn(chosen);
+  const filter = open && !folders[open] ? 'all' : chosen; // folder mit gaya
   const folder = folders[folderIn(filter) ?? ''];
+  const word = search.trim();
   // Archive ki chats list mein nahi, sirf apne khane mein. Mitayi hui chats kahin nahi, jab tak naya message na aaye. Talash mein sab.
   const list = useMemo(() => chatList({ me, people, chats, current, front, marked }, folder || filter === 'archived' ? 'all' : filter as Filter, search)
     .filter((c) => search.trim() || (!isRemoved({ removed, current }, c)
       && (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id))))), [me, people, chats, current, front, archived, folder, removed, marked, filter, search]);
-  const nav = useRef<HTMLElement>(null);
-  const compact = useApp((s) => s.compact) && list.length > 0;
-  const [wall, setWall] = useState({ rows: 0, columns: 1 });
-  // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.
-  const beside = !!current;
-  useLayoutEffect(() => {
-    const el = nav.current!;
-    const count = () => {
-      if (!el.clientHeight) return; // phone par chat khuli hai: list chhupi hui hai, aur wapsi par wohi ginti chahiye
-      const s = getComputedStyle(el);
-      const gap = parseFloat(s.rowGap);
-      const rows = ((el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) + gap) / (parseFloat(s.gridAutoRows) + gap));
-      const columns = s.gridTemplateColumns.split(' ').length;
-      setWall((was) => (was.rows === rows && was.columns === columns ? was : { rows, columns }));
-    };
-    count();
-    const watch = new ResizeObserver(count);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [beside, compact]);
-  const alone = !list.length && !search.trim() && filter === 'all';
-  const rows = rowsOf(alone ? [Math.min(2, wall.columns)] : list.map((c) => (c.unread && !compact ? Math.min(2, wall.columns) : 1)), wall.columns);
-  const fits = rows <= Math.floor(wall.rows);
-  useFlip(nav, current, `${beside} ${list.map((c) => c.id + (c.unread ? '+' : '')).join(' ')}`, !search && list.length <= 200, compact);
+  // Naye messages rangeen card par. Chhanto ya talash karo to bhi card apni jagah rehte hain: warna patti ungli ke neeche se nikal jaye.
+  const news = useMemo(() => (compact ? [] : chatList({ me, people, chats, current, front, marked }, 'unread', '').filter((c) => !archived[c.id] && !isRemoved({ removed, current }, c)).slice(0, CARDS)), [compact, me, people, chats, current, front, archived, removed, marked]);
+  const rest = word || (filter !== 'all' && filter !== 'unread') ? list : list.filter((c) => !news.includes(c));
+  const alone = !list.length && !word && filter === 'all';
+  const stored = useMemo(() => Object.keys(archived).some((id) => chats.has(id)), [archived, chats]);
+  const sieve = chats.size >= 4 || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
+  const hasFolders = Object.keys(folders).length > 0;
+  const page = useRef<HTMLDivElement>(null);
+  useFlip(page, current, `${asked}${news.map((c) => c.id).join(' ')}|${rest.map((c) => c.id).join(' ')}`, !word && list.length <= 200, `${beside ? 'side' : 'home'} ${compact ? 'rows' : 'large'}`);
+  const none = word ? 'No chats found.' : folder ? 'No chats in this folder yet. Add some with the pencil above.' : { all: '', unread: news.length ? 'That is everything new.' : 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter as Filter | 'archived'];
   return (
-    <nav id="chats" ref={nav} className={`chats${compact ? ' compact' : ''}${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
-      {list.map((c) => (
-        <Boundary key={c.id} of={c} instead={<Unseen chat={c} />}>
-          <ChatRow chat={c} open={c.id === current} /></Boundary>))}
-      {!list.length && <Empty text={search.trim() ? 'No chats found.' : folder ? 'No chats in this folder yet. Add some with the pencil above.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter as Filter | 'archived']} />}
-    </nav>
+    <div id="chats" ref={page} className={`chats${compact ? ' compact' : ''}${news.length ? '' : ' calm'}${asked ? ' asked' : ''}`}>
+      {head}
+      {news.length > 0 && <section className="cards" aria-label="New messages">{news.map((c) => <Boundary key={c.id} of={c} instead={<Unseen chat={c} />}><ChatRow chat={c} open={false} card /></Boundary>)}</section>}
+      {alone && <section className="cards"><First /></section>}
+      {(!alone || asked) && <div className="sift">
+        {(sieve || hasFolders) && (
+          <div className="sieve">
+            {sieve && <div id="filters" className="filters" role="group" aria-label="Filter chats">
+              {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
+            </div>}
+            {hasFolders && (
+              <div id="folders" className="filters folders" role="group" aria-label="Folders">
+                {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
+                {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
+                {Object.keys(folders).length < MAX_FOLDERS && <IconButton id="folder-new" className="plus" icon="close" label="New folder" title="New folder" onClick={() => set({ folder: { id: null } })} />}
+              </div>
+            )}
+          </div>
+        )}
+        <Search search={search} setSearch={setSearch} asked={asked} />
+        {phone && <SnowSwitch />}
+        {!beside && <ListSwitch />}
+      </div>}
+      <nav className="rows" aria-label="Chats">
+        {rest.map((c) => (
+          <Boundary key={c.id} of={c} instead={<Unseen chat={c} />}>
+            <ChatRow chat={c} open={c.id === current} /></Boundary>))}
+        {!rest.length && !alone && none && <p className="empty">{none}</p>}
+      </nav>
+      {word.length >= 2 && <Hits search={search} />}
+    </div>
   );
 }
 /** Har chat ke messages mein talash. Sirf is device par: server messages parh hi nahi sakta. */
@@ -287,12 +240,13 @@ function Hit({ chat, item }: { chat: Chat; item: Item }) {
   );
 }
 
-const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text}</p> : (
-  <Button className="row-chat new k4 opening" onClick={() => set({ add: true })}>
+/** Abhi koi chat nahi: pehla card khud bulata hai. */
+const First = () => (
+  <Button className="row-chat card opening k4" onClick={() => set({ add: true })}>
     <span className="avatar blank k4" aria-hidden="true"><Icon name="add" /></span>
-    <span className="row-main"><strong className="row-name">Add your first contact</strong><span className="row-last">By username or invite link</span></span>
+    <span className="row-main"><span className="row-line"><strong className="row-name">Start here</strong></span><span className="row-last">Add your first contact</span><small>By username or invite link</small></span>
   </Button>
-));
+);
 
 /** Aik tile na ban sake to us ki jagah. Naap lene wala code (useFlip) isi shakal ki tile dhoondta hai: tasveer zaroori hai. */
 const Unseen = ({ chat }: { chat: Chat }) => (
@@ -302,57 +256,78 @@ const Unseen = ({ chat }: { chat: Chat }) => (
   </button>
 );
 
-/** Tarteeb ya jagah badle to khirkiyan apni nayi jagah (aur size) tak khisakti hain. */
-type Place = [x: number, y: number, high: number, wide: number];
-function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean, compact: boolean) {
-  const wasCompact = useRef(compact);
-  const places = useRef(new Map<Element, Place>());
-  const last = useRef<{ current: string | null; scroll: number }>({ current: null, scroll: 0 });
+/** Qatar ya tile kahan thi, aur us ka chehra kahan aur kitna bara. */
+type Place = [x: number, y: number, faceX: number, faceY: number, wide: number];
+/** Tarteeb badle to sab apni nayi jagah khisakte hain. Naya message card banata hai aur kirdaar us mein neeche se uthta hai; parh lo to wohi kirdaar apni jagah laut jata hai. */
+function useFlip(page: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean, shape: string) {
+  const places = useRef(new Map<string, Place>());
+  const last = useRef<{ current: string | null; scroll: number; shape: string; home: number }>({ current: null, scroll: 0, shape, home: 0 });
   useEffect(() => {
-    const el = parent.current!;
+    const el = page.current!;
     const note = () => { if (el.offsetWidth) last.current.scroll = el.scrollTop; };
     el.addEventListener('scroll', note, { passive: true });
     return () => el.removeEventListener('scroll', note);
   }, []);
   useLayoutEffect(() => {
-    if (!parent.current!.offsetWidth) return; // phone par chat ke waqt list chhupi hoti hai
-    if (wasCompact.current !== compact) places.current = new Map(); // shakal hi badal gayi: khiskana nahi, nayi list
-    wasCompact.current = compact;
+    const nav = page.current!;
+    if (!nav.offsetWidth) return; // phone par chat ke waqt list chhupi hoti hai
     const was = places.current;
-    const nav = parent.current!;
-    // Jis khirki se kaam hai (khuli hui, ya jise abhi band kiya) woh jagah badal kar nazar se ojhal ya aadhi na rahe.
-    const from = last.current.scroll;
-    const kept = nav.querySelector<HTMLElement>(`.row-chat[data-chat="${CSS.escape(current ?? last.current.current ?? '')}"]`);
-    const before = kept && was.get(kept);
-    const moved = last.current.current !== current;
-    if (kept && before && (moved || (before[1] + kept.offsetHeight > from && before[1] < from + nav.clientHeight))) {
-      const [top, pad] = [kept.offsetTop, parseFloat(getComputedStyle(nav).paddingTop)];
-      if (top - pad < nav.scrollTop) nav.scrollTop = top - pad;
-      else if (top + kept.offsetHeight > nav.scrollTop + nav.clientHeight) nav.scrollTop = top + kept.offsetHeight + pad - nav.clientHeight;
+    const old = last.current;
+    const reshaped = old.shape !== shape;
+    const id = current ?? old.current;
+    // Chat khuli to list patli ho kar shuru se; band hui to ghar wahin se jahan chhora tha.
+    let { home } = old;
+    if (reshaped && shape.startsWith('side') && old.shape.startsWith('home')) home = old.scroll;
+    if (reshaped && shape.startsWith('home') && old.shape.startsWith('side')) nav.scrollTop = home;
+    // Jis chat se kaam hai (khuli hui, ya jise abhi band kiya) woh jagah badal kar nazar se ojhal ya aadhi na rahe.
+    const from = reshaped ? nav.scrollTop : old.scroll;
+    const kept = id && nav.querySelector<HTMLElement>(`.row-chat[data-chat="${CSS.escape(id)}"]`);
+    const before = id ? was.get(id) : undefined;
+    if (kept && (old.current !== current || reshaped || (before && before[1] + kept.offsetHeight > from && before[1] < from + nav.clientHeight))) {
+      const foot = parseFloat(getComputedStyle(nav).paddingBottom);
+      const top = kept.offsetTop;
+      if (top - 12 < nav.scrollTop) nav.scrollTop = top - 12;
+      else if (top + kept.offsetHeight > nav.scrollTop + nav.clientHeight - foot) nav.scrollTop = top + kept.offsetHeight + foot - nav.clientHeight;
     }
-    const slid = nav.scrollTop - from;
-    last.current = { current, scroll: nav.scrollTop };
-    const now = new Map<Element, Place>();
-    let n = 0;
-    const shown = on && !calm() ? parent.current!.scrollTop + parent.current!.clientHeight : 0;
-    for (const el of parent.current!.querySelectorAll<HTMLElement>('.row-chat')) {
-      const a = el.querySelector<HTMLElement>('.avatar')!;
-      now.set(el, [el.offsetLeft, el.offsetTop, a.offsetHeight, a.offsetWidth]);
-    }
-    for (const [el, [x, y, high, wide]] of now as Map<HTMLElement, Place>) {
-      if (y > shown) continue;
-      const before = was.get(el);
-      if (before === undefined) {
-        if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 28, fill: 'backwards' });
-        n++;
-      } else if (before[0] !== x || before[1] !== y - slid || before[2] !== high || before[3] !== wide) {
-        const by = before[2] / high; // shakal apni jagah ke beech mein hoti hai
-        move(el, [{ transform: `translate(${before[0] - x + before[3] / 2 - (by * wide) / 2}px, ${before[1] - y + slid}px) scale(${by})` }, { transform: 'none' }], { duration: 360 });
-      }
+    const slid = nav.scrollTop - old.scroll;
+    last.current = { current, scroll: nav.scrollTop, shape, home };
+    const rows = [...nav.querySelectorAll<HTMLElement>('.row-chat[data-chat], .sift')];
+    const now = new Map<string, Place>();
+    for (const el of rows) {
+      const face = el.querySelector<HTMLElement>('.avatar');
+      const [x, y] = [el.offsetLeft, el.offsetTop];
+      now.set(keyOf(el), [x, y, x + (face?.offsetLeft ?? 0), y + (face?.offsetTop ?? 0), face?.offsetWidth ?? 0]);
     }
     places.current = now;
-  }, [order, compact]);
+    if (!on || calm()) return;
+    if (reshaped) { move(nav.querySelector<HTMLElement>('.rows'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 240 }); return; }
+    const [head, foot] = [nav.scrollTop, nav.scrollTop + nav.clientHeight];
+    let n = 0;
+    for (const el of rows) {
+      const key = keyOf(el);
+      const [x, y, faceX, faceY, wide] = now.get(key)!;
+      if (y > foot || y + el.offsetHeight < head) continue;
+      const before = was.get(key);
+      const face = el.querySelector<HTMLElement>('.avatar');
+      if (before) {
+        if (before[0] !== x || before[1] !== y - slid) move(el, [{ transform: `translate(${before[0] - x}px, ${before[1] - y + slid}px)` }, { transform: 'none' }], { duration: 360 });
+      } else if (el.matches('.sift')) {
+        if (was.size) move(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      } else if (el.matches('.card')) {
+        move(el, [{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: was.size ? 0 : n * 50, fill: 'backwards' });
+        move(face, [{ transform: 'translateY(90%)' }, { transform: 'none' }], { duration: 560, delay: 110 + n++ * 60, easing: SPRING, fill: 'backwards' });
+      } else {
+        const card = was.get(`+${key}`);
+        if (card && face) {
+          const by = card[4] / wide;
+          move(face, [{ transformOrigin: '0 0', transform: `translate(${card[2] - faceX}px, ${card[3] - faceY + slid}px) scale(${by})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 420 });
+          move(el.querySelector<HTMLElement>('.row-main'), [{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 160, fill: 'backwards' });
+        } else if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n++ * 28, fill: 'backwards' });
+      }
+    }
+  }, [order, shape, current]);
 }
+const keyOf = (el: HTMLElement) => (el.dataset.chat ? `${el.matches('.card') ? '+' : ''}${el.dataset.chat}` : '=');
 
 /** Koi likh raha hai: us ke kirdaar ke sar par bulbula. Group mein us ka chehra aur rang bhi; aawaz record ho to nuqton ki jagah lehrein. */
 function Says({ chat }: { chat: Chat }) {
@@ -373,7 +348,8 @@ function Says({ chat }: { chat: Chat }) {
       {chat.kind === 'group' && who.map(([u]) => <span key={u} className={`k${colours.get(u)}`}><Face username={u} className="mini" /></span>)}<i /><i /><i /></span>
   );
 }
-const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolean }) {
+/** card: naya message, bare rangeen card par. Warna tile ya qatar, jo CSS (.compact) tay karta hai. */
+const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: boolean; card?: boolean }) {
   const me = useMe();
   useApp((s) => s.today); // aadhi raat ko waqt "Yesterday" ban jaye
   const title = useApp((s) => titleOf(s, chat));
@@ -384,8 +360,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const muted = useApp((s) => !!s.muted[chat.id]);
   const markedOn = useApp((s) => !!s.marked[chat.id]);
   const first = useApp((s) => !!s.front[chat.id]);
-  const draft = useApp((s) => (open ? '' : s.drafts.get(chat.id)?.text.trim()));
-  const compact = useApp((s) => s.compact);
+  const draft = useApp((s) => (open || card ? '' : s.drafts.get(chat.id)?.text.trim()));
   const tint = useApp((s) => tintOf(s, chat.id));
   const { last } = chat;
   const mine = last?.from === me.username;
@@ -398,7 +373,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   // Naya message na chhupe: us ke hote hue "typing" sirf bulbule mein.
   const instead = chat.unread ? null : typing;
   return (
-    <button type="button" className={`row-chat k${tint}${fresh ? (compact ? ' unread' : ' new') : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
+    <button type="button" className={`row-chat k${tint}${card ? ' card' : ''}${fresh ? ' unread' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online && !typing} className={online ? 'online' : ''} />
       <Says chat={chat} />

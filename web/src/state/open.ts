@@ -9,12 +9,14 @@ import { chatList, sorted, tintOf, unreadCalls } from './select';
 import { get, myself, patchChat, set, type InfoView } from './store';
 
 const door = (id: string | null) => () => document.querySelector(`.row-chat[data-chat="${CSS.escape(id ?? '')}"] .avatar`);
+const ROOM = 10; // kamre ke gird ka hashiya, style.css mein bhi yehi
 /** Kamra kitni jagah leta hai. Chat abhi khuli na ho to wahi chaurai jo style.css mein .app.in-chat ki hai. */
 function room() {
   const now = document.querySelector('.chat')?.getBoundingClientRect();
   if (now) return now;
-  const side = onPhone() ? 0 : Math.min(430, Math.max(330, innerWidth * 0.31));
-  return new DOMRect(side, 0, innerWidth - side, innerHeight);
+  if (onPhone()) return new DOMRect(0, 0, innerWidth, innerHeight);
+  const side = Math.min(460, Math.max(376, innerWidth * 0.33));
+  return new DOMRect(side, ROOM, innerWidth - side - ROOM, innerHeight - 2 * ROOM);
 }
 
 // Mouse khirki par aate hi messages mangwa lete hain, taake click tak aa chuke hon.

@@ -67,7 +67,7 @@ export function Winter({ people, on }: { people: boolean; on: boolean }) {
     const side = el.parentElement!;
     if (!ready) return;
     const hurl = (e: MouseEvent) => {
-      if (calm() || !(e.target as Element).matches('.side, .chats')) return;
+      if (calm() || !(e.target as Element).matches('.side, .floor, .rail, .chats, .rows, .cards, .salam, .sift')) return;
       const box = side.getBoundingClientRect();
       const to = { x: e.clientX - box.x, y: e.clientY - box.y };
       const right = to.x > el.offsetLeft + el.offsetWidth / 2;
