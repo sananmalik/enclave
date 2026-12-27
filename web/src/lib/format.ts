@@ -61,6 +61,11 @@ export function shortName(name: string) {
   const words = name.trim().split(/\s+/);
   return words.find((w) => !COMMON.test(w)) ?? words[0]!;
 }
+/** Chehron ke neeche chhote naam. Do aik jaise ho jayein to un dono ka poora naam. */
+export function shortNames<T extends { name: string; person: boolean }>(list: readonly T[]): string[] {
+  const short = list.map((x) => (x.person ? shortName(x.name) : x.name));
+  return short.map((n, i) => (short.some((m, j) => j !== i && m.toLowerCase() === n.toLowerCase()) ? list[i]!.name : n));
+}
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
 const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker' | 'game'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */

@@ -24,8 +24,9 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
 - React with any of 1,849 emoji, and find them by name. Tap a reaction to see who gave it
 - Voice notes: one click or tap to record, then pause, listen or send. On a phone you can also hold the button and let go to send. Drag along the wave to move, and play at 1x, 1.5x or 2x
-- Sixteen stickers, text hidden as a spoiler, silent messages and scheduled messages
+- Sixteen stickers, text hidden as a spoiler, silent messages, and scheduled messages: tonight, tomorrow, Monday or any time you pick
 - Message yourself: a chat only you can see, for notes, links and files, on all your devices. Open it from + or by searching for "you". It joins the list once you write in it, and "You" is at the top when you forward
+- Forward a message to up to ten chats at once, with a note if you like
 - Typing, online and last seen, with sent, delivered and seen ticks
 
 ## Photos, videos and files

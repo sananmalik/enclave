@@ -36,11 +36,6 @@ export const IconButton = ({ icon, label, className = '', ...rest }: ButtonProps
 );
 /** tone: icon rangeen paanch-kone mein; na ho to saada. */
 export const Toned = ({ icon, tone }: { icon: IconName; tone?: number }) => (tone === undefined ? <Icon name={icon} /> : <i className={`tile-icon${tone > 35 && tone < 110 ? ' warm' : ''}`} style={{ '--t': tone } as CSSProperties}><Icon name={icon} /></i>);
-/** Settings aur info ki aik qataar. */
-export const Line = ({ icon, children, note, danger, tone, ...rest }: ButtonProps & { icon: IconName; note?: ReactNode; danger?: boolean; tone?: number }) => (
-  <Button className={`line${danger ? ' danger' : ''}`} {...rest}><Toned icon={icon} tone={tone} /><span>{children}</span>{note ? <small>{note}</small> : null}</Button>
-);
-
 export const STATUS: Record<Status, string> = { clock: 'Sending', one: 'Sent', two: 'Delivered', read: 'Seen' };
 export const Tick = ({ status, fresh }: { status: Status; fresh?: boolean }) => (
   <svg className={`${status === 'read' ? 'read' : ''}${fresh ? ' fresh' : ''}`} role="img" aria-label={STATUS[status]}>
@@ -72,14 +67,8 @@ export function Avatar({ photo, seed, face = seed, group, asleep, look, mood, sa
 }
 
 /** Contact ya ajnabi ki tasveer; rang woh hi jo us ki chat ka hai. */
-export function Face({ username, className = 'small' }: { username: string; className?: string }) {
+export function Face({ username, asleep, className = 'small' }: { username: string; asleep?: boolean; className?: string }) {
   const me = useMe();
   const photo = useApp((s) => (username === me.username ? me.photo : s.people.get(username)?.photo));
-  return <Avatar photo={photo} seed={username === me.username ? username : directId(me.username, username)} face={username} className={className} />;
+  return <Avatar photo={photo} seed={username === me.username ? username : directId(me.username, username)} face={username} asleep={asleep} className={className} />;
 }
-export const PersonLine = ({ person }: { person: { username: string; name: string } }) => (
-  <div className="person">
-    <Face username={person.username} />
-    <span className="row-main"><strong className="cut" dir="auto">{person.name}</strong><small>@{person.username}</small></span>
-  </div>
-);

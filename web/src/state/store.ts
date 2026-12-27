@@ -26,7 +26,7 @@ export type SettingsPage = 'home' | Page;
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
-  sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' } | { menu: 'new' } | { menu: 'who'; chat: string; cid: string; emoji: string }) & { at: Spot | null } | null;
+  sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean; view?: 'more' } | { menu: 'attach' } | { menu: 'new' } | { menu: 'who'; chat: string; cid: string; emoji: string }) & { at: Spot | null } | null;
   viewer: { item: Item; url: string; from: Element | null; among?: readonly Item[] } | null; // among: chat ki bajaye in mein aage peeche
   clearing: { chat: string; list: readonly Filed[]; links?: boolean } | null; // kaun si cheezein mitani hain, abhi poocha ja raha hai
   once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
