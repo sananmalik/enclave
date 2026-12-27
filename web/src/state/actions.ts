@@ -16,7 +16,7 @@ import type { Chat, FileInfo, Item, Person, Scheduled, Sealed, Stub } from '../t
 import { closeChat, openChat } from './open';
 import { change } from './things';
 import { checked, lockFor, openFrom, recipients } from './read';
-import { directId, editable, folderList, membersOf, named, onlyAdmins, personName, sorted, titleOf } from './select';
+import { directId, editable, folderList, isOwn, membersOf, named, onlyAdmins, personName, sorted, titleOf } from './select';
 import { ask, dropIds, endEdit, get, myself, patchChat, patchDraft, set, type Spot } from './store';
 import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
@@ -152,7 +152,7 @@ export async function hideMessages(chatId: string, items: Item[]) {
 /** Apne bheje hue, sab ke liye. Server har ek ki tasdeeq alag karta hai. */
 export async function deleteForEveryone(items: Item[]) {
   const sent = items.filter((i) => i.id && i.from === myself().username);
-  if (!sent.length || !await ask(`Delete ${sent.length === 1 ? 'this message' : `${sent.length} messages`} for everyone?`, 'Delete')) return false;
+  if (!sent.length || !await ask(`Delete ${sent.length === 1 ? 'this message' : `${sent.length} messages`}${isOwn(sent[0]!.chat) ? '' : ' for everyone'}?`, 'Delete')) return false;
   for (const i of sent) {
     try { await api('delete', { id: i.id }); } catch (e) { if (codeOf(e) !== 'no_message') { toast(errorText(e)); return false; } }
   }
@@ -160,11 +160,11 @@ export async function deleteForEveryone(items: Item[]) {
 }
 /** Chat sirf mere liye khali: mere har device par. Doosre ke paas sab waise hi. */
 export async function clearChat(chatId: string) {
-  if (!await ask('Clear all messages in this chat for you? Others in the chat will still see them.', 'Clear chat')) return;
+  if (!await ask(isOwn(chatId) ? 'Clear all messages in this chat? They are deleted for good, on all your devices.' : 'Clear all messages in this chat for you? Others in the chat will still see them.', 'Clear chat')) return;
   try {
     await api('clear', { chat: chatId });
     dropChat(chatId);
-    patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
+    patchChat(chatId, (c) => ({ unused: false, items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
     if (get().picked?.chat === chatId) set({ picked: null });
   } catch (e) { toast(errorText(e)); }
 }
@@ -173,7 +173,7 @@ export async function deleteChat(chatId: string) {
   const chat = get().chats.get(chatId);
   if (!chat) return false;
   const title = titleOf(get(), chat);
-  if (!await ask(`Delete your chat with ${title}? Its messages are removed for you only. ${title} stays in your contacts, and the chat comes back if either of you sends a message.`, 'Delete chat')) return false;
+  if (!await ask(isOwn(chatId) ? 'Delete the chat with yourself? Its messages are deleted for good, on all your devices. To open it again, tap + and choose Message yourself.' : `Delete your chat with ${title}? Its messages are removed for you only. ${title} stays in your contacts, and the chat comes back if either of you sends a message.`, 'Delete chat')) return false;
   const top = chat.last?.id ?? 0;
   try {
     if (top) await api('clear', { chat: chatId }); // khali chat server par hoti hi nahi

@@ -10,7 +10,7 @@ import { closeChat, openChat, warmUp } from '../state/open';
 import { openSettings } from '../state/settings';
 import { resync, signedOut } from '../state/sync';
 import { AnnouncementStrip, EmailStrip, NewStrip, NotifyStrip } from '../dialogs/Notifications';
-import { chatList, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, faceOf, folderList, groupTints, isAsleep, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Board } from './Board';
 import { Dock, Head, Rail, SnowSwitch } from './Nav';
@@ -164,7 +164,7 @@ function Home({ head, search, setSearch, filter: chosen, setFilter }: { head: Re
   const rest = word || (filter !== 'all' && filter !== 'unread') ? list : list.filter((c) => !news.includes(c));
   const alone = !list.length && !word && filter === 'all';
   const stored = useMemo(() => Object.keys(archived).some((id) => chats.has(id)), [archived, chats]);
-  const sieve = chats.size >= 4 || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
+  const sieve = [...chats.values()].filter((c) => !c.unused).length >= 4 || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
   const hasFolders = Object.keys(folders).length > 0;
   const page = useRef<HTMLDivElement>(null);
   useFlip(page, current, `${asked}${news.map((c) => c.id).join(' ')}|${rest.map((c) => c.id).join(' ')}`, !word && list.length <= 200, `${beside ? 'side' : 'home'} ${compact ? 'rows' : 'large'}`);
@@ -358,7 +358,8 @@ const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: 
   useApp((s) => s.today); // aadhi raat ko waqt "Yesterday" ban jaye
   const title = useApp((s) => titleOf(s, chat));
   const photo = useApp((s) => photoOf(s, chat));
-  const face = useApp((s) => peer(s, chat)?.username);
+  const face = useApp((s) => faceOf(s, chat));
+  const asleep = useApp((s) => isAsleep(s, chat));
   const online = useApp((s) => !!peer(s, chat)?.online);
   const typing = useApp((s) => typingText(s, chat));
   const muted = useApp((s) => !!s.muted[chat.id]);
@@ -368,6 +369,7 @@ const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: 
   const tint = useApp((s) => tintOf(s, chat.id));
   const { last } = chat;
   const mine = last?.from === me.username;
+  const tick = last && mine ? statusOf(me.username, chat, last) : null;
   const sender = useApp((s) => (last && !mine && chat.kind === 'group' ? `${personName(s, last.from)}: ` : ''));
   const kind = last?.content?.kind;
   const said = useApp((s) => (last ? previewIn(s, chat, last.content) : ''));
@@ -379,13 +381,13 @@ const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: 
   return (
     <button type="button" className={`row-chat k${tint}${card ? ' card' : ''}${fresh ? ' unread' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
-      <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online && !typing} className={online ? 'online' : ''} />
+      <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={asleep && !typing} className={online ? 'online' : ''} />
       <Says chat={chat} />
       <span className="row-main">
         <span className="row-line"><span className="row-name cut">{title}</span><MoodSign username={face} />{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
         {called && <span className="row-called">Mentioned you</span>}
         <span className="row-line">
-          {!instead && !draft && mine && <Tick status={statusOf(me.username, chat, last)} />}
+          {!instead && !draft && tick && <Tick status={tick} />}
           {!instead && draft && <span className="unsent">Draft:</span>}
           {!instead && !draft && kind && SIGN[kind] && <Icon name={SIGN[kind]} className="sign" />}
           <span className={`row-last cut${instead ? ' live' : ''}`} dir="auto">

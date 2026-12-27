@@ -13,7 +13,7 @@ import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
-import { blockedBy, chatList, directId, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
+import { blockedBy, chatList, directId, faceOf, isAsleep, isOwn, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
 import { shareTo, type Shared } from '../state/share';
 import { get, set, useApp, useMe, type InfoView } from '../state/store';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
@@ -74,27 +74,30 @@ function ChatInfo({ id }: { id: string }) {
   const photo = useApp((s) => (chat ? photoOf(s, chat) : null));
   const person = useApp((s) => (chat ? peer(s, chat) : undefined));
   const muted = useApp((s) => !!s.muted[id]);
+  const face = useApp((s) => (chat ? faceOf(s, chat) : undefined));
+  const asleep = useApp((s) => !!chat && isAsleep(s, chat));
   const online = !!person?.online;
+  const own = isOwn(id);
   const tint = useApp((s) => tintOf(s, id));
-  if (!chat || (chat.kind === 'direct' && !person)) return null;
+  if (!chat || (chat.kind === 'direct' && !person && !own)) return null;
   const mute = (
     <Button className="line" role="switch" aria-checked={muted} onClick={() => toggleMute(id)}><Icon name="mute" /><span>Mute notifications</span><i className="switch" /></Button>
   );
   return (
-    <Page title={person ? 'Contact info' : 'Group info'}>
+    <Page title={own ? 'Chat info' : person ? 'Contact info' : 'Group info'}>
       <div className={`info-head k${tint}`}>
-        <Avatar photo={photo} seed={id} face={person?.username} group={chat.kind === 'group'} asleep={!!person && !online} className={`big${online ? ' online' : ''}`} />
+        <Avatar photo={photo} seed={id} face={face} group={chat.kind === 'group'} asleep={asleep} className={`big${online ? ' online' : ''}`} />
         <strong className="info-name" dir="auto">{title}</strong>
         {person && <p className="info-mood"><MoodSign username={person.username} words /></p>}
-        <p className="info-id" dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
+        <p className="info-id" dir="auto">{own ? 'Only you can see this chat' : person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
       {person?.about && <section className="lines"><h3>About</h3><p className="about" dir="auto">{person.about}</p></section>}
-      {!person && chat.about && <section className="lines"><h3>Description</h3><p className="about" dir="auto">{chat.about}</p></section>}
+      {chat.about && <section className="lines"><h3>Description</h3><p className="about" dir="auto">{chat.about}</p></section>}
       <Photos chat={chat} />
       <Timer chat={chat} />
       <Wallpaper chat={chat} />
       <ScheduledList chat={id} />
-      {person ? <Contact person={person} mute={mute} /> : <Group chat={chat} mute={mute} />}
+      {own ? <Own chat={chat} /> : person ? <Contact person={person} mute={mute} /> : <Group chat={chat} mute={mute} />}
     </Page>
   );
 }
@@ -110,7 +113,7 @@ function Timer({ chat }: { chat: Chat }) {
           <label key={ttl}><input type="radio" name="timer" value={ttl} checked={chat.ttl === ttl} onChange={() => void setTimer(chat, ttl)} /><span>{label}</span></label>
         ))}
       </fieldset>
-      <p className="hint privacy-note">{chat.ttl ? 'New messages disappear for everyone after this time. Messages sent before you turned it on stay.' : 'Messages follow the server setting.'}{!can && ' Only the group owner or an admin can change this.'}</p>
+      <p className="hint privacy-note">{chat.ttl ? `New messages disappear${isOwn(chat.id) ? '' : ' for everyone'} after this time. Messages sent before you turned it on stay.` : 'Messages follow the server setting.'}{!can && ' Only the group owner or an admin can change this.'}</p>
     </section>
   );
 }
@@ -181,6 +184,18 @@ function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
         <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>
       </section>
     </>
+  );
+}
+
+/** Apni chat: na block, na report, na notification. */
+function Own({ chat }: { chat: Chat }) {
+  if (chat.unused && !chat.last) return null; // abhi kuch likha hi nahi
+  return (
+    <section className="lines">
+      <Line icon="save" onClick={() => void exportChat(chat.id)}>Export chat</Line>
+      <Line icon="bin" danger onClick={() => void clearChat(chat.id)}>Clear chat</Line>
+      <Line icon="bin" danger onClick={() => void deleteChat(chat.id).then((done) => { if (done) close(); })}>Delete chat</Line>
+    </section>
   );
 }
 
@@ -364,10 +379,12 @@ function Contacts() {
   const w = word.trim().toLowerCase();
   const list = w ? all.filter((p) => p.name.toLowerCase().includes(w) || p.username.includes(w)) : all;
   const open = (username: string) => { close(); void openChat(directId(me.username, username)); };
+  const self = !w || me.name.toLowerCase().includes(w) || me.username.includes(w) || 'yourself'.startsWith(w);
   return (
     <Sheet title={`Contacts${all.length ? `, ${all.length}` : ''}`}>
       {all.length > 5 && <label className="forward-note">Find a contact <input id="contacts-find" type="search" autoComplete="off" value={word} onChange={(e) => setWord(e.target.value)} /></label>}
       <div id="contacts-list" className="people contacts-all">
+        {self && <You note="Message yourself" onClick={() => open(me.username)} />}
         {list.map((p) => (
           <Button key={p.username} className="person" onClick={() => open(p.username)}>
             <Face username={p.username} />
@@ -376,7 +393,7 @@ function Contacts() {
         ))}
       </div>
       {!all.length && <p className="hint info-hint">No contacts yet. Close this and tap + to add someone.</p>}
-      {all.length > 0 && !list.length && <p className="hint info-hint">No contact with that name.</p>}
+      {all.length > 0 && !list.length && !self && <p className="hint info-hint">No contact with that name.</p>}
     </Sheet>
   );
 }
@@ -412,21 +429,28 @@ function Report({ person }: { person: Stub }) {
   );
 }
 
-/** Kis chat mein. Sirf woh jin mein main likh sakta hoon. */
+/** Main khud, contacts aur forward mein sab se upar. */
+const You = ({ note, onClick }: { note: string; onClick(): void }) => {
+  const { username } = useMe();
+  return <Button className="person own" onClick={onClick}><Face username={username} /><span className="row-main"><strong>You</strong><small>{note}</small></span></Button>;
+};
+/** Kis chat mein. Sirf woh jin mein main likh sakta hoon. Sab se upar apni chat. */
 function ChatPicks({ onPick }: { onPick: (id: string) => void }) {
-  const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !blockedBy(s, c) && !onlyAdmins(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c) })); });
+  const me = useMe();
+  const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !isOwn(c.id) && !blockedBy(s, c) && !onlyAdmins(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c), face: faceOf(s, c) })); });
   const [find, setFind] = useState('');
   const word = find.trim().toLowerCase();
   const shown = word ? list.filter((c) => c.title.toLowerCase().includes(word)) : list;
-  if (!list.length) return <p className="hint info-hint">You have no chats yet. Add a contact first.</p>;
+  const self = !word || me.name.toLowerCase().includes(word) || 'yourself'.startsWith(word);
   return (
     <>
       {list.length > 8 && <input id="pick-find" className="pick-find" type="search" dir="auto" autoComplete="off" placeholder="Search chats" aria-label="Search chats" value={find} onChange={(e) => setFind(e.target.value)} />}
       <div className="people">
+        {self && <You note="Keep it in your own chat" onClick={() => onPick(directId(me.username, me.username))} />}
         {shown.map((c) => (
-          <Button key={c.id} className="person" onClick={() => onPick(c.id)}><Avatar photo={c.photo} seed={c.id} className="small" /><span className="cut">{c.title}</span></Button>
+          <Button key={c.id} className="person" onClick={() => onPick(c.id)}><Avatar photo={c.photo} seed={c.id} face={c.face} group={!c.face} className="small" /><span className="cut">{c.title}</span></Button>
         ))}
-        {!shown.length && <p className="hint info-hint">No chat with this name.</p>}
+        {!shown.length && !self && <p className="hint info-hint">No chat with this name.</p>}
       </div>
     </>
   );

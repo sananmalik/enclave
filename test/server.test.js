@@ -2121,3 +2121,59 @@ test('files: chat ki saari files, bari pehle bhi, aur kis chat ne kitni jagah li
   const plan = app.db.prepare('EXPLAIN QUERY PLAN SELECT msgs.*, f.size FROM msgs JOIN files f ON f.id = msgs.file WHERE msgs.chat = ? AND msgs.id > ? AND msgs.id < ? AND msgs.file IS NOT NULL AND NOT msgs.once ORDER BY msgs.id DESC').all('a', 0, 9);
   assert.match(plan[0].detail, /msgs_files/);
 });
+
+test('apni chat: sirf meri, purani app se chhupi, aur mitana server par asal mein mitana hai', async () => {
+  const mk = async (n) => { const c = new Client(); c.ip = '10.79.0.1'; assert.equal((await c.signup(n, app.firstInvite)).status, 200); return c; };
+  const [a, x] = [await mk('own_a'), await mk('own_b')];
+  await befriended(a, 'own_a', x, 'own_b');
+  const chat = 'own_a:own_a';
+  const inList = async (c, how = '?gone=1&self=1') => (await c.call(`me${how}`)).chats.find((r) => r.id === chat);
+  const kept = (id) => existsSync(join(dir, 'files', id));
+  const upload = async (body) => (await (await fetch(`${base}/api/file?chat=${chat}`, { method: 'POST', body, headers: { cookie: a.cookie, origin: base } })).json()).id;
+  const send = async (extra = {}) => (await a.call('send', { chat, ...sealed('own_a'), ...extra })).message;
+  assert.equal(await inList(a), undefined); // pehle lafz tak server par kuch nahi
+  assert.deepEqual((await a.call(`messages?chat=${chat}`)).messages, []);
+
+  const { ws, events } = await a.listen(); // mera doosra device
+  const before = pushes.length;
+  const file = await upload('x'.repeat(50));
+  const [one, two] = [await send(), await send({ file })];
+  assert.ok(two.id && kept(file));
+  await until(() => events.filter((e) => e.type === 'message').length === 2);
+  const row = await inList(a);
+  assert.deepEqual([row.kind, row.members.map((m) => m.username), row.unread, row.last.id], ['direct', ['own_a'], 0, two.id]);
+  assert.equal(await inList(a, ''), undefined); // purani app
+  assert.equal(await inList(a, '?gone=1'), undefined);
+  assert.equal(pushes.length, before);
+
+  // Dost bhi us chat tak nahi pohanchta, na apne naam ki chat mein kisi aur ko daal sakta hai
+  assert.equal((await x.call('send', { chat, ...sealed('own_a', 'own_b') })).status, 404);
+  for (const path of ['messages', 'files', 'wall']) assert.equal((await x.call(`${path}?chat=${chat}`)).status, 404, path);
+  for (const [path, body] of [['clear', { chat }], ['timer', { chat, ttl: 3600 }], ['react', { id: one.id, ...sealed('own_a') }], ['delete', { id: one.id }]]) assert.equal((await x.call(path, body)).status, 404, path);
+  assert.equal((await fetch(`${base}/api/file?id=${file}`, { headers: { cookie: x.cookie } })).status, 404);
+  assert.equal(await inList(x), undefined);
+
+  // Aik message: jagah bhi nahi rehti
+  assert.equal((await a.call('delete', { id: two.id })).status, 200);
+  assert.deepEqual([(await a.call(`messages?gone=1&chat=${chat}`)).messages.map((m) => m.id), kept(file)], [[one.id], false]);
+  await until(() => events.some((e) => e.type === 'deleted' && e.id === two.id && !e.message));
+
+  // Poori chat: messages aur files dono, magar chat list mein rehti hai
+  const other = await upload('y'.repeat(60));
+  const last = await send({ file: other });
+  assert.equal((await a.call('clear', { chat })).status, 200);
+  assert.deepEqual([app.db.prepare('SELECT COUNT(*) n FROM msgs WHERE chat = ?').get(chat).n, kept(other)], [0, false]);
+  assert.equal((await inList(a)).last, null);
+  const again = await send();
+  assert.ok(again.id > last.id); // app isi se pehchanti hai ke mitayi hui chat mein kuch naya aaya
+  assert.deepEqual((await a.call(`messages?chat=${chat}`)).messages.map((m) => m.id), [again.id]);
+
+  // Doston ki chat waisi hi: saaf karna sirf mere liye
+  await a.call('send', { chat: 'own_a:own_b', ...sealed('own_a', 'own_b') });
+  await a.call('clear', { chat: 'own_a:own_b' });
+  assert.equal((await x.call('messages?chat=own_a:own_b')).messages.length, 1);
+  ws.close();
+
+  assert.equal((await a.call('delete-account', { authKey: a.authKey })).status, 200);
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM chats WHERE id = ?').get(chat).n, 0);
+});

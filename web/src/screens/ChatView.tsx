@@ -9,7 +9,7 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack, slideBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, groupTints, readTints, isLit, newKeyIn, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, faceOf, groupTints, isAsleep, isOwn, readTints, isLit, newKeyIn, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton } from '../ui/basics';
@@ -141,13 +141,14 @@ function PickBar({ chat }: { chat: Chat }) {
   const cids = useApp((s) => s.picked?.cids);
   const items = [...(cids ?? [])].flatMap((cid) => chat.items.get(cid) ?? []);
   const allMine = items.length > 0 && items.every((i) => i.id && i.from === me.username && !i.content?.deleted);
+  const own = isOwn(chat.id);
   const done = (ok: boolean) => { if (ok) stopPicking(); };
   return (
     <div id="pickbar" className="pickbar" role="toolbar" aria-label="Selected messages">
       <IconButton id="pick-cancel" icon="close" label="Cancel selection" title="Cancel" onClick={stopPicking} />
       <strong className="grow" aria-live="polite">{items.length} selected</strong>
-      <Button id="pick-hide" className="quiet danger" disabled={!items.length} onClick={() => void hideMessages(chat.id, items).then(done)}>Delete for me</Button>
-      {allMine && <Button id="pick-delete" className="quiet danger" onClick={() => void deleteForEveryone(items).then(done)}>Delete for everyone</Button>}
+      {!own && <Button id="pick-hide" className="quiet danger" disabled={!items.length} onClick={() => void hideMessages(chat.id, items).then(done)}>Delete for me</Button>}
+      {(own || allMine) && <Button id="pick-delete" className="quiet danger" disabled={!allMine} onClick={() => void deleteForEveryone(items).then(done)}>{own ? 'Delete' : 'Delete for everyone'}</Button>}
     </div>
   );
 }
@@ -163,15 +164,16 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   const photo = useApp((s) => photoOf(s, chat));
   const typing = useApp((s) => typingText(s, chat));
   const state = useApp((s) => stateText(s, chat));
-  const face = useApp((s) => peer(s, chat)?.username);
+  const face = useApp((s) => faceOf(s, chat));
   const online = useApp((s) => !!peer(s, chat)?.online);
+  const asleep = useApp((s) => isAsleep(s, chat));
   const proved = useApp((s) => !!peer(s, chat)?.verified);
   const talking = usePlayer((p) => p.playing && p.who === face); // us ka voice note baj raha hai
   return (
     <header className="bar chat-bar">
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
       <Button id="chat-info" className="chat-head" onClick={() => set((s) => ({ info: s.info ? null : { view: 'chat', chat: chat.id } }))}>
-        <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}${talking ? ' talking' : ''}`} />
+        <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={asleep} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}${talking ? ' talking' : ''}`} />
         <span className="row-main"><strong className="cut">{title}<MoodSign username={face} />{proved && <span className="verified-mark" title="You verified this contact's security code"><Icon name="lock" /></span>}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
@@ -197,7 +199,7 @@ function layOut(chat: Chat, me: string): Row[] {
     const before = list.at(-1);
     if (before && 'item' in before && before.album && sameAlbum(before.item, item)) {
       before.album.push(item);
-      if (status && ORDER.indexOf(status) < ORDER.indexOf(before.status!)) before.status = status; // jab tak sab na pohanchein, album nahi pohancha
+      if (status && (!before.status || ORDER.indexOf(status) < ORDER.indexOf(before.status))) before.status = status; // jab tak sab na pohanchein, album nahi pohancha
       continue;
     }
     list.push({ key: item.cid, item, ...(item.content?.album && { album: [item] }), first: previous !== item.from, last: false, status });
@@ -217,7 +219,7 @@ function Messages({ chat }: { chat: Chat }) {
   const [typing] = chat.typing.keys();
   const blocked = useApp((s) => !!blockedBy(s, chat) || onlyAdmins(s, chat));
   const photo = useApp((s) => photoOf(s, chat));
-  const face = useApp((s) => peer(s, chat)?.username);
+  const face = useApp((s) => faceOf(s, chat));
   const shown = useApp((s) => s.current === chat.id);
   const colours = useApp((s) => (chat.kind === 'group' ? groupTints(s, chat) : ''));
   const tints = useMemo(() => readTints(colours), [colours]);
@@ -234,6 +236,7 @@ function Messages({ chat }: { chat: Chat }) {
   const people = useApp((s) => s.people);
   const nameOf = (u: string) => personName({ me, people }, u);
   const named = (r: { item: Item; first: boolean }) => chat.kind === 'group' && r.first && r.item.from !== username;
+  const own = isOwn(chat.id);
   const empty = !chat.loaded && !list.length; // abhi aa rahe hain
   const firstKey = list.find((r) => 'item' in r)?.key ?? '';
   const ol = useRef<HTMLOListElement>(null);
@@ -251,8 +254,8 @@ function Messages({ chat }: { chat: Chat }) {
             : <Boundary key={r.key} of={r.item} instead={<Unseen mine={r.item.from === username} />}><MessageRow item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'}
               sender={named(r) ? nameOf(r.item.from) : ''} photo={named(r) ? people.get(r.item.from)?.photo : null} quoted={r.item.content?.reply ? nameOf(r.item.content.reply.from) : ''} /></Boundary>))}
         {chat.loaded && !list.length && (
-          <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
-            {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
+          <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>{own ? 'Keep notes, links, photos and files here. Only you can open them, on all your devices.' : 'Only the people in this chat can read its messages.'}</p>
+            {!blocked && !own && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
         )}
         {typing && chat.loaded && <li className="dots busy" aria-hidden="true"><Face username={typing} /><i /><i /><i /></li>}
       </ol></Tints>

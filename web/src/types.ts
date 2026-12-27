@@ -63,6 +63,7 @@ export interface Chat {
   kind: 'direct' | 'group';
   members: ReadonlyMap<string, Member>;
   unread: number;
+  unused?: boolean; // apni chat, jis mein abhi kuch likha nahi: list mein nahi, sirf + aur talash mein
   last: Item | null;
   items: ReadonlyMap<string, Item>;
   more: boolean;

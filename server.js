@@ -591,11 +591,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('UPDATE sessions SET expires = ? WHERE hash = ?').run(Date.now() + SESSION_MS, h);
     res.setHeader('Set-Cookie', cookie(req, /(?:^|;\s*)sid=([A-Za-z0-9_-]+)/.exec(req.headers.cookie)[1], SESSION_MS / 1000));
   };
+  /** Apni chat ("Message yourself"): dono taraf main hi hoon, is liye id mein aik hi naam do dafa. */
+  const isOwn = (id) => { const [a, b] = id.split(':'); return a === b; };
   // Direct chat tab tak khulti hai jab tak dono aik doosre ke contact hain.
   const findChat = (username, id) => {
     const c = typeof id === 'string' &&
       q('SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.id = ? AND m.username = ?').get(id, username);
-    return c && (c.kind === 'group' || areFriends(...c.id.split(':'))) ? c : null;
+    return c && (c.kind === 'group' || isOwn(c.id) || areFriends(...c.id.split(':'))) ? c : null;
   };
   const requireChat = (me, id) => findChat(me.username, id) ?? fail(404, 'no_chat');
   const adminsOf = (chat) => (chat.admins ? JSON.parse(chat.admins) : []);
@@ -622,11 +624,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const chatFor = (me, id) => {
     const pair = typeof id === 'string' ? id.split(':') : [];
-    if (pair.length === 2 && pair.every(isUsername) && pair.includes(me.username) && pair[0] !== pair[1] && id === directId(...pair)) {
-      if (!areFriends(...pair)) fail(404, 'no_chat');
+    if (pair.length === 2 && pair.every(isUsername) && pair.includes(me.username) && id === directId(...pair)) {
+      if (!isOwn(id) && !areFriends(...pair)) fail(404, 'no_chat');
       if (!q('SELECT 1 FROM chats WHERE id = ?').get(id)) {
         q("INSERT INTO chats (id, kind) VALUES (?, 'direct')").run(id);
-        for (const u of pair) q('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(id, u);
+        for (const u of new Set(pair)) q('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(id, u);
       }
     }
     return requireChat(me, id);
@@ -1097,6 +1099,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const brief = url.searchParams.has('brief');
       // since: app ke paas is nishan tak ki list hai. Jo tab se nahi badla us ki sirf khabar jati hai ke wohi hai.
       const base = url.searchParams.get('since');
+      const ownToo = url.searchParams.has('self'); // purani app apni chat nahi janti: usay milti to us ki list na khulti
       const since = brief ? null : events.since(base);
       const same = (key) => since !== null && !events.changed(key, since);
       const arrived = [];
@@ -1107,7 +1110,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         return { asking: list.map((r) => r.username), askedAt: list.at(-1)?.ts ?? 0 };
       };
       const chats = together(() => q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
-                       WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
+                       WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id) && (ownToo || !isOwn(c.id))).map((c) => {
         const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND NOT gone AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
           .get(c.id, me.username, c.read_id, c.since, me.username).n;
         if (same(`chat ${c.id}`)) return { id: c.id, same: true, unread };
@@ -1439,12 +1442,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/clear'({ me, body }) {
       const chat = requireChat(me, body.chat);
       const top = q('SELECT MAX(id) id FROM msgs WHERE chat = ?').get(chat.id).id ?? 0;
+      const files = isOwn(chat.id) ? q('SELECT file AS id FROM msgs WHERE chat = ? AND file IS NOT NULL').all(chat.id) : [];
       if (top > chat.since) {
+        if (isOwn(chat.id)) q('DELETE FROM msgs WHERE chat = ?').run(chat.id); // koi aur parhne wala nahi: server par rakhne ki wajah bhi nahi
         q(`UPDATE chat_members SET since = ?1, read_id = MAX(read_id, ?1), delivered_id = MAX(delivered_id, ?1)
            WHERE chat = ?2 AND username = ?3`).run(top, chat.id, me.username);
         q('DELETE FROM hidden WHERE username = ? AND message IN (SELECT id FROM msgs WHERE chat = ? AND id <= ?)').run(me.username, chat.id, top);
         if (top > chat.read_id) pushReceipt(chat.id, me.username, top, top);
       }
+      dropFiles(files);
       push(me.username, { type: 'chats' });
       return { ok: true };
     },
@@ -1592,6 +1598,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const m = messageById(body.id);
       if (m.sender !== me.username) fail(404, 'no_message');
       if (m.gone) return { ok: true };
+      if (isOwn(m.chat)) { // apni chat mein "mitaya gaya" kis ko batana
+        q('DELETE FROM msgs WHERE id = ?').run(m.id);
+        if (m.file) dropFiles([{ id: m.file }]);
+        pushChat(m.chat, { type: 'deleted', chat: m.chat, id: m.id });
+        return { ok: true };
+      }
       // WhatsApp ki tarah jagah rehti hai: mawad, chaabiyan, file, reactions, vote, pin aur purani likhai sab mit jate hain.
       together(() => {
         q("UPDATE msgs SET box = '', keys = '{}', file = NULL, once = 0, closes = NULL, edited = 0, gone = 1 WHERE id = ?").run(m.id);

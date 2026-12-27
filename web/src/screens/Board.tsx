@@ -5,7 +5,7 @@ import { arranged, freshWall, linesOf, rankAt, reactionsOf, seats, tiltOf, type 
 import { hue } from '../lib/format';
 import { burst, move } from '../lib/motion';
 import { openWall, placeAt, sawWall, tick } from '../state/board';
-import { chatList, onlyAdmins, peer, personName, photoOf, tintOf, titleOf } from '../state/select';
+import { chatList, faceOf, isOwn, onlyAdmins, personName, photoOf, tintOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import type { Chat } from '../types';
 import { Avatar, Button, Face } from '../ui/basics';
@@ -42,7 +42,7 @@ export function Board({ head }: { head?: ReactNode }) {
 }
 
 function Pick({ chat, on, fresh }: { chat: Chat; on: boolean; fresh: boolean }) {
-  const [title, photo, face, tint] = useApp(useShallow((s) => [titleOf(s, chat), photoOf(s, chat), peer(s, chat)?.username, tintOf(s, chat.id)] as const));
+  const [title, photo, face, tint] = useApp(useShallow((s) => [titleOf(s, chat), photoOf(s, chat), faceOf(s, chat), tintOf(s, chat.id)] as const));
   const el = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (on) el.current!.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [on]);
   return (
@@ -196,12 +196,13 @@ function Surface({ chat }: { chat: Chat }) {
 
   const add = (form: Form) => set({ noteMaker: { chat: chat.id, start: { form } } });
   const empty = notes && !notes.length;
-  const names = chat.kind === 'group' ? `${chat.members.size} people can add to it` : `Only you and ${title} can see it`;
+  const own = isOwn(chat.id);
+  const names = own ? 'Only you can see it' : chat.kind === 'group' ? `${chat.members.size} people can add to it` : `Only you and ${title} can see it`;
   return (
     <div className={`bd-wall k${tint}`}>
       <header className="bd-head">
-        <h3 dir="auto">{chat.kind === 'group' ? title : `You and ${title}`}</h3><small dir="auto">{silent ? 'Only admins can add to this wall' : names}</small>
-        {!!notes && notes.length > 1 && !notes.some((n) => Object.values(n.marks).some((m) => m.place)) && <p className="bd-hint">Hold a note and move it anywhere. Everyone sees the new order.</p>}
+        <h3 dir="auto">{chat.kind === 'group' ? title : own ? 'Your own wall' : `You and ${title}`}</h3><small dir="auto">{silent ? 'Only admins can add to this wall' : names}</small>
+        {!!notes && notes.length > 1 && !notes.some((n) => Object.values(n.marks).some((m) => m.place)) && <p className="bd-hint">Hold a note and move it anywhere.{!own && ' Everyone sees the new order.'}</p>}
       </header>
       {empty && <Bare chat={chat} silent={silent} />}
       {!notes && (offline ? <p className="bd-hint">You are offline. This wall opens when you are back online.</p> : <div className="bd-ghosts" role="status" aria-label="Loading the wall"><i /><i /><i /></div>)}
@@ -255,7 +256,7 @@ function Bare({ chat, silent }: { chat: Chat; silent: boolean }) {
       <p>{silent ? 'What the admins put up will stay here.' : 'Things you put here stay up, long after the chat has moved on.'}</p>
       {!silent && <div className="bd-ideas">
         <Button className="k2" onClick={() => start({ form: 'list', text: 'Shopping', tint: 2 })}>Shopping list</Button>
-        <Button className="k6" onClick={() => start({ form: 'photo', tint: 6 })}>{chat.kind === 'group' ? 'A photo you all love' : 'A photo you both love'}</Button>
+        <Button className="k6" onClick={() => start({ form: 'photo', tint: 6 })}>{chat.kind === 'group' ? 'A photo you all love' : isOwn(chat.id) ? 'A photo you love' : 'A photo you both love'}</Button>
         <Button className="k5" onClick={() => start({ form: 'letter', text: 'Open on New Year', tint: 5, opens: new Date(new Date().getFullYear() + 1, 0, 1).getTime() })}>A letter for New Year</Button>
         <Button className="k1" onClick={() => start({ form: 'days', text: 'Our next trip', tint: 1 })}>Count down to a trip</Button>
       </div>}
