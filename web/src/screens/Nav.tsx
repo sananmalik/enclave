@@ -1,5 +1,5 @@
 // Ghar ka menu: computer par baayein patti, phone par neeche. Jagah do, buttons wohi.
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { greeting } from '../lib/format';
 import { buzz } from '../lib/haptic';
@@ -7,14 +7,15 @@ import { isWinter } from '../lib/snow';
 import { homeRings } from '../lib/local';
 import { calm, onPhone, usePhone } from '../lib/motion';
 import { lockNow, setSnow } from '../state/actions';
-import { goBack } from '../state/open';
+import { goBack, openChat } from '../state/open';
 import { closeSettings, leaveSettings, openSettings } from '../state/settings';
-import { contacts, tellers } from '../state/select';
+import { contacts, directId, tellers } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { watch } from '../state/stories';
+import { paintSky } from '../state/theme';
 import { freshWall } from '../lib/board';
 import { Avatar, Button, Face, Icon, IconButton, Logo, Wordmark, type IconName } from '../ui/basics';
-import { RingsGhost } from '../ui/Ghost';
+import { RingsGhost, YardSky } from '../ui/Ghost';
 import { SnowCap, useWinter } from '../ui/Winter';
 import { Frame } from './Stories';
 
@@ -115,12 +116,11 @@ export function Dock() {
 }
 
 /** Kitni nayi baatein hain, aur kaun jaag raha hai. */
-function Tally({ hello }: { hello?: ReactNode }) {
+function Tally() {
   const awake = useApp((s) => contacts(s).filter((p) => p.online).length);
   const fresh = useApp((s) => [...s.chats.values()].filter((c) => (c.unread > 0 || s.marked[c.id]) && !s.archived[c.id]).length);
   const any = useApp((s) => [...s.chats.values()].some((c) => !c.unused));
   const parts = [any && (fresh ? `${fresh} new` : 'All caught up'), awake && `${awake} ${awake === 1 ? 'friend is' : 'friends are'} awake`].filter(Boolean);
-  if (hello) return <p id="tally" className="tally">{hello}{any && <span className="now">{parts[0]}</span>}</p>;
   return <p id="tally" className="tally">{parts.join(', ') || 'Your chats will live here'}</p>;
 }
 
@@ -162,6 +162,27 @@ function Teller({ who, seen }: { who: string; seen: boolean[] }) {
   );
 }
 
+const FOLK = 5;
+/** Phone ke ghar ka aangan: waqt ke hisaab se aasman, aur dost pahari ke peeche se jhaankte hue. Jo online hain woh jaage hue, aur pehle. Dabao to us ki chat. */
+function Yard({ children }: { children: ReactNode }) {
+  const folk = useApp((s) => contacts(s).map((p) => ({ p, chat: s.chats.get(directId(s.me!.username, p.username)) })).filter((x) => x.chat && !s.archived[x.chat.id])
+    .sort((a, b) => Number(!!b.p.online) - Number(!!a.p.online) || (b.chat!.last?.ts ?? 0) - (a.chat!.last?.ts ?? 0)).slice(0, FOLK).map(({ p }) => `${p.online ? '+' : '-'}${p.username}`).join(' '));
+  const shown = useApp((s) => !s.settings && !s.current);
+  const skin = useApp((s) => s.skin);
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => (shown ? paintSky(el.current!) : undefined), [shown, skin]);
+  const list = folk ? folk.split(' ') : [];
+  return (
+    <div ref={el} className="yard"><YardSky />{children}
+      <div className="yard-folk">{list.map((x, i) => <Peek key={x.slice(1)} who={x.slice(1)} awake={x[0] === '+'} off={i - (list.length - 1) / 2} />)}</div><i className="yard-hill" />
+    </div>
+  );
+}
+function Peek({ who, awake, off }: { who: string; awake: boolean; off: number }) {
+  const name = useApp((s) => s.people.get(who)?.name ?? who);
+  return <Button className="yard-peek" style={{ '--low': `${off * off * 2}px` } as CSSProperties} aria-label={`Open chat with ${name}${awake ? ', awake now' : ''}`} onClick={() => openChat(directId(get().me!.username, who))}><Face username={who} asleep={!awake} className={awake ? 'online' : ''} /></Button>;
+}
+
 /** Safhe ka upar wala hissa. Naam dabane par sab taaza. */
 export function Head({ tab, busy, refresh }: { tab: Tab; busy: boolean; refresh(): void }) {
   const me = useMe();
@@ -170,18 +191,19 @@ export function Head({ tab, busy, refresh }: { tab: Tab; busy: boolean; refresh(
   const lock = useLock();
   const home = tab === 'chats' && !beside;
   const hello = <>{greeting(new Date().getHours())}, <span dir="auto">{me.name.trim().split(/\s+/)[0]}</span></>;
-  return (
-    <header className="salam">
+  const top = (
+    <>
       <div className="salam-words">
         <h1><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" onClick={() => { buzz('tap'); refresh(); }}>
           {!home ? TITLES[tab] : phone ? <span className="head-mark"><Logo /><Wordmark /></span> : hello}<span className="sr">, refresh</span></Button></h1>
-        {tab === 'chats' ? <Tally hello={home && phone && hello} /> : tab === 'stories' ? <Told /> : <p className="tally">Things worth keeping, shared with one chat</p>}
+        {home && phone && <p className="yard-hello">{hello}</p>}
+        {tab === 'chats' ? <Tally /> : tab === 'stories' ? <Told /> : <p className="tally">Things worth keeping together</p>}
       </div>
       {tab === 'stories' && <PlayAll />}
       {beside && tab === 'chats' && <IconButton id="find" icon="search" label="Search" title="Search chats and messages" onClick={find} />}
       {phone && lock.on && <IconButton id="lock-now-home" icon="lock" label={lock.label} title={lock.label} onClick={lock.press} />}
       {phone && <MyDoor />}
-      {home && <Rings />}
-    </header>
+    </>
   );
+  return <header className="salam">{home && phone ? <Yard>{top}</Yard> : top}{home && <Rings />}</header>;
 }

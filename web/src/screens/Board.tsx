@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { useShallow } from 'zustand/react/shallow';
 import { arranged, freshWall, linesOf, rankAt, reactionsOf, seats, tiltOf, type Form, type Line, type Note } from '../lib/board';
 import { hue } from '../lib/format';
-import { burst, move } from '../lib/motion';
+import { burst, calm, move } from '../lib/motion';
 import { openWall, placeAt, sawWall, tick } from '../state/board';
 import { chatList, faceOf, isOwn, onlyAdmins, personName, photoOf, tintOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
@@ -44,7 +44,16 @@ export function Board({ head }: { head?: ReactNode }) {
 function Pick({ chat, on, fresh }: { chat: Chat; on: boolean; fresh: boolean }) {
   const [title, photo, face, tint] = useApp(useShallow((s) => [titleOf(s, chat), photoOf(s, chat), faceOf(s, chat), tintOf(s, chat.id)] as const));
   const el = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (on) el.current!.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [on]);
+  // Chuni hui deewar beech mein: dono taraf dikhe ke aur bhi hain.
+  const first = useRef(true);
+  useEffect(() => {
+    const smooth = !first.current && !calm();
+    first.current = false;
+    if (!on) return;
+    const row = el.current!.parentElement!;
+    const [a, b] = [el.current!.getBoundingClientRect(), row.getBoundingClientRect()];
+    row.scrollBy({ left: a.left + a.width / 2 - b.left - b.width / 2, behavior: smooth ? 'smooth' : 'instant' });
+  }, [on]);
   return (
     <button ref={el} type="button" className={`bd-pick k${tint}`} data-wall-of={chat.id} aria-pressed={on} onClick={() => openWall(chat.id)}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="small" /><span className="cut" dir="auto">{title}</span>
@@ -67,6 +76,21 @@ function Surface({ chat }: { chat: Chat }) {
   useEffect(() => { if (notes) sawWall(chat.id); }, [notes, last, chat.id]);
 
   const space = useRef<HTMLDivElement>(null);
+  // Phone par neeche jate hue auzaar chhup jate hain (kaghaz parhne ki jagah), upar aate hi wapas.
+  const tools = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const page = tools.current?.closest('.board');
+    if (!page) return;
+    let was = page.scrollTop;
+    const look = () => {
+      const now = page.scrollTop;
+      if (Math.abs(now - was) < 12) return;
+      tools.current?.toggleAttribute('data-away', now > was && now > 60 && now < page.scrollHeight - page.clientHeight - 40);
+      was = now;
+    };
+    page.addEventListener('scroll', look, { passive: true });
+    return () => page.removeEventListener('scroll', look);
+  }, [silent]);
   const [wide, setWide] = useState(0);
   const [heights, setHeights] = useState<Record<number, number>>({});
   const [order, setOrder] = useState<number[] | null>(null); // haath mein kaghaz ho to waqti tarteeb
@@ -214,7 +238,7 @@ function Surface({ chat }: { chat: Chat }) {
             <Sheet note={n} me={me} isNew={n.from !== me && n.id > seenAt} />
           </article>))}
       </div>
-      {!silent && <div className="bd-tools"><Kinds label="Add to the wall" pick={add} /></div>}
+      {!silent && <div ref={tools} className="bd-tools"><Kinds label="Add to the wall" pick={add} /></div>}
     </div>
   );
 }

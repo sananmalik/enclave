@@ -46,6 +46,7 @@ function hex(el: Element) {
 }
 /** Koi chat khuli na ho: kinare deewar ke rang ke. Android app ko sirf apne do rang maloom hain, baqi hum batate hain. */
 function rest() {
+  document.body.style.backgroundColor = '';
   const colour = hex(document.body);
   const { paint: tone, black } = document.documentElement.dataset;
   bars(colour);
@@ -54,6 +55,7 @@ function rest() {
 /** Chat khuli ho to phone ke upar neeche ke kinare bhi usi kamre ke rang ke. */
 export function paintRoom(room: Element) {
   const colour = hex(room);
+  document.body.style.backgroundColor = colour; // phone ke neeche ki patti (gesture bar) safhe ke peeche ka rang leti hai
   bars(colour);
   native?.room?.(colour);
   return rest;
@@ -67,4 +69,10 @@ export function setSkin(change: Partial<Skin>) {
 export function watchTheme() {
   system.addEventListener('change', paint);
   paint();
+}
+/** Phone ka ghar: upar ka kinara aasman ke rang ka, jab tak aasman nazar aaye. */
+export function paintSky(yard: Element) {
+  const look = new IntersectionObserver(([e]) => { if (e!.isIntersecting) bars(hex(yard)); else rest(); }, { rootMargin: '-40px 0px 0px' });
+  look.observe(yard);
+  return () => { look.disconnect(); rest(); };
 }
