@@ -3,7 +3,10 @@ import type { Look } from './lib/look';
 import type { Birthday, Mood } from './lib/mood';
 import type { StickerId } from './lib/stickers';
 
-export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker' | 'game';
+export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker' | 'game' | 'call';
+
+/** Call ka anjaam, bulane wale ki taraf se likha hua. */
+export type CallHow = 'ended' | 'missed' | 'declined' | 'failed';
 
 export interface FileInfo {
   id?: string;
@@ -32,6 +35,7 @@ export interface Content {
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
   sticker?: StickerId;
   game?: Game;
+  call?: { how: CallHow; seconds: number };
   album?: string;     // sirf photo aur tasveer wali video: ek sath bheji hui, ek grid mein dikhti hain
 }
 export interface Reaction { from: string; emoji: string }
@@ -158,6 +162,7 @@ export interface Settings {
   canInvite: boolean;
   reports: number;
   announcement?: Announcement | null; // purana server nahi deta
+  relay?: boolean; // calls ke liye relay laga hua hai
   requests: Stub[];
   sent: Stub[];
   blocked: Stub[];
@@ -177,7 +182,16 @@ export type FreshList = Omit<MeResponse, 'me' | 'members' | 'chats'> & {
   members: (MeResponse['members'][number] & { same?: true })[];
   chats: (RawChat | { id: string; same: true; unread: number })[];
 };
+/** Call mein raste ke liye: STUN, aur ho to relay ki thori der ki ijazat. */
+export interface Road { servers: RTCIceServer[]; relay: boolean }
+export type CallEvent = { type: 'call'; id: string } & (
+  | { what: 'ring'; chat: string; from: string; cid: string; box: string; key?: string; left: number }
+  | { what: 'answer'; n: number; road: Road }
+  | { what: 'signal'; n: number; cid: string; box: string; key?: string }
+  | { what: 'taken'; seat: string }
+  | { what: 'end'; why: string });
 export type ServerEvent =
+  | CallEvent
   | { type: 'members' }
   | { type: 'announcement'; announcement: Announcement | null }
   | { type: 'stories' }

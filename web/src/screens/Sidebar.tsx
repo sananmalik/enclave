@@ -10,7 +10,7 @@ import { closeChat, openChat, warmUp } from '../state/open';
 import { openSettings } from '../state/settings';
 import { resync, signedOut } from '../state/sync';
 import { AnnouncementStrip, EmailStrip, NewStrip, NotifyStrip } from '../dialogs/Notifications';
-import { chatList, faceOf, folderList, groupTints, isAsleep, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, faceOf, folderList, groupTints, isAsleep, isRemoved, named, peer, personName, photoOf, lastIn, previewIn, readTints, statusOf, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Board } from './Board';
 import { Dock, Head, Rail, SnowSwitch } from './Nav';
@@ -22,7 +22,7 @@ import { MoodSign } from '../ui/Mood';
 import { Night, useNight } from '../ui/Night';
 import { useWinter, Winter } from '../ui/Winter';
 
-const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile' };
+const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile', call: 'call' };
 type View = Filter | 'archived' | `folder:${string}`;
 const folderIn = (view: View) => (view.startsWith('folder:') ? view.slice(7) : null);
 const FILTERS: [View, string][] = [['all', 'All'], ['unread', 'Unread'], ['groups', 'Groups'], ['archived', 'Archived']];
@@ -372,7 +372,7 @@ const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: 
   const tick = last && mine ? statusOf(me.username, chat, last) : null;
   const sender = useApp((s) => (last && !mine && chat.kind === 'group' ? `${personName(s, last.from)}: ` : ''));
   const kind = last?.content?.kind;
-  const said = useApp((s) => (last ? previewIn(s, chat, last.content) : ''));
+  const said = useApp((s) => (last ? lastIn(s, chat, last) : ''));
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   const fresh = !!chat.unread || markedOn;

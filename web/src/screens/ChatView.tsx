@@ -7,6 +7,7 @@ import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
+import { CallButton } from '../dialogs/Call';
 import { goBack, slideBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, faceOf, groupTints, isAsleep, isOwn, readTints, isLit, newKeyIn, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
@@ -176,6 +177,7 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
         <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={asleep} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}${talking ? ' talking' : ''}`} />
         <span className="row-main"><strong className="cut">{title}<MoodSign username={face} />{proved && <span className="verified-mark" title="You verified this contact's security code"><Icon name="lock" /></span>}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
+      <CallButton chat={chat} />
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
       <IconButton id="chat-more" icon="dots" label="Chat options" title="More" aria-haspopup="menu"
         onClick={(e) => set({ sheet: { menu: 'chat', chat: chat.id, inside: true, at: centre(e.currentTarget) } })} />

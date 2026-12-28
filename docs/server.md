@@ -10,6 +10,7 @@
 - [Backups](#backups)
 - [Settings](#settings)
 - [Email](#email)
+- [Calls](#calls)
 - [When something is wrong](#when-something-is-wrong)
 - [The admin portal](#the-admin-portal)
 - [Good to know](#good-to-know)
@@ -184,7 +185,7 @@ sudo MESSAGE_DAYS=30 bash update.sh
 
 The owner can also change `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB` and `MAX_USERS` on the **Settings** page of [the admin portal](#the-admin-portal). A value saved there counts more than the one here.
 
-With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS`, `UPDATE_CHECK` and the four email settings go in `.env`. The others go under `environment` in `docker-compose.yml`.
+With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS`, `UPDATE_CHECK`, the four email settings and the five for calls go in `.env`. The others go under `environment` in `docker-compose.yml`.
 
 | Variable | Meaning | Default |
 |---|---|---|
@@ -202,6 +203,11 @@ With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS`, `UPDATE_CHECK` and the four 
 | `MAIL_FROM` | Who the emails come from, for example `Enclave <no-reply@example.com>` | not set |
 | `MAIL_PER_DAY` | Most emails in a day. `0` = no limit | 100 |
 | `MAIL_PER_MONTH` | Most emails in a month. `0` = no limit | 3000 |
+| `TURN_KEY_ID` | The id of a Cloudflare TURN key, for [calls](#calls) that cannot connect directly | not set |
+| `TURN_KEY_TOKEN` | The secret of that key. Keep it secret | not set |
+| `TURN_GB` | The relay stops after this many GB in 31 days. Cloudflare's first 1,000 GB a month are free | 800 |
+| `CLOUDFLARE_ACCOUNT_ID` | With the next one, the server counts with Cloudflare's own numbers | not set |
+| `CLOUDFLARE_USAGE_TOKEN` | A Cloudflare API token that may only read "Account Analytics". Keep it secret | not set |
 | `TRUST_PROXY` | `1` when Enclave is behind Cloudflare Tunnel, Tailscale Funnel, Caddy or nginx, and only then. `update.sh` and Docker Compose set it | off |
 
 ## Email
@@ -242,6 +248,30 @@ Resend's free plan allows 100 a day and 3,000 a month. The server counts them an
 - When the day's emails are used up, the app says to try again tomorrow. Logging in and chatting go on as usual.
 - The portal shows how many were sent. A day ends at midnight UTC, as Resend counts it.
 
+## Calls
+
+Voice calls work without any setup: the two devices connect directly. On some networks, often mobile internet, that is not possible, and the app says "Could not connect". A relay solves it. Enclave can use [Cloudflare's](https://developers.cloudflare.com/realtime/turn/). It passes on the locked sound and cannot listen.
+
+Cloudflare gives 1,000 GB a month free, then charges $0.05 for each GB, and it asks for a payment method before you can use it. **It has no fixed limit of its own, so Enclave has one:** at 800 GB in 31 days the server stops giving out the relay. Direct calls go on. A voice call through the relay uses well under 0.1 GB an hour.
+
+1. In the Cloudflare dashboard, open **Realtime > TURN Server** and create a TURN key. Keep the page with its id and its API token open.
+2. So that the server can count with Cloudflare's own numbers, create an API token under **Manage Account > Account API Tokens** with only the permission **Account Analytics: Read**, and copy your account id. Without this the server uses its own estimate, which counts every call as if it used the relay.
+3. Set a budget alert of $1 under **Manage Account > Billing > Billable Usage**, as a second safety net. It sends an email and stops nothing.
+4. If the server [updates by itself](#automatic-updates-from-github), run `sudo bash auto-update.sh on` once, so that later updates keep these settings.
+5. In the main folder of the project:
+
+```bash
+read -rp "TURN key id: " TURN_KEY_ID; read -rsp "TURN key token: " TURN_KEY_TOKEN; echo
+read -rp "Account id: " CLOUDFLARE_ACCOUNT_ID; read -rsp "Usage token: " CLOUDFLARE_USAGE_TOKEN; echo
+export TURN_KEY_ID TURN_KEY_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_USAGE_TOKEN
+sudo --preserve-env=TURN_KEY_ID,TURN_KEY_TOKEN,CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_USAGE_TOKEN bash update.sh
+```
+
+Later updates keep them. With Docker Compose, put them in `.env` instead. **Calls** on the portal's Server page shows how much was used.
+
+> [!IMPORTANT]
+> **Never put the keys on GitHub or in a message.** Whoever has the TURN key can use the relay at your cost, past Enclave's limit. If it gets out, delete it in Cloudflare at once and create a new one. Use the key for Enclave only, and keep `TURN_GB` below 1000 to stay inside the free amount.
+
 ## When something is wrong
 
 `check.sh` looks at the app, this computer, the home internet and the public address, and says what to do. It changes nothing. Give it your own address, without `https://`:
@@ -259,8 +289,9 @@ With Tailscale Funnel it finds the address by itself.
 | Someone gets no notifications | Send them [these steps](devices.md#notifications-do-not-arrive) |
 | The page opens, but nobody can log in or send | Open the address with `https://`. If that is not it, set `TRUST_PROXY=1`, see [Settings](#settings) |
 | "The server is out of storage" | Less than 100 MB of disk is free, or a limit in [Settings](#settings) is reached. Reading, logging in and deleting still work |
-| Email worked, then switched itself off after an update | Run `sudo bash auto-update.sh on`, then step 5 of [Email](#email) again |
+| Email or the relay for calls worked, then switched itself off after an update | Run `sudo bash auto-update.sh on`, then step 5 of [Email](#email) or [Calls](#calls) again |
 | Codes do not arrive | Look in the spam folder, then at **Emails** in the portal. The reason is next to each one: usually the domain is not verified in Resend, or the key is wrong |
+| A call says "Could not connect" | The two networks do not allow a direct connection. Set up the relay, see [Calls](#calls). If it is set up, look at **Calls** on the portal's Server page |
 | No new backup | The reason is in **Server log** in the portal, and in `sudo docker logs baithak` |
 | The security log shows the same address for everyone | A proxy such as Cloudflare Tunnel or Tailscale stands in front of the server. Set `TRUST_PROXY=1` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
@@ -282,7 +313,7 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Announcement | A short message above everyone's chats, for some hours or until you remove it |
 | Security log | Who logged in, when and from where, wrong passwords, and changed passwords and addresses. Click an address to see only that one, and block it for an hour up to 30 days |
 | Activity log | Who did what in the portal in the last 180 days, with a search |
-| Server | The last backup and **Back up now**, space used, free disk space, the version, emails sent, and how long the server has been running |
+| Server | The last backup and **Back up now**, space used, free disk space, the version, emails sent, the relay for calls, and how long the server has been running |
 | Server log | Restarts, backups, errors and warnings, with a search |
 | Emails | Which email went to whom, whether it was sent, and if not, why |
 | Settings | How long messages stay, the space for everyone and for each person, and how many accounts there can be. Only the owner sees it |

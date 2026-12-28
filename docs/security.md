@@ -7,7 +7,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - [In short](#in-short)
 - [How it is protected](#how-it-is-protected)
 - [Who sees whom](#who-sees-whom)
-- [In detail](#in-detail): [messages](#messages), [stories](#stories), [walls](#walls), [groups, polls and games](#groups-polls-and-games), [photos and videos you send](#photos-and-videos-you-send), [profile and account](#profile-and-account), [a forgotten password](#a-forgotten-password), [kept on your device](#kept-on-your-device), [visible to the server](#visible-to-the-server)
+- [In detail](#in-detail): [messages](#messages), [stories](#stories), [walls](#walls), [calls](#calls), [groups, polls and games](#groups-polls-and-games), [photos and videos you send](#photos-and-videos-you-send), [profile and account](#profile-and-account), [a forgotten password](#a-forgotten-password), [kept on your device](#kept-on-your-device), [visible to the server](#visible-to-the-server)
 - [SQL injection](#sql-injection)
 - [Known limits](#known-limits)
 
@@ -91,6 +91,16 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 |---|---|
 | Notes, photos, lists and countdowns on a wall | The server cannot open them. It sees who put one up, when, and who changed something on it (a tick, a reaction, a new place), not what. Only the writer can change the words. **They have no time limit**: they stay on the server until someone takes them down. Someone who joins a group later does not see what was already up |
 | Sealed letters on a wall | The server cannot read them, but it sees when each one opens. **The server is what keeps a letter back until then**: nobody else's app has it before that time, so a changed app cannot open it early. Someone who runs the server and is also in the chat could. Only the writer can read or change it while it is sealed, and nobody can change it once it has opened |
+
+### Calls
+
+| Data | Protection |
+|---|---|
+| The sound of a call | Encrypted between the two devices (WebRTC, DTLS-SRTP). It never passes through the Enclave server. The keys are checked with fingerprints that travel locked like a message, so nobody in between can listen or take someone's place |
+| Internet addresses | A direct call shows the two people's internet addresses to each other, which says roughly where they are. Nothing is shown before someone answers. If the server has a relay, **Settings > Privacy > Hide my internet address in calls** always sends your side through it |
+| Cloudflare | Helps each device find its own address, for every call. If the server has the relay and a direct connection is not possible, the locked sound goes through it. Cloudflare then sees the two addresses, when, and how much. It gets no names and cannot listen |
+| Who called whom | **Visible to the server** while the call lasts, and only kept in memory. The line in the chat, with the length of the call, is a locked message like any other |
+| How much the relay was used | **Visible to the server**: one number for each day, for everyone together, kept for 31 days |
 
 ### Groups, polls and games
 

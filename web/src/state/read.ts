@@ -6,10 +6,11 @@ import { ownFile } from '../lib/shelf';
 import * as crypt from '../lib/crypto';
 import { isSticker } from '../lib/stickers';
 import { blank, type GroupInfo, type Star } from '../lib/local';
-import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, RawStory, Reaction, Sealed, Story, Vote } from '../types';
+import type { CallHow, Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, RawStory, Reaction, Sealed, Story, Vote } from '../types';
 
 export interface Eyes { me: Me; people: ReadonlyMap<string, Person> }
-const KINDS = new Set(['text', 'image', 'video', 'voice', 'file', 'poll', 'sticker', 'game']);
+const KINDS = new Set(['text', 'image', 'video', 'voice', 'file', 'poll', 'sticker', 'game', 'call']);
+const HOWS: readonly CallHow[] = ['ended', 'missed', 'declined', 'failed'];
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => !!v && typeof v === 'object';
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -45,6 +46,10 @@ export function checked(c: unknown, from = ''): Content | null {
     if (typeof c.text !== 'string') return null;
   } else if (kind === 'sticker') {
     if (!isSticker(c.sticker)) return null;
+  } else if (kind === 'call') {
+    const v = c.call;
+    const how = isObject(v) ? HOWS.find((h) => h === v.how) : undefined;
+    return how ? { kind, text: '', call: { how, seconds: how === 'ended' ? Math.max(0, Math.min(86_400, Math.round(number((v as Loose).seconds)))) : 0 } } : null;
   } else if (kind === 'game') {
     game = readGame(c.game, from);
     if (!game) return null;

@@ -1,5 +1,6 @@
 // Settings > Privacy: doosre kya dekhte hain. Upar wala namoona har switch ke sath badalta hai.
 import { useState } from 'react';
+import { hideAddress } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import { set, useApp, useMe } from '../state/store';
@@ -11,6 +12,8 @@ import { Group, Opt, Toggle } from '../ui/Set';
 export function Privacy() {
   const me = useMe();
   const [busy, setBusy] = useState(false);
+  const relay = useApp((s) => !!s.server.relay);
+  const [hide, setHide] = useState(hideAddress.get);
   const save = async (change: { hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean }) => {
     setBusy(true);
     try {
@@ -35,6 +38,9 @@ export function Privacy() {
         <Toggle id="show-receipts" icon="two" tone={155} on={!me.noReceipts} disabled={busy} onClick={() => void save({ noReceipts: !me.noReceipts })}>Read receipts</Toggle>
         <Toggle id="show-typing" icon="edit" tone={300} on={!me.hideTyping} disabled={busy} onClick={() => void save({ hideTyping: !me.hideTyping })}>When you are typing</Toggle>
       </Group>
+      {relay && <Group title="Calls" note="A direct call shows your internet address to the person you talk to, which says roughly where you are. Turn this on and your side always goes through the relay instead. For calls on this device.">
+        <Toggle id="hide-address" icon="shield" tone={262} on={hide} onClick={() => { hideAddress.set(!hide); setHide(!hide); }}>Hide my internet address in calls</Toggle>
+      </Group>}
       <Group title="People">
         <Opt id="blocked" icon="block" tone={25} note={blocked ? `${blocked} ${blocked === 1 ? 'person' : 'people'}` : 'Nobody'} disabled={!blocked} onClick={() => set({ info: { view: 'blocked' } })}>Blocked people</Opt>
       </Group>

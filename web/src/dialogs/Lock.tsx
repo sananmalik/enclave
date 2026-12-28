@@ -10,6 +10,7 @@ import { move, SPRING, toast } from '../lib/motion';
 import { coolPin, warmPin } from '../lib/pin';
 import { checkPin, removePin, setFinger, setPin } from '../state/actions';
 import { ask, get, set, useApp, useMe } from '../state/store';
+import { CallAtLock } from './Call';
 import { signOut } from '../state/sync';
 import { Avatar, Button, Doing, Icon } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -282,6 +283,7 @@ export function LockScreen() {
     <dialog id="lock" ref={ref} className={`lock k${me ? me.look?.colour ?? hue(me.username) : 0}`} aria-labelledby="lock-title" onCancel={(e) => e.preventDefault()} onClose={() => { if (get().locked && !ref.current?.open) ref.current?.showModal(); }}>
       {turn.shown && me && (
         <div className="lock-box" key={turn.times}>
+          <CallAtLock />
           <div className="lock-top">
             <span className={`lock-window${locked ? '' : ' lit'}${sad ? ' no' : ''}`} ref={face}><Avatar seed={me.username} asleep={locked && !sad} sad={sad} /></span>
             <h2 id="lock-title" className="sr">Enclave is locked</h2>

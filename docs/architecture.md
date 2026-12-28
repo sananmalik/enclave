@@ -29,10 +29,12 @@ flowchart LR
         S --> N["push.js"]
         S --> U["updates.js"]
         S --> M["mail.js"]
+        S --> C["calls.js, relay.js"]
         S --> A["Admin portal<br/>portal.js, logs.js,<br/>monitor.js, settings.js"]
     end
     N -->|"empty signal"| PS["Push services"]
     M -->|"codes"| R["Resend"]
+    C -->|"short permission"| T["Cloudflare relay"]
     U -->|"newest version?"| G["GitHub"]
 ```
 
@@ -52,6 +54,8 @@ flowchart LR
 | Daily backup, keep the newest three | `backup.js` | At start, then every day |
 | Web push notifications | `push.js` | On a new message |
 | Codes and notices by email, through Resend | `mail.js` | When someone asks for a code, or a password or address changes. Off without `RESEND_API_KEY` and `MAIL_FROM` |
+| Ring, answer and pass on the locked signals of a call | `calls.js` | During a call, in memory only |
+| Permission for Cloudflare's relay, and its limit | `relay.js` | For each call. Off without `TURN_KEY_ID` and `TURN_KEY_TOKEN` |
 | Security log, server log, email log, alerts and blocked addresses | `logs.js` | With each login, email, restart or error |
 | Live monitor samples | `monitor.js` | Every 5 seconds, in memory only |
 | Ask GitHub for the newest version | `updates.js` | When someone opens Settings > About, about once an hour at most |
@@ -76,6 +80,29 @@ sequenceDiagram
 - **Login on a device.** The private key is written to `localStorage` only as an AES-GCM box (`lib/session.ts`). Its lock is a non-extractable `CryptoKey` in IndexedDB, made at login and deleted at logout. The open key is only in the memory of the tab. The login belongs to the whole browser: a logout or a new login in one tab reaches the other tabs, and an open admin portal, at once (`watchLogin` in `state/sync.ts`).
 - **Files.** Each has its own key, which travels inside the message.
 - **Contacts.** Each device remembers the first key it saw for a contact. A different key later blocks the chat until you accept it. Contacts can compare a security code or scan a QR code to check the key, and mark each other as verified.
+
+## Calls
+
+```mermaid
+sequenceDiagram
+    participant A as Caller
+    participant S as Server
+    participant B as Contact
+    A->>S: Ring (locked)
+    S->>B: Ring, and a push notification
+    B->>S: Answer
+    B->>S: Offer (locked for the caller)
+    S->>A: The same offer
+    A->>S: Answer to the offer (locked)
+    S->>B: The same answer
+    A->>B: Sound, directly or through the relay (DTLS-SRTP)
+```
+
+- **Sound** goes over WebRTC and never through the Enclave server. The offer and the answer hold the fingerprints of the call's own keys. They are locked like a message, so neither the server nor the relay can put itself in between.
+- **No address before the answer.** Ringing carries no internet address. The one who answers always makes the offer, also when the connection is made again, so the two never collide.
+- **One call each.** The server keeps a call in memory: who, since when, and the locked signals, so that a device whose WebSocket dropped gets the ones it missed. A restart of the server does not end a call that is already connected.
+- **The relay** (TURN) is needed when two networks do not allow a direct connection. `relay.js` asks Cloudflare for a permission that lasts an hour, for this call only, and takes it back when the call ends. It counts every call as if it used the relay, asks Cloudflare for the real use when it may, and gives no more permissions once the larger of the two reaches `TURN_GB` in 31 days, or after 8 hours of calls by one account in a day.
+- **In the chat** a call is an ordinary locked message (`kind: call`) that the caller sends at the end.
 
 ## Data model
 
@@ -125,6 +152,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-co
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
 | Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-monitor`, `admin-settings`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `show-email`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
+| Calls | `call-ring`, `call-answer`, `call-signal`, `call-beat`, `call-road`, `call-end`, `call-now` |
 | Push and version | `push`, `test-notification`, `about` |
 
 The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. The graphs are drawn as SVG, without a chart library. PDF and Excel files are made in the browser with jsPDF and write-excel-file, which are only downloaded when someone makes such a file. `admin.js` holds just the start, because the files share code through `admin-portal.js`: a file that imported `admin.js` itself would start the portal a second time. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
@@ -139,7 +167,7 @@ An open portal keeps one connection open (`admin-live`, server-sent events). It 
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 
-The WebSocket carries these events to the client: `hello`, `chats`, `members`, `things`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`, `announcement`.
+The WebSocket carries these events to the client: `hello`, `chats`, `members`, `things`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`, `announcement`, `call`.
 
 ## Sync and offline
 
@@ -197,6 +225,7 @@ These come from the code, not from a load test.
 | People in a group | 64 |
 | Groups | 20 new ones an hour, and 50 that one person owns |
 | Pinned messages in a chat | 3 |
+| Calls | Two people. One call at a time for each account, 40 tries in 10 minutes. The relay stops at `TURN_GB` in 31 days, and for one account after 8 hours in a day |
 | Stories per person at one time | 30 |
 | Notes on a wall | 50 |
 | A sealed letter | Up to about ten years |

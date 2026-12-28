@@ -67,7 +67,7 @@ export function shortNames<T extends { name: string; person: boolean }>(list: re
   return short.map((n, i) => (short.some((m, j) => j !== i && m.toLowerCase() === n.toLowerCase()) ? list[i]!.name : n));
 }
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
-const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker' | 'game'>, string> = { image: 'Photo', video: 'Video' };
+const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker' | 'game' | 'call'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
 export type Style = '*' | '_' | '~' | '`' | '|';
 export type Piece = string | { style: Style; inside: Piece[] };
@@ -110,11 +110,15 @@ export const plain = (text: string): string => {
   const flat = (p: Piece): string => (typeof p === 'string' ? p : p.style === '|' ? '▒▒▒' : p.inside.map(flat).join(''));
   return splitLinks(text).map((part, i) => (i % 2 ? part : styled(part).map(flat).join(''))).join('');
 };
+const CALLS = { ended: 'Voice call', missed: 'Voice call, no answer', declined: 'Voice call, declined', failed: 'Voice call, could not connect' };
+/** 2:05, aur ghante se upar 1:02:05 */
+export const spokenFor = (s: number) => (s < 3600 ? minutes(s) : `${Math.floor(s / 3600)}:${minutes(s % 3600).padStart(5, '0')}`);
 export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
   if (c.deleted) return 'This message was deleted';
   if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
   if (c.kind === 'game') return `🎲 ${c.text}`;
+  if (c.kind === 'call') return CALLS[c.call?.how ?? 'ended'] + (c.call?.seconds ? `, ${spokenFor(c.call.seconds)}` : '');
   if (c.kind === 'sticker') return `${c.sticker ? STICKERS[c.sticker] : ''} sticker`.trim();
   if (c.once) return 'View-once photo';
   if (c.text || c.kind === 'text') return plain(c.text);

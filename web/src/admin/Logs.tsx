@@ -81,7 +81,7 @@ export function SecurityTable({ ip = null, who = null, main = false }: { ip?: st
 
 // ---------- server ----------
 const LEVELS = { error: ['Error', 'bad', 'warn'], warning: ['Warning', 'note', 'warn'], info: ['Info', 'good', 'info'] } as const;
-const AREAS: Record<string, string> = { server: 'Server', backup: 'Backup', email: 'Email', disk: 'Disk', notifications: 'Notifications' };
+const AREAS: Record<string, string> = { server: 'Server', backup: 'Backup', email: 'Email', disk: 'Disk', notifications: 'Notifications', calls: 'Calls' };
 const SERVER_FIELDS: Field<ServerLine>[] = [
   { id: 'last', label: 'When', kind: 'time', value: (r) => r.last }, { id: 'level', label: 'Level', value: (r) => LEVELS[r.level][0] }, { id: 'area', label: 'Where', value: (r) => AREAS[r.area] ?? r.area },
   { id: 'text', label: 'What', value: (r) => r.text }, { id: 'n', label: 'Times', kind: 'number', value: (r) => r.n }, { id: 'ts', label: 'First', kind: 'time', off: true, value: (r) => r.ts },

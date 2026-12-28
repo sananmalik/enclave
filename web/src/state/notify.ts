@@ -1,6 +1,7 @@
 // Notifications: Android service, service worker, aur khuli hui browser tab.
 import { native } from '../lib/local';
 import { hasMouse } from '../lib/motion';
+import { line } from '../lib/line';
 import { api } from '../lib/net';
 import { unsent } from './outbox';
 import { titleOf } from './select';
@@ -140,7 +141,7 @@ export function forgetPush() {
   window.caches?.delete('enclave').catch(() => {});
 }
 /** Koi likhi hui baat, awaz ya file to nahi jo reload se chali jaye? */
-const unsaved = () => !!get().recording || !!unsent() || !!get().preview || [...get().drafts.values()].some((d) => d.text.trim() || d.edit || d.reply);
+const unsaved = () => line.busy || !!get().recording || !!unsent() || !!get().preview || [...get().drafts.values()].some((d) => d.text.trim() || d.edit || d.reply);
 const idle = () => !unsaved() && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('input, textarea')].some((i) => (i as HTMLInputElement).value);
 const GAP = 60_000;
 let looked = 0;
