@@ -2,7 +2,7 @@
 
 [Documentation](README.md) / Phones and computers
 
-<img src="images/tour-phone.webp" alt="Five phones with Stories, the Wall, the chats, a chat in dark mode and a photo story">
+<img src="images/tour-phone.webp" alt="Five phones with Stories, the Wall, the home screen with friends under an evening sky, a chat in dark mode and a photo story">
 
 - [Installing Enclave](#installing-enclave)
 - [Finding your way](#finding-your-way)
@@ -10,6 +10,7 @@
 - [Sharing from other apps](#sharing-from-other-apps)
 - [New versions](#new-versions)
 - [Notifications do not arrive](#notifications-do-not-arrive)
+- [A call does not connect](#a-call-does-not-connect)
 - [Moving from the old Android app](#moving-from-the-old-android-app)
 
 ## Installing Enclave
@@ -33,6 +34,7 @@ Then log in, and turn notifications on in **Settings > Notifications**.
 | Settings and your profile | Your own character, at the bottom of the menu | Your own character, at the top right |
 | Search | The search box, or `Ctrl K` from anywhere | **Search** in the menu |
 | A chat's options | **⋮** in the chat, or right-click the chat in the list | **⋮** in the chat, or hold the chat in the list |
+| To call a contact | The phone button at the top of the chat | The phone button at the top of the chat |
 | A chat's photos, files, wallpaper and nickname | The name at the top of the chat | The name at the top of the chat |
 
 ## Getting around on a phone
@@ -67,6 +69,15 @@ If **New version ready** appears on the home screen, tap **Update**.
 4. On Xiaomi, Oppo, Vivo, Infinix, Tecno and some other phones, also turn on Autostart for that browser. These phones close apps on their own.
 
 **What others can see:** notifications pass through Apple, Google, Mozilla or Microsoft, because browsers allow no other way. The server sends them an empty signal: no name, no text. They can still see that your server woke that device, and when.
+
+## A call does not connect
+
+| What you see | What to do |
+|---|---|
+| "Microphone access is blocked" | Allow the microphone for Enclave in the settings of your phone or browser |
+| It stays on "Connecting" | Chrome may ask whether Enclave can reach devices on your local network. Choose **Allow**. If you blocked it before, allow "Local network" in the site's settings and call again |
+| "Could not connect" | The two networks do not allow a direct call. Try another Wi-Fi or mobile data. If it happens often, ask whoever runs your server about [the relay](server.md#calls) |
+| It does not ring on the other phone | With Enclave closed, a call arrives only as a notification. Turn notifications on there, see [the steps above](#notifications-do-not-arrive) |
 
 ## Moving from the old Android app
 
