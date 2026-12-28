@@ -83,7 +83,7 @@ function Room({ call }: { call: Call }) {
       <div className="call-who">
         <h2 id="call-name" className="cut" dir="auto">{name}</h2>
         <p id="call-status" role="status"><Status call={call} /></p>
-        <p className="call-also">{call.hushed && stage === 'on' ? 'Their microphone is off' : ''}</p>
+        <p className="call-also">{call.hushed && stage === 'on' ? 'Their microphone is off' : call.tip}</p>
       </div>
       <div ref={keys} className="call-keys">
         {gears && stage !== 'incoming' && stage !== 'over' && <Gears done={() => setGears(false)} />}

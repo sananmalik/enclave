@@ -291,7 +291,8 @@ With Tailscale Funnel it finds the address by itself.
 | "The server is out of storage" | Less than 100 MB of disk is free, or a limit in [Settings](#settings) is reached. Reading, logging in and deleting still work |
 | Email or the relay for calls worked, then switched itself off after an update | Run `sudo bash auto-update.sh on`, then step 5 of [Email](#email) or [Calls](#calls) again |
 | Codes do not arrive | Look in the spam folder, then at **Emails** in the portal. The reason is next to each one: usually the domain is not verified in Resend, or the key is wrong |
-| A call says "Could not connect" | The two networks do not allow a direct connection. Set up the relay, see [Calls](#calls). If it is set up, look at **Calls** on the portal's Server page |
+| A call stays on "Connecting", with both people on the same Wi-Fi | Newer versions of Chrome first ask whether the site may reach devices on the local network. One of the two has to choose **Allow**. If it was blocked, allow "Local network" in the site settings of the browser |
+| A call says "Could not connect" | The two networks do not allow a direct connection. Some Wi-Fi, often at universities, hotels and offices, also keeps its own devices apart. Set up the relay, see [Calls](#calls). If it is set up, look at **Calls** on the portal's Server page |
 | No new backup | The reason is in **Server log** in the portal, and in `sudo docker logs baithak` |
 | The security log shows the same address for everyone | A proxy such as Cloudflare Tunnel or Tailscale stands in front of the server. Set `TRUST_PROXY=1` |
 | Something else | `sudo docker logs --tail 50 baithak`, then [open an issue](https://github.com/sananmalik/enclave/issues/new/choose) |
