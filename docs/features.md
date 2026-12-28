@@ -14,6 +14,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - [Privacy controls](#privacy-controls)
 - [Characters and looks](#characters-and-looks)
 - [On every device](#on-every-device)
+- [Your account](#your-account)
 - [For whoever runs the server](#for-whoever-runs-the-server)
 - [What it does not do](#what-it-does-not-do)
 
@@ -74,6 +75,8 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 ## Games
 
+<img src="images/ludo.webp" alt="A Ludo game on the full screen, with each player's character as their piece">
+
 - Tic-tac-toe, and Ludo for 2 to 4 players, inside any chat
 - Each player's character is their piece
 - Every device checks each move and dice roll
@@ -93,6 +96,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 - Disappearing messages: 1 hour, 1 day or 7 days, set per chat
 - Hide your online status, last seen, read receipts or "typing…". If you hide your online status, last seen or read receipts, you cannot see them for others either
+- Logging out asks first and reaches every open tab at once
 - App lock with a PIN. Where the device supports it, you can also unlock with your fingerprint, face or Windows Hello
 - Verify a contact by comparing a security code or a QR code, and a mark shows who you have verified
 - See every device that is logged in to your account, and log out one or all of the others
@@ -110,6 +114,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - A few words about yourself on your profile
 - Light and dark mode, six colour themes, a pure black mode for AMOLED screens and four text sizes
 - Snow and a snowman on the home screen in winter, and stars in dark mode. Both can be turned off
+- A login page whose sky follows the time of day, and a lock screen with a sleeping character
 
 ## On every device
 
@@ -151,7 +156,6 @@ These need [email to be set up](server.md#email) on the server.
 - Light and dark, and a sidebar that folds away
 - Notes about an account that only the team sees
 - One search for every account and page, with Ctrl K
-- Accounts and the activity log as a CSV file
 - An announcement above everyone's chats, for a few hours or until you remove it
 - Alerts when someone is guessing passwords, or when a team member logs in on a new device
 - A security log of logins and wrong passwords, with the address, the country and the browser, and a button to block an address for a while

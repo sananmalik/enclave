@@ -13,7 +13,7 @@
 ![End-to-end encrypted](https://img.shields.io/badge/encryption-end--to--end-ffc83d)
 [![MIT License](https://img.shields.io/badge/license-MIT-ffc83d)](LICENSE)
 
-[Quick start](#quick-start) · [Features](#features) · [Put it online](#put-it-online) · [Security](#security) · [Documentation](#documentation) · [Team](#team) · [Contributing](CONTRIBUTING.md)
+[Take a look](#take-a-look) · [Features](#features) · [Quick start](#quick-start) · [Put it online](#put-it-online) · [How it works](#how-it-works) · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -21,46 +21,42 @@
 
 Everything you write or send in Enclave is locked on your device, and only the people it is for can open it. The server passes it on without being able to read it.
 
-Everyone is a character: awake while they are online, asleep while they are away, and speaking up when there is a new message.
-
 | Why Enclave | |
 |---|---|
 | **Yours** | Runs on a computer at home or a small VPS. Accounts and messages stay on your server |
 | **Private** | Messages, photos, files, stories and walls are end-to-end encrypted |
 | **Small** | One Node.js process, one SQLite file, two server dependencies |
 | **Everywhere** | Any modern browser. Installs on phones and computers, with no app store |
-| **Fast** | Photos, videos and files you have opened once open again at once, without using data |
-| **Offline too** | Recent chats open without internet, and what you write is sent when you are back |
-| **The same on every device** | Nicknames, folders and wallpapers follow you, locked with your own key |
+| **Fast, and offline too** | Recent chats and files you have opened are there at once, without internet. What you write goes out when you are back |
 
-## A look inside
+## Take a look
 
-<img src="docs/images/wall.webp" alt="A shared wall with notes, photos, a sealed letter, a shopping list and two countdowns">
+<img src="docs/images/tour-chat.webp" alt="Chats with a face. Everyone is a character: awake while they are online, asleep while they are away. A group chat with a photo and a poll, half in light and half in dark mode">
 
-| Group chat with a poll | The same chat in dark mode |
-|---|---|
-| ![A group chat with a photo and a live poll](docs/images/chat.webp) | ![The group chat in dark mode](docs/images/dark.webp) |
-| **Stories** | **A story in the sender's own voice** |
-| ![Stories as tall cards, with a lit bar for each new story](docs/images/stories.webp) | ![A text story, spoken by the sender's character](docs/images/story.webp) |
-| **Tic-tac-toe inside a chat** | **Ludo for 2 to 4 players** |
-| ![Tic-tac-toe with each player's character as their piece](docs/images/tictactoe.webp) | ![A Ludo game on the full screen](docs/images/ludo.webp) |
+<br>
 
-<div align="center">
+<img src="docs/images/tour-stories.webp" alt="Stories for 24 hours, for the contacts you choose. Games in the chat: Tic-tac-toe, and Ludo for up to four">
 
-<img src="docs/images/phone-home.webp" width="19%" alt="Chats on a phone"> <img src="docs/images/phone.webp" width="19%" alt="A group chat on a phone"> <img src="docs/images/phone-wall.webp" width="19%" alt="A wall on a phone"> <img src="docs/images/phone-stories.webp" width="19%" alt="Stories on a phone"> <img src="docs/images/phone-story.webp" width="19%" alt="A photo story on a phone">
+<br>
 
-<sub>The names and messages in these pictures are made up.</sub>
+<img src="docs/images/tour-wall.webp" alt="A wall for each chat: notes, photos, lists, countdowns and sealed letters that do not scroll away">
 
-</div>
+<br>
+
+<img src="docs/images/tour-phone.webp" alt="Installs from the browser on Android, iPhone, Windows, Mac and Linux, with no app store. Five phones with Stories, the Wall, the chats, a chat in dark mode and a photo story">
+
+<br>
+
+<img src="docs/images/tour-admin.webp" alt="A portal for whoever runs the server: accounts, reports, security alerts, a live monitor and backups. It never shows a message">
+
+<div align="center"><sub>The names, messages and numbers in these pictures are made up.</sub></div>
 
 ## Features
 
 | Area | What you get |
 |---|---|
-| **Messages** | Replies, reactions, editing, forwarding, voice notes, stickers, scheduled and silent messages |
-| **Photos and files** | Up to 25 MB, made smaller on your device first, with a camera, albums and view-once photos. The location is removed from photos and videos |
-| **Photo editor** | Crop, draw, write, add emoji, and hide a face or a card number before you send |
-| **Storage** | One page for each chat's photos, files and links, to see what takes space, save it or delete it |
+| **Messages** | Replies, reactions, editing, voice notes, stickers, scheduled and silent messages. Forward to several chats at once, or message yourself |
+| **Photos and files** | Up to 25 MB, made smaller on your device first, with a camera, albums, view-once photos and an editor that can hide a face. The location is removed from photos and videos |
 | **Groups** | Up to 64 people, with polls, mentions, admins, invite links, announcements and slow mode |
 | **Stories** | Text, photos and videos for 24 hours, for the contacts you choose |
 | **Wall** | Notes, photos, lists, countdowns and sealed letters that stay beside a chat |
@@ -68,7 +64,7 @@ Everyone is a character: awake while they are online, asleep while they are away
 | **Your account** | Confirmed with a code by email, a new password when you forget it, and old messages that open again on your own device |
 | **Privacy** | Disappearing messages, app lock with a PIN, fingerprint or face, contact verification, hidden online status and logged-in devices |
 | **Feels like an app** | Share into a chat from other apps, unread count on the icon, gestures, notifications, dark mode and six colour themes |
-| **For whoever runs it** | An admin portal for a small team, with live graphs, a live monitor of the server, reports as PDF and Excel, server health, security alerts, logs of logins, errors and emails, accounts, reports, invite links, roles, notes and announcements. Open or invite-only sign-up, daily backups with restore, and automatic updates |
+| **For whoever runs it** | An admin portal with three roles, graphs, a live monitor, security alerts, logs, PDF and Excel reports. Daily backups with restore, and automatic updates |
 
 The [full feature list](docs/features.md) has the details.
 
@@ -92,44 +88,22 @@ npm start
 
 ## Put it online
 
+Other people need an address with HTTPS. There are two ways:
+
 | | At home | On a VPS |
 |---|---|---|
-| **You need** | A computer that stays on, Docker, Tailscale | A server with Docker, and a domain |
-| **HTTPS** | Tailscale Funnel | Caddy, set up for you |
-| **Backups** | Daily, with a restore script | Daily, in a Docker volume |
-| **Updates** | One command, or by itself from GitHub | `git pull` and build again |
+| **You need** | A Linux computer that stays on, with Docker | A server with Docker |
+| **Address and HTTPS** | Cloudflare Tunnel with your own domain, or Tailscale Funnel without one | Your own domain. Caddy sets up HTTPS |
+| **Start it** | `sudo bash update.sh` | `docker compose up -d --build` |
+| **Updates** | The same command, or by itself from GitHub | `git pull`, then the same command |
 
-**At home:**
+At home, neither of the two opens a port on your router. On a VPS, put your domain in a `.env` file first. [Running a server](docs/server.md) goes through each step, with email, backups and every setting.
 
-```bash
-sudo bash update.sh
-sudo tailscale funnel --bg 3000
-```
+## How it works
 
-**On a VPS:**
+### A message on its way
 
-```bash
-echo "DOMAIN=chat.example.com" > .env
-docker compose up -d --build
-```
-
-[Running a server](docs/server.md) covers the first login, updates, backups and every setting.
-
-## Security
-
-```mermaid
-sequenceDiagram
-    participant A as Ali's device
-    participant S as Server
-    participant B as Sara's device
-    Note over A: Locks the message with a new random key,<br/>then locks that key for each person in the chat
-    A->>S: Encrypted message and locked keys (HTTPS)
-    Note over S: Stores it. Cannot open it
-    S->>B: The same encrypted data (WebSocket)
-    Note over B: Opens her key, then the message
-    B->>S: Delivered, seen
-    S->>A: Ticks
-```
+<img src="docs/images/message.webp" alt="Three steps. One: the message is locked on Ali's device with a new random key, and that key is locked again for each person in the chat. Two: the server passes it on. It sees who writes to whom and when, but cannot open the message. Three: it is opened on Sara's device, only with her own key. A message that was changed on the way does not open">
 
 | The server cannot open | The server can see | Stays on your device |
 |---|---|---|
@@ -143,7 +117,9 @@ sequenceDiagram
 
 Found a security problem? Please follow the [security policy](SECURITY.md) and do not post the details in public.
 
-## Built with
+### What it is made of
+
+<img src="docs/images/parts.webp" alt="On everyone's devices: the web app, the encryption and an offline copy. They talk to your server over HTTPS and WebSocket, through a tunnel or a proxy. Your server is one Docker container with one Node.js process, a SQLite database, encrypted files and daily backups. Outside, and never with a message: Resend for codes by email, push services for an empty signal, and GitHub for the newest version">
 
 | Part | Technology |
 |---|---|
@@ -151,18 +127,18 @@ Found a security problem? Please follow the [security policy](SECURITY.md) and d
 | Server | Node.js with its own HTTP module, and `ws` for live messages |
 | Database | SQLite in WAL mode, through Node's built-in driver |
 | Encryption | libsodium: X25519, XSalsa20-Poly1305, Argon2id |
-| Smaller videos | WebCodecs, with Mediabunny |
-| Hosting | Docker, with Tailscale Funnel at home or Caddy on a VPS |
-| Tests | Node's test runner for the server, Vitest for the web app, both on every pull request, with CodeQL and a check of the packages |
+| Tests | Node's test runner for the server and Vitest for the web app, on every pull request, with CodeQL and a check of the packages |
+
+[Architecture](docs/architecture.md) explains the encryption, the data model, sync, and what we gave up for a small server.
 
 ## Documentation
 
 | Guide | For | What is in it |
 |---|---|---|
 | [Features](docs/features.md) | Everyone | Everything Enclave can do |
-| [Phones and computers](docs/devices.md) | Everyone | Installing the app, gestures, and fixing notifications |
+| [Phones and computers](docs/devices.md) | Everyone | Installing the app, finding your way, and fixing notifications |
 | [Security and privacy](docs/security.md) | Everyone | What the server can and cannot see, and the known limits |
-| [Running a server](docs/server.md) | Admins | Installing, updating, backups and settings |
+| [Running a server](docs/server.md) | Admins | Installing, going online, updating, backups, email and the admin portal |
 | [Architecture](docs/architecture.md) | Developers | Encryption, data model, API, sync and design trade-offs |
 | [Contributing](CONTRIBUTING.md) | Developers | Setting up, project structure, checks and pull requests |
 

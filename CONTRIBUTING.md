@@ -36,6 +36,11 @@ server.js        HTTP, WebSocket, accounts, chats, stories, walls, files
 db.js            Database tables and upgrades from older versions
 backup.js        Daily backups
 push.js          Notifications
+mail.js          Emails with codes. Their pictures are in mail/
+portal.js        Lists and numbers for the admin portal
+logs.js          Security, server and email logs, alerts, blocked addresses
+monitor.js       Samples for the live monitor, in memory only
+settings.js      Limits the owner can change in the portal
 updates.js       Version check for Settings > About
 web/src/
   lib/           Encryption, media, gestures, network, animations
@@ -43,9 +48,11 @@ web/src/
   screens/       Login, chat list, chat, composer, stories, wall
   dialogs/       Settings, contacts, groups, photos, story viewer
   ui/            Characters, buttons, dialogs, games
+  admin/         The admin portal, a page of its own
 public/          What web/ builds into. Not edited by hand
 test/            Server tests
 web/test/        Web app tests
+docs/            The guides. The source of the README diagrams is in docs/images/source/
 *.sh             Install, update, restore and check a home server
 ```
 
@@ -66,7 +73,7 @@ GitHub runs the type check, all tests, a build of the container, a check of the 
 
 - **Build before you commit.** The server uses only `public/`. A change in `web/` needs `npm run build`, with the new `public/` in the same commit.
 - **Never put a value inside a database command.** Use `?` and pass it separately. A test fails otherwise.
-- **Describe new requests in the test.** A new `POST` request needs an entry in `VALID` in `test/injection.test.js`.
+- **Describe new requests in the test.** A new `POST` request needs an entry in `VALID` in `test/injection.test.js`, and in `ADMIN` if it belongs to the admin portal.
 - **Database changes** go in `upgrade()` in `db.js`, with a schema version no other branch uses.
 - **Keep it small.** The server has two dependencies. Say in the pull request why a new one is worth it.
 - **What the server learns is a feature change.** If it can see something new, update [Security and privacy](docs/security.md) in the same pull request.
@@ -75,7 +82,7 @@ GitHub runs the type check, all tests, a build of the container, a check of the 
 ## Pull requests
 
 1. Branch from the newest `main`. One subject per pull request.
-2. Say what was wrong or missing, what you changed, and how you tested it. Add pictures if something looks different.
+2. Say what was wrong or missing, what you changed, and how you tested it. Add pictures if something looks different, with made-up names and messages.
 3. If GitHub reports a conflict in `public/`, bring in `main`, run `npm run build` again and commit the result. Do not merge built files by hand.
 4. A maintainer reviews and merges. **Servers with automatic updates install `main` within minutes**, so it must always work.
 

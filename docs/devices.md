@@ -2,7 +2,10 @@
 
 [Documentation](README.md) / Phones and computers
 
+<img src="images/tour-phone.webp" alt="Five phones with Stories, the Wall, the chats, a chat in dark mode and a photo story">
+
 - [Installing Enclave](#installing-enclave)
+- [Finding your way](#finding-your-way)
 - [Getting around on a phone](#getting-around-on-a-phone)
 - [Sharing from other apps](#sharing-from-other-apps)
 - [New versions](#new-versions)
@@ -20,6 +23,17 @@ Enclave installs from the browser. There is no app store and no file to download
 | **Windows, Mac, Linux** | Chrome or Edge | Choose Install, or simply use it in the browser |
 
 Then log in, and turn notifications on in **Settings > Notifications**.
+
+## Finding your way
+
+| You want | On a computer | On a phone |
+|---|---|---|
+| Chats, Stories and Wall | The menu at the left | The menu at the bottom |
+| A new contact, a new group, or a message to yourself | **+** in the menu | **+** in the menu |
+| Settings and your profile | Your own character, at the bottom of the menu | Your own character, at the top right |
+| Search | The search box, or `Ctrl K` from anywhere | **Search** in the menu |
+| A chat's options | **⋮** in the chat, or right-click the chat in the list | **⋮** in the chat, or hold the chat in the list |
+| A chat's photos, files, wallpaper and nickname | The name at the top of the chat | The name at the top of the chat |
 
 ## Getting around on a phone
 

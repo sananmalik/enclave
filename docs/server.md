@@ -4,6 +4,7 @@
 
 - [Choose where to run it](#choose-where-to-run-it)
 - [Install or update on a home server](#install-or-update-on-a-home-server)
+- [Give your home server an address](#give-your-home-server-an-address)
 - [Automatic updates from GitHub](#automatic-updates-from-github)
 - [Install on a VPS with a domain](#install-on-a-vps-with-a-domain)
 - [Backups](#backups)
@@ -17,9 +18,9 @@
 
 | | At home | On a VPS |
 |---|---|---|
-| **You need** | A Linux computer that stays on, Docker, Tailscale | A server with Docker, and a domain |
-| **Address** | From Tailscale | Your own domain |
-| **HTTPS** | Tailscale Funnel | Caddy, set up for you |
+| **You need** | A Linux computer that stays on, with Docker | A server with Docker, and a domain |
+| **Address** | Your own domain, or a free one from Tailscale | Your own domain |
+| **HTTPS** | [Cloudflare Tunnel or Tailscale Funnel](#give-your-home-server-an-address) | Caddy, set up for you |
 | **Install** | `update.sh` | `docker compose` |
 | **Updates** | `update.sh`, or by itself from GitHub | `git pull` and build again |
 | **Backups** | A folder next to the project, with `restore.sh` | A Docker volume |
@@ -34,9 +35,7 @@ In the main folder of the project:
 sudo bash update.sh
 ```
 
-```bash
-sudo tailscale funnel --bg 3000
-```
+Enclave now runs on port 3000, open only to this computer. To let others in, [give it an address](#give-your-home-server-an-address).
 
 The script copies existing data to `enclave-backups` next to the project folder, then starts the new version. Accounts and messages are kept. Once data from version 1 has been converted, version 1 can no longer read it, so keep the backup.
 
@@ -49,6 +48,50 @@ sudo docker logs baithak
 The Docker container and volume are still called `baithak`, the app's first name, so that existing data stays attached.
 
 If the new version does not start, the script goes back to the old one and its data. Settings such as `MESSAGE_DAYS` only have to be given once; later updates keep them.
+
+## Give your home server an address
+
+Other people need an address with HTTPS. Both ways below make the connection from your computer outwards, so no port on your router has to be opened. `update.sh` has already set `TRUST_PROXY=1`, which both need.
+
+| | Cloudflare Tunnel | Tailscale Funnel |
+|---|---|---|
+| **Address** | Your own domain | A free name ending in `ts.net` |
+| **You need** | A domain added to a Cloudflare account | A Tailscale account |
+| **Where HTTPS ends** | At Cloudflare | On your computer |
+| **[Email codes](#email)** | Can use the same domain | Need a domain of your own as well |
+
+> [!NOTE]
+> With Cloudflare Tunnel, Cloudflare stands between your users and your server. It cannot read messages, but it sees what your server sees on the way. [What that means](security.md#encryption-and-trust).
+
+### Cloudflare Tunnel
+
+1. [Add your domain](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) to Cloudflare.
+2. In the Cloudflare dashboard, open **Networking > Tunnels** and choose **Create a tunnel**. Give it a name.
+3. Choose your operating system, and run the command it shows on your server. The command contains a secret, so do not share it.
+4. When the tunnel is connected, open its **Routes** tab and choose **Add route > Published application**. Pick your domain, and enter `http://localhost:3000` as the **Service URL**.
+5. In your domain's settings under **SSL/TLS > Edge Certificates**, turn on **Always Use HTTPS**. Without HTTPS nobody can log in.
+
+Cloudflare's [own guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/) has the same steps, in case the names in the dashboard have changed.
+
+### Tailscale Funnel
+
+With [Tailscale](https://tailscale.com) installed and logged in on your server:
+
+```bash
+sudo tailscale funnel --bg 3000
+```
+
+It shows the address to share. If it asks you to allow Funnel for your account first, follow the link.
+
+### Moving to another address
+
+Accounts and messages are on your server, so they stay. A browser keeps what it saved for one address only, so everyone:
+
+1. logs in again at the new address, with the same username and password,
+2. removes the installed app and installs it from the new address,
+3. turns notifications on again.
+
+Starred messages, reminders and archived chats are kept only in the browser, so they do not move over. If you can, let people use the old address for a few days, and ask everyone to log in at the new one before you turn it off.
 
 ## Automatic updates from GitHub
 
@@ -67,7 +110,7 @@ Enclave is unreachable for a few seconds during the switch. A version that faile
 > [!CAUTION]
 > **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer.
 
-- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Do this once after installing 6.4.0**, before you set up [email](#email): the older copy of `update.sh` does not know the email settings, so the next automatic update would switch email off again.
+- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Coming from a version before 6.4.0? Do this once** before you set up [email](#email): the older copy of `update.sh` does not know the email settings, so the next automatic update would switch email off again.
 - The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
 - The Android app (APK) is no longer made or linked. If `public/enclave.apk` is still in your server's folder, delete it and run `update.sh`.
 - A fork must change `REPO` at the top of `auto-update.sh`.
@@ -137,7 +180,7 @@ sudo MESSAGE_DAYS=30 bash update.sh
 ```
 
 > [!IMPORTANT]
-> **Behind a proxy with HTTPS, `TRUST_PROXY=1` is required.** Without it nobody can log in or send, because the server does not know that the page was opened over HTTPS. Your proxy must pass on `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`. Tailscale Funnel and Caddy do this by themselves.
+> **Behind a proxy with HTTPS, `TRUST_PROXY=1` is required.** Without it nobody can log in or send, because the server does not know that the page was opened over HTTPS. Your proxy must pass on `Host`, `X-Forwarded-Proto` and `X-Forwarded-For`. Cloudflare Tunnel, Tailscale Funnel and Caddy do this by themselves.
 
 The owner can also change `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB` and `MAX_USERS` on the **Settings** page of [the admin portal](#the-admin-portal). A value saved there counts more than the one here.
 
@@ -159,7 +202,7 @@ With Docker Compose, `MESSAGE_DAYS`, `BACKUP_DAYS`, `UPDATE_CHECK` and the four 
 | `MAIL_FROM` | Who the emails come from, for example `Enclave <no-reply@example.com>` | not set |
 | `MAIL_PER_DAY` | Most emails in a day. `0` = no limit | 100 |
 | `MAIL_PER_MONTH` | Most emails in a month. `0` = no limit | 3000 |
-| `TRUST_PROXY` | `1` when Enclave is behind Tailscale Funnel, Caddy or nginx, and only then. `update.sh` and Docker Compose set it | off |
+| `TRUST_PROXY` | `1` when Enclave is behind Cloudflare Tunnel, Tailscale Funnel, Caddy or nginx, and only then. `update.sh` and Docker Compose set it | off |
 
 ## Email
 
@@ -201,18 +244,20 @@ Resend's free plan allows 100 a day and 3,000 a month. The server counts them an
 
 ## When something is wrong
 
-`check.sh` looks at the app, this computer, the home internet and the public link, and says what to do. It changes nothing:
+`check.sh` looks at the app, this computer, the home internet and the public address, and says what to do. It changes nothing. Give it your own address, without `https://`:
 
 ```bash
-sudo bash check.sh
+sudo bash check.sh chat.example.com
 ```
+
+With Tailscale Funnel it finds the address by itself.
 
 | What you see | What to do |
 |---|---|
-| Enclave does not open for someone | Run `check.sh` on the server |
+| Enclave does not open for someone | Run `check.sh` with your address on the server |
 | A new version does not appear | `sudo bash auto-update.sh status` shows what happened last |
 | Someone gets no notifications | Send them [these steps](devices.md#notifications-do-not-arrive) |
-| The page opens, but nobody can log in or send | Set `TRUST_PROXY=1`, see [Settings](#settings) |
+| The page opens, but nobody can log in or send | Open the address with `https://`. If that is not it, set `TRUST_PROXY=1`, see [Settings](#settings) |
 | "The server is out of storage" | Less than 100 MB of disk is free, or a limit in [Settings](#settings) is reached. Reading, logging in and deleting still work |
 | Email worked, then switched itself off after an update | Run `sudo bash auto-update.sh on`, then step 5 of [Email](#email) again |
 | Codes do not arrive | Look in the spam folder, then at **Emails** in the portal. The reason is next to each one: usually the domain is not verified in Resend, or the key is wrong |
@@ -223,6 +268,8 @@ sudo bash check.sh
 ## The admin portal
 
 The first account is the owner of the server. On a computer, open **Settings > Admin**, or go to `/admin` on your address. The page asks for your password again and locks after 10 minutes without use. It does not open on phones.
+
+<img src="images/portal.webp" alt="The Overview of the admin portal, with a security alert, four numbers, a graph of active people and what just happened. The names and numbers are made up">
 
 | Page | What it is for |
 |---|---|
