@@ -43,7 +43,7 @@ Everything you write or send in Enclave is locked on your device, and only the p
 
 <br>
 
-<img src="docs/images/tour-phone.webp" alt="Installs from the browser on Android, iPhone, Windows, Mac and Linux, with no app store. Five phones with Stories, the Wall, the chats, a chat in dark mode and a photo story">
+<img src="docs/images/tour-phone.webp" alt="Installs from the browser on Android, iPhone, Windows, Mac and Linux, with no app store. Five phones with Stories, the Wall, the home screen with friends under an evening sky, a chat in dark mode and a photo story">
 
 <br>
 
@@ -98,7 +98,7 @@ Other people need an address with HTTPS. There are two ways:
 | **Start it** | `sudo bash update.sh` | `docker compose up -d --build` |
 | **Updates** | The same command, or by itself from GitHub | `git pull`, then the same command |
 
-At home, neither of the two opens a port on your router. On a VPS, put your domain in a `.env` file first. [Running a server](docs/server.md) goes through each step, with email, backups and every setting.
+At home, neither of the two opens a port on your router. On a VPS, put your domain in a `.env` file first. [Running a server](docs/server.md) goes through each step, with email, calls, backups and every setting.
 
 ## How it works
 
@@ -108,8 +108,8 @@ At home, neither of the two opens a port on your router. On a VPS, put your doma
 
 | The server cannot open | The server can see | Stays on your device |
 |---|---|---|
-| Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
-| Photos, videos, voice notes and files | Who is in which group | Reminders and archived chats |
+| Messages, reactions, polls and games | Who talks to or calls whom, and when | Your password and unlocked private key |
+| Voice calls, photos, videos, voice notes and files | Who is in which group | Reminders and archived chats |
 | Stories, walls and profile photos | Usernames, names, email addresses, last seen and file sizes | Which contacts you verified, and your app lock |
 | Your nicknames, folders and wallpapers | How large that is, and when it changes | Starred messages |
 
@@ -120,7 +120,7 @@ Found a security problem? Please follow the [security policy](SECURITY.md) and d
 
 ### What it is made of
 
-<img src="docs/images/parts.webp" alt="On everyone's devices: the web app, the encryption and an offline copy. They talk to your server over HTTPS and WebSocket, through a tunnel or a proxy. Your server is one Docker container with one Node.js process, a SQLite database, encrypted files and daily backups. Outside, and never with a message: Resend for codes by email, push services for an empty signal, and GitHub for the newest version">
+<img src="docs/images/parts.webp" alt="On everyone's devices: the web app, the encryption and an offline copy. They talk to your server over HTTPS and WebSocket, through a tunnel or a proxy. Your server is one Docker container with one Node.js process, a SQLite database, encrypted files and daily backups. Outside, and never with a message: Resend for codes by email, push services for an empty signal, Cloudflare to pass on locked calls if needed, and GitHub for the newest version">
 
 | Part | Technology |
 |---|---|
@@ -128,6 +128,7 @@ Found a security problem? Please follow the [security policy](SECURITY.md) and d
 | Server | Node.js with its own HTTP module, and `ws` for live messages |
 | Database | SQLite in WAL mode, through Node's built-in driver |
 | Encryption | libsodium: X25519, XSalsa20-Poly1305, Argon2id |
+| Voice calls | WebRTC, directly between two devices, with Cloudflare's relay for networks that do not allow it |
 | Tests | Node's test runner for the server and Vitest for the web app, on every pull request, with CodeQL and a check of the packages |
 
 [Architecture](docs/architecture.md) explains the encryption, the data model, sync, and what we gave up for a small server.
@@ -137,9 +138,9 @@ Found a security problem? Please follow the [security policy](SECURITY.md) and d
 | Guide | For | What is in it |
 |---|---|---|
 | [Features](docs/features.md) | Everyone | Everything Enclave can do |
-| [Phones and computers](docs/devices.md) | Everyone | Installing the app, finding your way, and fixing notifications |
+| [Phones and computers](docs/devices.md) | Everyone | Installing the app, finding your way, and fixing notifications and calls |
 | [Security and privacy](docs/security.md) | Everyone | What the server can and cannot see, and the known limits |
-| [Running a server](docs/server.md) | Admins | Installing, going online, updating, backups, email and the admin portal |
+| [Running a server](docs/server.md) | Admins | Installing, going online, updating, backups, email, calls and the admin portal |
 | [Architecture](docs/architecture.md) | Developers | Encryption, data model, API, sync and design trade-offs |
 | [Contributing](CONTRIBUTING.md) | Developers | Setting up, project structure, checks and pull requests |
 

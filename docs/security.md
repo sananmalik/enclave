@@ -18,8 +18,8 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 
 | The server cannot open | The server can see | Stays on your device |
 |---|---|---|
-| Messages, reactions, polls and games | Who talks to whom, and when | Your password and unlocked private key |
-| Photos, videos, voice notes and files | Who is in which group, and its admins | Reminders, archived chats and unread marks |
+| Messages, reactions, polls and games | Who talks to or calls whom, and when | Your password and unlocked private key |
+| Voice calls, photos, videos, voice notes and files | Who is in which group, and its admins | Reminders, archived chats and unread marks |
 | Stories, and everything on a wall | Contacts, requests, blocks and reports | Who you hide stories from |
 | Group names, profile photos, mood and birthday | Names, usernames, email addresses, last seen and file sizes | Which contacts you verified |
 

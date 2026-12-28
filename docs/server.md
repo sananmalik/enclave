@@ -111,7 +111,7 @@ Enclave is unreachable for a few seconds during the switch. A version that faile
 > [!CAUTION]
 > **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer.
 
-- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Coming from a version before 6.4.0? Do this once** before you set up [email](#email): the older copy of `update.sh` does not know the email settings, so the next automatic update would switch email off again.
+- After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Do this once before you set up [email](#email) or [calls](#calls)**: an older copy of `update.sh` does not know their settings, so the next automatic update would switch them off again.
 - The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
 - The Android app (APK) is no longer made or linked. If `public/enclave.apk` is still in your server's folder, delete it and run `update.sh`.
 - A fork must change `REPO` at the top of `auto-update.sh`.

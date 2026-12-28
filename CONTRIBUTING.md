@@ -36,6 +36,8 @@ server.js        HTTP, WebSocket, accounts, chats, stories, walls, files
 db.js            Database tables and upgrades from older versions
 backup.js        Daily backups
 push.js          Notifications
+calls.js         Ringing, answering and the locked signals of a call
+relay.js         Permission for Cloudflare's relay, and its limit
 mail.js          Emails with codes. Their pictures are in mail/
 portal.js        Lists and numbers for the admin portal
 logs.js          Security, server and email logs, alerts, blocked addresses

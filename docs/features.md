@@ -33,12 +33,14 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 ## Voice calls
 
+<img src="images/call.webp" alt="Three phones: a call coming in, a call that is on, and the same call as a bar above the chat">
+
 - Call a contact with the phone button at the top of the chat. End-to-end encrypted, and directly from one device to the other when their networks allow it
 - Keep chatting during a call: make it small and it becomes a bar at the top
 - Mute, and choose the microphone and, where the browser allows it, the speaker
 - When the internet changes, for example from Wi-Fi to mobile data, the call reconnects by itself
 - Every call leaves a line in the chat with how long it was. Tap it to call again
-- With Enclave closed, a call arrives as a notification with **Open** and **Decline**. A web app cannot ring on the full screen like a phone call, and on an iPhone a call can stop when the screen locks
+- With Enclave closed, a call arrives as a notification with **Open** and **Decline**. A web app cannot ring on the full screen like a phone call, and on an iPhone a call can stop when the screen locks. [A call does not connect](devices.md#a-call-does-not-connect) has help
 
 ## Photos, videos and files
 
@@ -95,7 +97,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 - Search in one chat or in all of them, and `Ctrl K` to go anywhere
 - Copy a link to one message. Whoever is in that chat taps it and lands on the message
-- A home with new messages on coloured cards, and your chats as large characters or as a list
+- A home with new messages on coloured cards, and your chats as large characters or as a list. On a phone, up to five friends sit under a sky that follows the time of day, those who are online first. Tap one to open the chat
 - Folders such as Family, Uni or Work, starred messages, an archive, and chats kept at the front
 - Nicknames, folders and a wallpaper per chat, the same on all your devices, locked with your own key
 - Unread marks and reminders on messages
