@@ -36,6 +36,8 @@ export function RingsGhost() {
 }
 
 const NAMES = ['62%', '48%', '70%', '54%', '66%', '45%'];
+/** Phone ke ghar ka aasman (Nav.tsx, Yard): saaye mein bhi yehi, taake khulte waqt kuch na hile. */
+export const YardSky = () => <><i className="orb" /><i className="puff" /><i className="puff" /><i className="hill" /></>;
 /** App khul rahi hai aur is device par list abhi nahi: poori home ka saaya. */
 export function HomeGhost() {
   const compact = useApp((s) => s.compact);
@@ -48,7 +50,9 @@ export function HomeGhost() {
     <div className="app"><aside className="side">
       {!phone && <div className="rail" aria-hidden="true"><span className="home-mark"><Logo /><b>Enclave</b></span>{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}{nav('board', 'Wall')}<span className="rail-gap" />{me}</div>}
       <div className="floor"><div className={`chats calm${compact ? ' compact' : ''}${cards ? '' : ' calm'}`}>
-        <header className="salam"><div className="salam-words"><h1>{phone ? <span className="head-mark"><Logo /><Wordmark /></span> : hello}</h1><p className="tally">{phone ? hello : 'Opening your chats'}</p></div>{phone && me}<RingsGhost /></header>
+        <header className="salam">{phone
+          ? <div className="yard"><YardSky /><div className="salam-words"><h1><span className="head-mark"><Logo /><Wordmark /></span></h1><p className="yard-hello">{hello}</p><p className="tally">Opening your chats</p></div>{me}<div className="yard-folk" /><i className="yard-hill" /></div>
+          : <div className="salam-words"><h1>{hello}</h1><p className="tally">Opening your chats</p></div>}<RingsGhost /></header>
         {cards > 0 && <div className="ghosts cards" aria-hidden="true">{Array.from({ length: cards }, (_, i) => <div key={i} className={`row-chat card k${[4, 1, 2][i]}`} style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide="44%" /><Bar wide="76%" /></span></div>)}</div>}
         <div className="sift" aria-hidden="true" />
         <Ghosts id="home-ghost" className="rows">
