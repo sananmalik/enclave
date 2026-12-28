@@ -1,9 +1,10 @@
 // Ghar ka menu: computer par baayein patti, phone par neeche. Jagah do, buttons wohi.
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { greeting } from '../lib/format';
 import { buzz } from '../lib/haptic';
 import { isWinter } from '../lib/snow';
+import { homeRings } from '../lib/local';
 import { calm, onPhone, usePhone } from '../lib/motion';
 import { lockNow, setSnow } from '../state/actions';
 import { goBack } from '../state/open';
@@ -13,6 +14,7 @@ import { get, set, useApp, useMe } from '../state/store';
 import { watch } from '../state/stories';
 import { freshWall } from '../lib/board';
 import { Avatar, Button, Face, Icon, IconButton, Logo, Wordmark, type IconName } from '../ui/basics';
+import { RingsGhost } from '../ui/Ghost';
 import { SnowCap, useWinter } from '../ui/Winter';
 import { Frame } from './Stories';
 
@@ -140,7 +142,11 @@ function Rings() {
   const me = useMe().username;
   const stories = useApp((s) => s.stories);
   const fresh = tellers(stories, me).filter((t) => t.fresh).slice(0, RINGS);
-  if (!fresh.length) return null;
+  const told = useApp((s) => s.told);
+  const waiting = useApp((s) => !s.told && !s.offline);
+  const until = Math.max(0, ...fresh.flatMap((t) => t.list.map((s) => s.expires)));
+  useEffect(() => { if (told) homeRings.keep(fresh.length, until); }, [told, fresh.length, until]);
+  if (!fresh.length) return waiting ? <RingsGhost /> : null;
   return (
     <div className="rings" role="group" aria-label="New stories">
       {fresh.map((t) => <Teller key={t.who} who={t.who} seen={t.list.map((s) => !!s.seen)} />)}

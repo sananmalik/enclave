@@ -337,6 +337,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const backupIfDue = () => backUp();
   let closing = false;
+  let shut = false; // database band: is ke baad aane wali koi khabar use na chhuye
   backupIfDue();
   const sweeper = setInterval(() => { safely(sweep); backupIfDue(); }, SWEEP_MS);
   sweeper.unref();
@@ -2446,7 +2447,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         const was = isOnline(name);
         act();
         const online = isOnline(name);
-        if (was === online) return;
+        if (was === online || shut) return;
         stir();
         if (online) { push(name, { type: 'presence', username: name, online }); pushPresence(name, { type: 'presence', username: name, online }); return; }
         const lastSeen = Date.now();
@@ -2525,7 +2526,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     safely(countDay);
     clearInterval(heartbeat);
     for (const ws of wss.clients) ws.terminate();
-    server.close(() => setTimeout(async () => { await stopped; db.close(); resolve(); }, 50));
+    server.close(() => setTimeout(async () => { await stopped; shut = true; db.close(); resolve(); }, 50));
     server.closeAllConnections();
   });
 

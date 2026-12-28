@@ -152,9 +152,14 @@ export function lookForNew() {
   if (!look || looking) return;
   looking = window.setTimeout(() => { looking = 0; looked = Date.now(); look!(); }, Math.max(0, looked + GAP - Date.now()));
 }
+/** Naya version lagao. Safha nazar mein ho to purani tasveer naye safhe ke tayar hone tak rehti hai, phir narmi se dhalti hai (theme.js, @view-transition). Reload par browser yeh nahi karta, usi pate par dobara jane par karta hai. */
+function change() {
+  if (document.hidden || location.hash || !('onpagereveal' in window)) location.reload();
+  else location.replace(location.pathname + location.search);
+}
 /** Home ki patti ka "Update". */
 export async function useNew() {
-  if (!unsaved() || await ask('What you have not sent yet will be lost. Update now?', 'Update')) location.reload();
+  if (!unsaved() || await ask('What you have not sent yet will be lost. Update now?', 'Update')) change();
 }
 export function watchWorker() {
   if (native || !navigator.serviceWorker) return;
@@ -168,11 +173,10 @@ export function watchWorker() {
   if (document.readyState === 'complete') keep(); else addEventListener('load', keep, { once: true });
   // Server par naya version aaya aur us ki files utar chuki hain. Kaam ke beech safha khud kabhi nahi badalta: home par patti batati hai.
   if (serviceWorker.controller) serviceWorker.addEventListener('controllerchange', () => {
-    const change = () => { if (idle()) location.reload(); };
-    if (performance.now() < 15_000 || document.hidden) change();
+    if ((performance.now() < 15_000 ? !get().current : document.hidden) && idle()) return change(); // patti dikhaye baghair: warna list aik lamhe ke liye hilti hai. Chat khul chuki ho to us ke beech nahi
     if (get().newer) return;
     set({ newer: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) change(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && idle()) change(); });
   });
   navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ open?: unknown }>) => {
     if (typeof e.data?.open === 'string') window.baithak.open(e.data.open);

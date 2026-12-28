@@ -4,7 +4,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '../state/store';
 import { greeting } from '../lib/format';
 import { usePhone } from '../lib/motion';
-import { homeCards } from '../lib/local';
+import { homeCards, homeRings } from '../lib/local';
 import { Icon, Logo, Wordmark, type IconName } from './basics';
 import { BODY } from './shape';
 
@@ -28,6 +28,13 @@ export const ChatGhost = ({ group }: { group: boolean }) => (
   </Ghosts>
 );
 
+/** Nayi stories ki qatar ki jagah, jab tak woh server se aa rahi hain. Pichhli dafa koi na thi to kuch nahi. */
+export function RingsGhost() {
+  const [room] = useState(homeRings.last);
+  if (!room) return null;
+  return <div className="rings ghosts" aria-hidden="true">{Array.from({ length: room + 1 }, (_, i) => <span key={i} className="told" style={turn(i)}><span className="pane"><span className="avatar"><Face /></span></span><small><Bar wide="70%" /></small></span>)}</div>;
+}
+
 const NAMES = ['62%', '48%', '70%', '54%', '66%', '45%'];
 /** App khul rahi hai aur is device par list abhi nahi: poori home ka saaya. */
 export function HomeGhost() {
@@ -41,7 +48,7 @@ export function HomeGhost() {
     <div className="app"><aside className="side">
       {!phone && <div className="rail" aria-hidden="true"><span className="home-mark"><Logo /><b>Enclave</b></span>{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}{nav('board', 'Wall')}<span className="rail-gap" />{me}</div>}
       <div className="floor"><div className={`chats calm${compact ? ' compact' : ''}${cards ? '' : ' calm'}`}>
-        <header className="salam"><div className="salam-words"><h1>{phone ? <span className="head-mark"><Logo /><Wordmark /></span> : hello}</h1><p className="tally">{phone ? hello : 'Opening your chats'}</p></div>{phone && me}</header>
+        <header className="salam"><div className="salam-words"><h1>{phone ? <span className="head-mark"><Logo /><Wordmark /></span> : hello}</h1><p className="tally">{phone ? hello : 'Opening your chats'}</p></div>{phone && me}<RingsGhost /></header>
         {cards > 0 && <div className="ghosts cards" aria-hidden="true">{Array.from({ length: cards }, (_, i) => <div key={i} className={`row-chat card k${[4, 1, 2][i]}`} style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide="44%" /><Bar wide="76%" /></span></div>)}</div>}
         <div className="sift" aria-hidden="true" />
         <Ghosts id="home-ghost" className="rows">

@@ -1,5 +1,7 @@
 /* Enclave ke rehne wale: har shakhs aur group gol konon wala paanch-kona kirdaar hai, aur khuli chat us ke halke rang ka kamra.
    Rang teen kaam ke: siyahi (likhai), neela (kaam), dhoop (naya aur mera). Baqi aath rang sirf kirdaaron ke hain, sab aik jitne halke. */
+/* Naya version: purana safha tasveer ban kar rukta hai jab tak naya tayar na ho (theme.js), phir dono aik doosre mein dhalte hain. */
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; } :root:not([data-ready])::view-transition-old(root), :root:not([data-ready])::view-transition-new(root) { animation-play-state: paused; }
 @font-face { font-family: "Baloo Bhaijaan 2"; src: url(/baloo.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
 @font-face { font-family: "Baloo Bhaijaan 2"; src: url(/baloo-urdu.woff2) format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
 :root {
@@ -618,7 +620,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .talk-ghost { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; margin: 0 max(-20px, (100% - 860px) / 2); padding: 0 20px; }
 .talk-ghost > div { position: relative; max-width: 420px; margin-top: 5px; } .talk-ghost > .first { margin-top: 18px; } .talk-ghost .bubble { display: block; padding: 9px 14px; } .talk-ghost.group .theirs { margin-left: 44px; } .talk-ghost svg { position: absolute; left: -48px; top: 0; width: 40px; height: 38px; }
 .lines-ghost { padding: 2px 26px 14px; } .lines-ghost > div { padding: 9px 0; }
-#home-ghost .row-main { width: 100%; } .chats:not(.compact) #home-ghost .bar-ghost { margin-inline: auto; } #home-ghost .bar-ghost + .bar-ghost { height: 9px; } .ghosts .avatar > svg { fill: var(--ghost); }
+.rings.ghosts small { width: 100%; } .rings.ghosts .bar-ghost { height: calc(18.85px * var(--text) - 10px); margin-inline: auto; } #home-ghost .row-main { width: 100%; } .chats:not(.compact) #home-ghost .bar-ghost { margin-inline: auto; } #home-ghost .bar-ghost + .bar-ghost { height: 9px; } .ghosts .avatar > svg { fill: var(--ghost); }
 .older[data-busy] { animation: ghost .6s ease-in-out infinite alternate; }
 
 /* baat: koi dabba nahi, alfaz seedhe deewar par. Doosre ki safed, baayein se; apni batti ke rang mein, aik qadam andar. */

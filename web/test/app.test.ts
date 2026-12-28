@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
 import { Character } from '../src/ui/Character';
 import { EMOJI } from '../src/lib/emoji';
-import { nicknames } from '../src/lib/local';
+import { homeRings, nicknames } from '../src/lib/local';
 import { findEmoji, HEAD, linesOf, parseEmoji, ROW } from '../src/lib/emoji-find';
 import { photoName, safeType, squeeze } from '../src/lib/media';
 import { cropOf, nextOf, shotName, troubleOf, zoomIn } from '../src/lib/camera';
@@ -649,5 +649,22 @@ describe('aadha likha message', () => {
     patchDraft('c', { edit: item, before: '', text: 'purana' });
     endEdit('c', item);
     expect(draft()).toEqual({ text: '', reply: item, edit: null });
+  });
+});
+
+describe('stories ki qatar ki jagah', () => {
+  it('pichhli dafa jitni nayi stories thin utni, waqt guzra ya kuch na ho to kuch nahi', () => {
+    const box = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) });
+    expect(homeRings.last()).toBe(0);
+    homeRings.keep(2, Date.now() + 60_000);
+    expect(homeRings.last()).toBe(2);
+    homeRings.keep(9, Date.now() + 60_000);
+    expect(homeRings.last()).toBe(4);
+    homeRings.keep(3, Date.now() - 1);
+    expect(homeRings.last()).toBe(0);
+    box.set('baithak.rings', '{"n":"x","until":null}');
+    expect(homeRings.last()).toBe(0);
+    vi.unstubAllGlobals();
   });
 });

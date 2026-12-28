@@ -8,6 +8,21 @@
   if (t === 'light' || t === 'dark') root.dataset.theme = t;
   for (const k of ['paint', 'text']) { const v = localStorage.getItem(`baithak.${k}`); if (v) root.dataset[k] = v; } // state/theme.ts
 }
+// Safhe se safhe ka manzar (version badalte waqt) yahan se on hota hai, index.css se nahi: phone par Chrome us file se pehle faisla kar leta hai.
+try {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('@view-transition { navigation: auto; } @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }');
+  document.adoptedStyleSheets = [sheet];
+} catch { /* purana browser: seedha badalta hai */ }
+// Naya version lag raha hai: purane safhe ki tasveer tab tak upar rehti hai jab tak app chal na pare (App.tsx, data-ready). Der ho to intezar nahi.
+addEventListener('pagereveal', ({ viewTransition: v }) => {
+  if (!v) return;
+  const { dataset } = document.documentElement;
+  dataset.swap = '';
+  const late = setTimeout(() => v.skipTransition(), 2500);
+  const done = () => { clearTimeout(late); delete dataset.swap; };
+  v.finished.then(done, done);
+});
 // Internet kamzor ho aur app ki koi file raste mein gir jaye to safha "Loading" par hamesha ke liye na atke: khud dobara koshish.
 {
   const KEY = 'baithak.boot';
@@ -51,7 +66,7 @@
     if (t.tagName === 'SCRIPT' && !('own' in t.dataset)) failed();
     if (t.tagName === 'LINK' && t.rel === 'stylesheet') failed(true);
   }, true);
-  addEventListener('unhandledrejection', () => failed());
+  addEventListener('unhandledrejection', (e) => { if (!/transition/i.test(e.reason?.message)) failed(); }); // badalne ka manzar na chala to app phir bhi theek hai
   setTimeout(() => { if (!ready() && !waiting) say('The connection is slow. Still loading…', false); }, 7000);
   setTimeout(() => { if (!ready() && !waiting) say('The connection is slow. Still loading…', true); }, 25_000);
 }

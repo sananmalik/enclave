@@ -457,6 +457,8 @@ function connect() {
     retry = shut = 0;
     heard = Date.now();
     calls = new Set();
+    clearTimeout(telling);
+    telling = 0;
     set({ offline: false });
     lookForNew();
     setTimeout(begin, 300);
@@ -474,6 +476,11 @@ function connect() {
   socket.onclose = () => { if (!open) shut++; lost(socket); };
 }
 /** Band hone ki khabar ka intezar nahi: mara hua connection kabhi kabhar kayi minute tak "khula" dikhta hai. */
+/** Phone jaga, Wi-Fi badla, server naya hua: aksar aik do second mein wapas. Patti sirf tab jab waqai der ho, warna har dafa poori screen hilti hai. */
+let telling = 0;
+function sayLost() {
+  telling ||= window.setTimeout(() => { telling = 0; if (get().me && !asleep && ws?.readyState !== WebSocket.OPEN) set({ offline: true }); }, navigator.onLine ? 2500 : 600);
+}
 function lost(socket: WebSocket) {
   if (ws !== socket) return;
   ws = null;
@@ -482,7 +489,7 @@ function lost(socket: WebSocket) {
   for (const w of [...waiting.values()]) w.fail();
   if (!get().me || asleep) return;
   if (document.hidden && !line.busy && (native || pushOn())) { asleep = true; return; } // peeche: wapsi par naya banega
-  set({ offline: true });
+  sayLost();
   again();
 }
 let pinged = 0;

@@ -11,7 +11,7 @@ export function land(boot: HTMLElement, plain: boolean) {
   place?.closest('.auth-card')?.getAnimations().forEach((a) => a.finish()); // hilti hui jagah ka naap ghalat aata
   const to = place?.getBoundingClientRect();
   const drawn = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Infinity;
-  if (plain || !logo || !to?.width || calm() || document.hidden || performance.now() - drawn < DRAWN) { boot.hidden = true; return; }
+  if (plain || 'swap' in root.dataset || !logo || !to?.width || calm() || document.hidden || performance.now() - drawn < DRAWN) { boot.hidden = true; return; }
   const from = logo.getBoundingClientRect();
   const x = to.x + to.width / 2 - from.x - from.width / 2;
   const y = to.y + to.height / 2 - from.y - from.height / 2;

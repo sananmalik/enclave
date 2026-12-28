@@ -235,3 +235,20 @@ test('chaabi na ho to relay hai hi nahi, aur Cloudflare se kuch nahi poocha jata
   assert.equal(r.relay.look(true), null);
   r.calls.stop();
 });
+test('server band ho chuka, phir kisi connection ke band hone ki khabar aayi: kuch nahi girta', async () => {
+  const late = createApp({ dbPath: ':memory:', filesPath: join(dir, 'late'), log: () => {} });
+  await new Promise((r) => late.server.listen(0, '127.0.0.1', r));
+  const [was, code] = [base, late.firstInvite];
+  try {
+    base = `http://127.0.0.1:${late.server.address().port}`;
+    const c = new Client();
+    await c.signup('late', code);
+    await c.listen();
+    const [ws] = late.sockets.get('late');
+    const [heard] = ws.listeners('close').slice(-1);
+    ws.off('close', heard); // bojh mein yeh khabar database ke baad pohanchti hai
+    await late.close();
+    assert.doesNotThrow(() => heard.call(ws, 1006));
+    assert.equal(late.sockets.has('late'), false);
+  } finally { base = was; }
+});
