@@ -18,6 +18,11 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_PER_DAY: ${MAIL_PER_DAY:-100}
       MAIL_PER_MONTH: ${MAIL_PER_MONTH:-3000}
+      TURN_KEY_ID: ${TURN_KEY_ID:-}
+      TURN_KEY_TOKEN: ${TURN_KEY_TOKEN:-}
+      TURN_GB: ${TURN_GB:-800}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_USAGE_TOKEN: ${CLOUDFLARE_USAGE_TOKEN:-}
     volumes:
       - chat:/data
       - backups:/backup

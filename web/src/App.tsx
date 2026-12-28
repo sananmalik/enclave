@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CallBar, CallRoom } from './dialogs/Call';
 import { Camera } from './dialogs/Camera';
 import { BirthdayPicker } from './dialogs/Birthday';
 import { CharacterMaker } from './dialogs/Character';
@@ -65,6 +66,7 @@ function Main() {
   const [picks, inputs] = usePicks();
   return (
     <>
+      <CallBar />
       <div id="app" ref={app} className={`app${chat && shown ? ' in-chat' : ''}${beside ? ' beside' : ''}`}>
         <Sidebar />
         {chat && <section className={`chat${shown ? '' : ' waiting'}`} inert={away}><ChatView key={chat.id} chat={chat} /></section>}
@@ -97,6 +99,7 @@ function Main() {
       <ChangePassword />
       <EmailAddress />
       <PinDialog />
+      <CallRoom />
       <LockScreen />
       {inputs}
     </>

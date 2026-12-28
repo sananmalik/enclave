@@ -132,6 +132,13 @@ export const buzzing = {
   set: (on: boolean) => write(BUZZ, on),
 };
 
+const HIDE = 'baithak.hideAddress';
+/** Calls sirf relay se: doosre ko mera internet ka pata nahi dikhta. */
+export const hideAddress = {
+  get: () => typeof window !== 'undefined' && read<boolean>(HIDE, false),
+  set: (on: boolean) => write(HIDE, on),
+};
+
 const STARS = 'baithak.stars';
 /** Dark mode mein home par tare. */
 export const starry = {

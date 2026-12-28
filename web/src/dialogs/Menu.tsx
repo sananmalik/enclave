@@ -215,7 +215,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
     <>
       {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
       {file && c?.text && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
-      {(starred || (c && !gone && item.id && !c.once && !c.game)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
+      {(starred || (c && !gone && item.id && !c.once && !c.game && !c.call)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
       {usable && !quiet && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
       {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
       {item.id && !gone && <Act icon="copy" onClick={() => void copyMessageLink(chatId, cid)}>Copy message link</Act>}
@@ -243,7 +243,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
         {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
         {c?.text && !c.game ? <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy</Act>
           : file && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
-        {usable && !c.once && !c.game && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
+        {usable && !c.once && !c.game && !c.call && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {item.id && forAll ? <Button className="danger" onClick={() => (own ? (close(), void removeMessage(item)) : show('delete'))}><Icon name="bin" />Delete</Button>
           : (item.id || forAll) && <Act icon="bin" danger onClick={() => void (item.id ? hideMessages(chatId, [item]) : removeMessage(item))}>Delete</Act>}
       </div>

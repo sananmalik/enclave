@@ -1,11 +1,12 @@
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, spokenFor, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, onDevice, photoUrl, seekVoice, squeeze, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onDoubleTap, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { goToQuoted, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
+import { startCall } from '../state/call';
 import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, set, useApp, useMe } from '../state/store';
@@ -105,7 +106,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
   const voice = c?.kind === 'voice' && !c.deleted && !c.once && !c.text; // us ka waqt bhi neeche wali line mein, lakeeron ke dayein
   const snug = voice || (!!c?.text && !c.deleted && !big && !c.sticker && !c.game && c.kind !== 'poll');
   const meta = (room = false) => (
-    <>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
+    <>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && !c.call && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
       {status && !item.failed && (room ? <svg /> : <Tick status={status} fresh={!!was && was !== status} />)}</>
   );
 
@@ -126,6 +127,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
           : c.kind === 'poll' ? <Poll item={item} />
           : c.game ? (c.game.type === 'ttt' ? <TttCard item={item} /> : <LudoTable item={item} inline />)
           : c.sticker ? <Sticker id={c.sticker} />
+          : c.call ? <CallLine item={item} mine={mine} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
         {snug && !voice && <span className="meta room" aria-hidden="true">{meta(true)}</span>}
@@ -169,6 +171,19 @@ function Spoiler({ children }: { children: React.ReactNode }) {
   return open ? <span className="spoiler shown">{children}</span>
     : <span className="spoiler" role="button" tabIndex={0} aria-label="Hidden text, tap to show" onClick={(e) => { e.stopPropagation(); setOpen(true); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true); } }}>{children}</span>;
+}
+
+/** Call ka nishan. Dabane par wapas call. */
+const CALLED = { ended: ['Voice call', 'Voice call'], missed: ['No answer', 'Missed voice call'], declined: ['Declined', 'Declined'], failed: ['Could not connect', 'Could not connect'] } as const;
+function CallLine({ item, mine }: { item: Item; mine: boolean }) {
+  const { how, seconds } = item.content!.call!;
+  const missed = how === 'missed' && !mine;
+  return (
+    <Button className={`call-said${missed ? ' missed' : ''}`} aria-label={`${CALLED[how][mine ? 0 : 1]}${seconds ? `, ${spokenFor(seconds)}` : ''}. Call ${mine ? 'again' : 'back'}`} onClick={() => void startCall(item.chat)}>
+      <i><Icon name={how === 'ended' ? 'call' : 'hang'} /></i>
+      <span><strong>{CALLED[how][mine ? 0 : 1]}</strong><small>{seconds ? spokenFor(seconds) : mine ? 'Tap to call again' : 'Tap to call back'}</small></span>
+    </Button>
+  );
 }
 
 /** Poll: har jawab ki patti utni bhari jitne logon ne use chuna. Apna jawab dobara dabane se vote wapas. */

@@ -10,6 +10,7 @@ import { loadUsage, useUsage } from '../state/library';
 import { unsent } from '../state/outbox';
 import { closeSettings, goSettings, loadDevices } from '../state/settings';
 import { ask, get, set, useApp, useMe, type SettingsPage } from '../state/store';
+import { dropCall } from '../state/call';
 import { setMood, signOut } from '../state/sync';
 import { Dock } from '../screens/Nav';
 import { Avatar, Button, Icon, IconButton, type IconName } from '../ui/basics';
@@ -114,6 +115,7 @@ function Menu({ shown }: { shown: Page | null }) {
   const logout = async () => {
     const left = unsent() ? 'Some messages have not been sent yet, and they will be lost.' : session.get()?.guest ? 'Nothing stays on this device.' : 'You will need your password to come back.';
     if (!await ask(inApp() ? left : `${left} Every Enclave tab in this browser logs out too.`, 'Log out', true, 'Log out of Enclave?')) return;
+    dropCall();
     try {
       await api('logout', {});
     } catch (e) {

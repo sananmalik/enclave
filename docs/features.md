@@ -5,6 +5,7 @@
 Everything Enclave can do, by area. For what the server can and cannot see of each, read [Security and privacy](security.md).
 
 - [Messages](#messages)
+- [Voice calls](#voice-calls)
 - [Photos, videos and files](#photos-videos-and-files)
 - [Groups](#groups)
 - [Stories](#stories)
@@ -29,6 +30,15 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Message yourself: a chat only you can see, for notes, links and files, on all your devices. Open it from + or by searching for "you". It joins the list once you write in it, and "You" is at the top when you forward
 - Forward a message to up to ten chats at once, with a note if you like
 - Typing, online and last seen, with sent, delivered and seen ticks
+
+## Voice calls
+
+- Call a contact with the phone button at the top of the chat. End-to-end encrypted, and directly from one device to the other when their networks allow it
+- Keep chatting during a call: make it small and it becomes a bar at the top
+- Mute, and choose the microphone and, where the browser allows it, the speaker
+- When the internet changes, for example from Wi-Fi to mobile data, the call reconnects by itself
+- Every call leaves a line in the chat with how long it was. Tap it to call again
+- With Enclave closed, a call arrives as a notification with **Open** and **Decline**. A web app cannot ring on the full screen like a phone call, and on an iPhone a call can stop when the screen locks
 
 ## Photos, videos and files
 
@@ -166,6 +176,7 @@ These need [email to be set up](server.md#email) on the server.
 - Suspend accounts for a day up to 30 days, or until you allow them again, with a reason they can read. Log accounts out everywhere, or delete one
 - Open or invite-only sign-up, and a list of unused invite links to cancel one or all
 - How many emails were sent today and this month, out of what the email service allows
+- How much of the call relay was used, and a limit where it stops by itself
 - Daily backups with restore, a button to back up now, and automatic message deletion
 - One command to install and update, or automatic updates from GitHub
 
@@ -173,6 +184,6 @@ These need [email to be set up](server.md#email) on the server.
 
 ## What it does not do
 
-- **No voice or video calls.**
+- **No video calls and no group calls.** Voice calls are between two people.
 - **No way back to old messages without one of your devices.** With a code from your email you can always set a new password. The messages are locked with a key that only your devices have, so on a phone or browser you have never used before, the account starts with empty chats.
 - **No forward secrecy.** See the [known limits](security.md#known-limits).

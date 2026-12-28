@@ -18,7 +18,7 @@ export const putInOrder = (list: readonly Filed[], order: Order) => [...list].so
 
 /** Message ke links, har aik aik dafa. ||Chhupi baat|| ka link yahan khul kar nahi aata, aur apne hi server ke message ka link bhi nahi. */
 export function linksOf({ content: c }: Item, origin: string): string[] {
-  if (!c?.text || c.deleted || c.kind === 'poll' || c.kind === 'game' || !/https?:/.test(c.text)) return [];
+  if (!c?.text || c.deleted || c.kind === 'poll' || c.kind === 'game' || c.kind === 'call' || !/https?:/.test(c.text)) return [];
   const found = splitLinks(c.text.replace(/\|\|[\s\S]*?\|\|/g, ' ')).filter((_, i) => i % 2);
   return [...new Set(found)].filter((l) => !readMessageLink(l, origin));
 }

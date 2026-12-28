@@ -60,6 +60,25 @@ async function local() {
   return new Map((saved ? await saved.json() : []).map((c) => [c.id, c]));
 }
 
+// ---------- call ----------
+/** Abhi kis chat se ghanti baji: us ke baad aane wala akela message "missed call" hai. */
+const noteCall = async ({ chat }) => (await caches.open('enclave')).put('/local/call', new Response(JSON.stringify({ chat, at: Date.now() })));
+async function lastCall() {
+  const was = await (await (await caches.open('enclave')).match('/local/call'))?.json();
+  return was && Date.now() - was.at < 70_000 ? was.chat : null;
+}
+/** id: sirf isi call ki. Warna foran aane wali agli call ki notification bhi chali jati. */
+const quietCall = async (id) => { for (const n of await self.registration.getNotifications({ tag: 'call' })) if (!id || n.data?.call === id) n.close(); };
+/** Uthane, mana karne ya thak kar band karne par notification khud hat jaye: is ki koi push nahi aati. */
+async function untilQuiet({ id }) {
+  for (let i = 0; i < 12; i++) {
+    await new Promise((go) => { setTimeout(go, 4000); });
+    const now = await fetch('/api/call-now', { signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : { call: null }), () => null);
+    if (now && now.call?.id !== id) break;
+  }
+  return quietCall(id);
+}
+
 async function describe() {
   const res = await fetch('/api/me?brief=1', { signal: AbortSignal.timeout(6000) }); // jawab na aaye to bhi kuch dikhana hai
   if (!res.ok) return null;
@@ -68,12 +87,18 @@ async function describe() {
   // App icon par ginti: wohi jo app khuli ho to title mein hoti hai. Har phone nahi dikhata.
   await self.navigator.setAppBadge?.(data.chats.reduce((n, c) => n + (known.get(c.id)?.muted ? 0 : c.unread), 0)).catch(() => {});
   const names = new Map(data.members.map((m) => [m.username, m.name]));
+  const missed = await lastCall();
+  if (data.call) {
+    await noteCall(data.call);
+    return [{ tag: 'call', title: known.get(data.call.chat)?.name ?? names.get(data.call.from) ?? 'Enclave', body: 'Incoming voice call', ring: true, call: data.call }];
+  }
+  await quietCall(); // ghanti ab nahi baj rahi
   const list = data.chats.filter((c) => c.unread && c.last && !known.get(c.id)?.muted).map((c) => {
     const sender = names.get(c.last.from) ?? 'Someone';
     const group = c.kind === 'group';
     return {
       at: c.last.ts, tag: c.id, title: known.get(c.id)?.name ?? (group ? 'Group' : sender),
-      body: c.unread > 1 ? `${c.unread} new messages` : group ? `${sender}: new message` : 'New message',
+      body: missed === c.id && c.unread === 1 ? 'Missed voice call' : c.unread > 1 ? `${c.unread} new messages` : group ? `${sender}: new message` : 'New message',
     };
   });
   for (const c of data.chats) {
@@ -103,10 +128,15 @@ async function announce() {
   const tested = await test().catch(() => null);
   const list = tested ? [tested] : await describe().catch(() => []) ?? [];
   if (!list.length) list.push({ tag: 'enclave', title: 'Enclave', body: 'New message', ring: true });
-  for (const n of list.reverse()) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: n.ring, icon: '/icon-192.png', data: n.tag });
+  for (const n of list.reverse()) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: n.ring, icon: '/icon-192.png', data: n.call ? { call: n.call.id } : n.tag,
+    ...(n.call && { requireInteraction: true, vibrate: [420, 180, 420, 900, 420, 180, 420], actions: [{ action: 'answer', title: 'Open' }, { action: 'decline', title: 'Decline' }] }) });
+  return list.find((n) => n.call)?.call;
 }
 let line = Promise.resolve(); // aik waqt mein aik: warna do ishare aik hi baat do dafa bajate
-self.addEventListener('push', (e) => e.waitUntil(line = line.then(announce, announce)));
+self.addEventListener('push', (e) => {
+  line = line.then(announce, announce);
+  e.waitUntil(line.then((call) => call && untilQuiet(call)));
+});
 
 // Browser ne khud pata badal diya: server ko naya batao, warna app dobara khulne tak khamoshi rehti.
 self.addEventListener('pushsubscriptionchange', (e) => e.waitUntil((async () => {
@@ -119,10 +149,13 @@ self.addEventListener('pushsubscriptionchange', (e) => e.waitUntil((async () => 
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const { data } = e.notification;
+  if (e.action === 'decline') return e.waitUntil(fetch('/api/call-end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: data.call, why: 'declined' }) }).catch(() => {}));
+  const tag = typeof data === 'string' ? data : 'call';
   e.waitUntil((async () => {
     const [open] = await self.clients.matchAll({ type: 'window' });
-    if (!open) return self.clients.openWindow(`/#open=${encodeURIComponent(e.notification.data)}`);
+    if (!open) return self.clients.openWindow(`/#open=${encodeURIComponent(tag)}`);
     await open.focus();
-    open.postMessage({ open: e.notification.data });
+    open.postMessage({ open: tag });
   })());
 });

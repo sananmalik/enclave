@@ -10,7 +10,7 @@ import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { LARGEST_VIDEO } from '../lib/size';
 import { NOT_CLEAN, stripVideo } from '../lib/strip-video';
 import { stopTransfer, track } from '../lib/transfers';
-import type { Content, Item, Quote, RawMessage, Story } from '../types';
+import type { CallHow, Content, Item, Quote, RawMessage, Story } from '../types';
 import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
 import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
@@ -254,6 +254,10 @@ export function sendPoll(chat: string, question: string, options: string[], mult
 export function sendGame(chat: string, game: Game) {
   queue(chat, { kind: 'game', text: GAME_NAMES[game.type], game, reply: takeReply(chat) });
 }
+/** Call khatam hone par bulane wala likhta hai. Baat ho chuki ho to khamosh: us ki notification ki zaroorat nahi. */
+export function sendCall(chat: string, how: CallHow, seconds: number) {
+  if (get().chats.has(chat)) queue(chat, { kind: 'call', text: '', call: { how, seconds }, ...(how !== 'missed' && { silent: true }) });
+}
 export function sendSticker(chat: string, sticker: StickerId) {
   queue(chat, { kind: 'sticker', text: '', sticker, reply: takeReply(chat) });
 }
@@ -300,7 +304,7 @@ export function offerFiles(list: Iterable<File>, said = '') {
 
 /** false: file na mil saki, is liye nahi gaya. */
 export async function forward(item: Item, chat: string): Promise<boolean> {
-  if (!item.content || item.content.once || item.content.game) return false;
+  if (!item.content || item.content.once || item.content.game || item.content.call) return false;
   const { file, kind, options, multi, closes, sticker } = item.content;
   const text = named(get(), get().chats.get(item.chat), item.content.text); // doosri chat mein username se naam nahi banega
   if (!file) { queue(chat, { kind, text, forwarded: true, ...(options && { options }), ...(multi && { multi }), ...(closes && closes > Date.now() && { closes }), ...(sticker && { sticker }) }); return true; }

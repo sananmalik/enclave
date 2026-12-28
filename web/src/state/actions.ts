@@ -367,7 +367,7 @@ export async function exportChat(chatId: string) {
     let text = c?.deleted ? '[This message was deleted]' : c ? named(s, chat, c.text) : '[This message could not be opened]';
     if (c?.kind === 'poll') {
       text = `Poll: ${c.text}\n${(c.options ?? []).map((o, n) => `   - ${o} (${(i.votes ?? []).filter((v) => v.choice === n).length})`).join('\n')}`;
-    } else if (c?.sticker) {
+    } else if (c?.sticker || c?.call) {
       text = `[${previewOf(c)}]`;
     } else if (c?.once) {
       text = text ? `[View-once photo] ${text}` : '[View-once photo]';

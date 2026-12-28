@@ -69,6 +69,8 @@ export const membersOf = (s: Known, chat: Chat): Named[] => (chat.kind === 'grou
 export const named = (s: Known, chat: Chat | undefined, text: string) => (chat?.kind === 'group' && text.includes('@')
   ? toNames(text, (u) => (u === EVERYONE ? u : u === s.me?.username ? s.me.name : s.people.get(u)?.name)) : text);
 export const previewIn = (s: Known, chat: Chat | undefined, c: Content | null | undefined) => named(s, chat, previewOf(c));
+/** List mein: wohi missed call bulane wale ko "no answer" aur doosre ko "Missed" lagti hai. */
+export const lastIn = (s: Known, chat: Chat, item: Pick<Item, 'from' | 'content'>) => (item.content?.call?.how === 'missed' && item.from !== s.me?.username ? 'Missed voice call' : previewIn(s, chat, item.content));
 /** Durust karne ke liye: woh hi likhai jo dobara bhejne par sahi shakhs tak pohanche. */
 export function editable(s: Known, chat: Chat | undefined, text: string) {
   if (chat?.kind !== 'group') return text;

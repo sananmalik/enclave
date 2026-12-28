@@ -1493,7 +1493,7 @@ test('JavaScript ki files aik doosre ko bhi pehchan ke sath mangwati hain: har f
     }
   };
   for (const page of ['/', '/admin']) await look(await (await fetch(base + page)).text());
-  for (const name of ['app.js', 'actions.js', 'actions2.js', 'emoji-worker.js', 'pin-worker.js', 'admin.js', 'admin-portal.js', 'admin-pdf.js', 'admin-xlsx.js']) assert.ok(seen.has(name), name);
+  for (const name of ['app.js', 'actions.js', 'call.js', 'emoji-worker.js', 'pin-worker.js', 'admin.js', 'admin-portal.js', 'admin-pdf.js', 'admin-xlsx.js']) assert.ok(seen.has(name), name);
   assert.notEqual(seen.get('app.js'), seen.get('admin.js')); // portal badle to chat app dobara na utre
 });
 

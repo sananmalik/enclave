@@ -16,6 +16,7 @@ import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerE
 import { clearNotice, forgetPush, keepPush, lookForNew, notifyBrowser, pushOn } from './notify';
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, WHOLE, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
+import { line } from '../lib/line';
 import { movingFiles } from '../lib/transfers';
 import { goToMessage, sealAgain } from './actions';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
@@ -24,6 +25,7 @@ import { forgetUsage } from './library';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, takeOver, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { gameNews } from './games';
+import { callCame, dropCall } from './call';
 import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
 import { forgetThings, thingsAt } from './things';
@@ -36,7 +38,7 @@ let retryTimer = 0;
 let asleep = false; // app background mein: wahan service ya push notifications sambhalte hain
 let wanted: string | null = null; // notification se aayi chat, login mukammal hone tak
 let wantedMessage: string | null = null; // us chat ka kaun sa message (link se)
-export const setWanted = (id: string | null, message: string | null = null) => { if (wanted == null) { wanted = id; wantedMessage = message; } };
+export const setWanted = (id: string | null, message: string | null = null) => { if (wanted == null && id !== 'call') { wanted = id; wantedMessage = message; } };
 
 /** Naye message sirf ek dafa harkat ke sath aate hain. */
 export const fresh = new Set<string>();
@@ -327,6 +329,7 @@ function openWanted() {
   else void openChat(id).then(() => { if (ask) set({ info: { view: 'chat', chat: id } }); });
 }
 export function openFromOutside(id: string, message: string | null = null) {
+  if (id === 'call') return; // ghanti ki notification: list aate hi server khud batata hai
   wanted = id;
   wantedMessage = message;
   openWanted();
@@ -446,7 +449,8 @@ function connect() {
     begun = true;
     say({ ping: 1 });
     pinged = Date.now();
-    resync().then(() => { warmTop(); seen(); }, onSyncError);
+    if (line.busy) say({ calls: true });
+    resync().then(() => { warmTop(); seen(); say({ calls: true }); }, onSyncError); // baj rahi ghanti list ke baad: tab pata hota hai kaun hai
   };
   socket.onopen = () => {
     open = true;
@@ -477,7 +481,7 @@ function lost(socket: WebSocket) {
   socket.close();
   for (const w of [...waiting.values()]) w.fail();
   if (!get().me || asleep) return;
-  if (document.hidden && (native || pushOn())) { asleep = true; return; } // peeche: wapsi par naya banega
+  if (document.hidden && !line.busy && (native || pushOn())) { asleep = true; return; } // peeche: wapsi par naya banega
   set({ offline: true });
   again();
 }
@@ -536,7 +540,7 @@ export function watchConnection() {
   const changed = () => {
     if (!get().me) return;
     if (ws?.readyState === WebSocket.OPEN) lost(ws);
-    if (!document.hidden) now();
+    if (!document.hidden || line.busy) now();
   };
   addEventListener('online', changed);
   const { connection } = navigator as { connection?: EventTarget & { type?: string } };
@@ -548,7 +552,7 @@ export function watchConnection() {
       if (document.hidden) {
         // Peeche: khabar service ya push deti hai. Connection paanch minute rehta hai, taake wapsi foran ho. Android app mein aik ghanta:
         // wahan service ka apna connection waise bhi khula hai, server dono ko aik hi waqt chherta hai.
-        const rest = () => { asleep = true; clearTimeout(retryTimer); ws?.close(); };
+        const rest = () => { if (line.busy) { resting = window.setTimeout(rest, 60_000); return; } asleep = true; clearTimeout(retryTimer); ws?.close(); };
         if (calls.size && ws?.readyState === WebSocket.OPEN) { say({ away: true }); resting = window.setTimeout(rest, native ? 3_600_000 : 300_000); } else rest();
       } else {
         asleep = false;
@@ -569,6 +573,7 @@ function onEvent(e: ServerEvent) {
   if (!s.me) return;
   if (e.type === 'stories') return void loadStories();
   if (e.type === 'things') return thingsAt(e.n);
+  if (e.type === 'call') { if (e.what === 'ring') seen(); return callCame(e); }
   if (e.type === 'announcement') return set({ server: { ...s.server, announcement: e.announcement } });
   if (e.type === 'note') return noteCame(e.note);
   if (e.type === 'note-gone') return noteGone(e.chat, e.id);
@@ -677,11 +682,18 @@ export function addMessage(id: string, raw: RawMessage) {
   addToPage(raw);
   if (!isNew || mine) return;
   if (hasLaugh(item.content)) laugh(raw.from);
+  // Baat ho chuki, ya maine khud mana kiya: "naya message" nahi ginte.
+  const { call } = item.content ?? {};
+  if (call && call.how !== 'missed' && !chat.unread) {
+    patchChat(id, () => ({ unread: 0 }));
+    keepNews({ ...get().chats.get(id)!, unread: 0 });
+    return void api('read', { chat: id, id: raw.id }).catch(() => {});
+  }
   const here = s.current === id && !document.hidden;
   if (here) markRead();
   // Naam le kar bulaya ho to khamosh (mute) group bhi bata deta hai.
   if (item.content?.silent || (!called && s.muted[id])) return say({ got: id }); // khamosh bheja gaya
-  void notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : 'New message').then((shown) => { if (shown) say({ got: id }); });
+  void notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : call ? 'Missed voice call' : 'New message').then((shown) => { if (shown) say({ got: id }); });
   // Phone par aik chat khuli ho to list nazar nahi aati: doosri chat ki baat yahin.
   if (!here && s.current && !document.hidden && !s.locked && onPhone()) toast(`${titleOf(get(), chat)}: ${previewIn(get(), chat, item.content).slice(0, 80)}`, () => void openChat(id));
 }
@@ -730,6 +742,7 @@ export function signOut(gone = false) {
   } else session.leave();
   set({ locked: false, lockOn: false });
   clearTimeout(retryTimer);
+  dropCall();
   dropRecording();
   stopPlayer();
   forgetList(own);

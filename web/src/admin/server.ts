@@ -26,6 +26,7 @@ export interface ServerState {
   log: LogLine[]; logins: Watched[]; // sirf aakhri 8
   started: number; node: string;
   alerts: Alert[]; faults: number; blocks: Block[]; keepDays: number; myIp: string; oneAddress: boolean;
+  calls?: { now: number; on: boolean; used: number; most: number; measured: boolean; checked: number | null; failed: { at: number; why: string } | null };
   mail?: { today: number; month: number; daily: number; monthly: number; failed: { at: number; why: string } | null } | null; // null: email band
 }
 export interface Data {
