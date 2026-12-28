@@ -21,7 +21,7 @@ How Enclave is built, and why. For what is and is not protected, see [Security a
 flowchart LR
     W["Web app and PWA<br/>React 19, TypeScript"] -->|"HTTPS: /api/*"| P
     W <-->|"WebSocket: /ws"| P
-    P["Reverse proxy<br/>Tailscale Funnel or Caddy"] --> S
+    P["Tunnel or proxy<br/>Cloudflare, Tailscale or Caddy"] --> S
     subgraph D["Docker container"]
         S["server.js<br/>HTTP, WebSocket, timers"] --> DB[("SQLite, WAL<br/>db.js")]
         S --> F[("Encrypted files<br/>on disk")]
@@ -29,7 +29,11 @@ flowchart LR
         S --> N["push.js"]
         S --> U["updates.js"]
         S --> M["mail.js"]
+        S --> A["Admin portal<br/>portal.js, logs.js,<br/>monitor.js, settings.js"]
     end
+    N -->|"empty signal"| PS["Push services"]
+    M -->|"codes"| R["Resend"]
+    U -->|"newest version?"| G["GitHub"]
 ```
 
 - **One process.** A single Node.js 22 process serves the built web app from `public/`, a JSON API and a WebSocket.
@@ -163,7 +167,7 @@ The source is in `web/src`:
 
 ## Deployment
 
-- **Home server.** Docker, with Tailscale Funnel on port 3000. `update.sh` updates by hand. `auto-update.sh` checks `main` every 5 minutes, builds the new version beside the running one, runs the server tests in a container without a network, backs up, switches over, and goes back if Enclave does not answer.
+- **Home server.** Docker, with Cloudflare Tunnel or Tailscale Funnel in front of port 3000, which is open only to the computer itself. `update.sh` updates by hand. `auto-update.sh` checks `main` every 5 minutes, builds the new version beside the running one, runs the server tests in a container without a network, backs up, switches over, and goes back if Enclave does not answer.
 - **VPS.** `docker compose up -d --build`, with Caddy for HTTPS.
 - **Settings** are environment variables, listed in [Running a server](server.md#settings).
 

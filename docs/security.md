@@ -69,6 +69,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Data | Protection |
 |---|---|
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
+| Message yourself | Locked like every other chat, with a key only for you. Other people cannot see that the chat exists. The server sees when you write there |
 | View-once photos | The server cannot open them. It sees that a photo is view-once and who opened it, refuses to give it out again, and deletes it once everyone has opened it. Older versions of the app, which would show it like any other photo, do not get it at all |
 | Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted". A reply that quoted it keeps its short quote |
 | Earlier versions of edited messages | Kept on the server, locked the same way as the message. The server cannot open them |
@@ -193,6 +194,7 @@ Nothing a person types becomes part of a database command. Every value is sent s
 
 - This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.
 - **In a browser**, the app's code comes from the server. Someone who takes over the server could change that code to capture **future** messages.
+- **With Cloudflare Tunnel**, or another service that ends HTTPS before your server, that service can see what the server sees while it passes by: who connects, and when. It cannot read messages. It could also change the app's code on the way, so it needs the same trust as the server. With Tailscale Funnel or Caddy, HTTPS ends on your own server.
 - There is no forward secrecy: if a key is stolen, old messages still on the server can be opened with it. Signal is stronger here.
 - Anyone holding an unlocked phone or a logged-in browser can read the chats there.
 

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Enclave does not open for someone? This looks for the reason. It only reads, it changes nothing.
-#   sudo bash enclave/check.sh
+#   sudo bash enclave/check.sh chat.example.com     your own address
+#   sudo bash enclave/check.sh                      finds a Tailscale Funnel address by itself
 NAME=baithak
 good() { echo "  OK       $1"; }
 bad() { echo "  PROBLEM  $1"; echo "           -> $2"; problems=$((problems + 1)); }
@@ -33,25 +34,35 @@ if [ -z "$lost" ] || [ "$lost" -ge 100 ]; then bad "No connection to the interne
 elif [ "$lost" -ge 10 ]; then bad "$lost% of the data gets lost on the way" "Use a cable instead of Wi-Fi, or restart the router"
 else good "Steady ($lost% lost)"; fi
 
-echo "4. The public link (Tailscale Funnel)"
-host=$(tailscale status --json 2>/dev/null | tr -d ' \n' | grep -oE '"Self":\{.*' | grep -oE '"DNSName":"[^"]+' | head -1 | cut -d'"' -f4)
-host=${host%.}
-if [ -z "$host" ]; then bad "Tailscale is not connected" "Run: sudo tailscale up"
-elif ! tailscale funnel status 2>/dev/null | grep -q 'Funnel on'; then bad "Funnel is off" "Run: sudo tailscale funnel --bg 3000"
+echo "4. The public address"
+host=${1:-}
+host=${host#*://}
+host=${host%%/*}
+if [ -n "$host" ]; then
+  # A Cloudflare Tunnel that was installed the usual way runs as this service.
+  if systemctl cat cloudflared >/dev/null 2>&1; then
+    if systemctl is-active -q cloudflared; then good "Cloudflare Tunnel is running"; else bad "Cloudflare Tunnel is not running" "Run: sudo systemctl restart cloudflared"; fi
+  fi
 else
-  good "Funnel is on: https://$host"
-  # Ask a public name server, because on this computer the name leads straight home instead of through Funnel.
+  host=$(tailscale status --json 2>/dev/null | tr -d ' \n' | grep -oE '"Self":\{.*' | grep -oE '"DNSName":"[^"]+' | head -1 | cut -d'"' -f4)
+  host=${host%.}
+  if [ -z "$host" ]; then bad "The address is not known, so this part was not checked" "Run it with your address: sudo bash enclave/check.sh chat.example.com"
+  elif ! tailscale funnel status 2>/dev/null | grep -q 'Funnel on'; then bad "Tailscale Funnel is off" "Run: sudo tailscale funnel --bg 3000. With an address of your own: sudo bash enclave/check.sh chat.example.com"; host=
+  else good "Tailscale Funnel is on"; fi
+fi
+if [ -n "$host" ]; then
+  # Ask a public name server, because on this computer the name can lead straight home instead of through the internet.
   ip=$(curl -s -m 10 -H 'accept: application/dns-json' "https://1.1.1.1/dns-query?name=$host&type=A" | grep -oE '"data":"[0-9.]+' | head -1 | cut -d'"' -f4)
-  if [ -z "$ip" ]; then bad "The public name could not be found" "Wait ten minutes and run this again. If it stays: sudo tailscale funnel reset, then sudo tailscale funnel --bg 3000"; else
+  if [ -z "$ip" ]; then bad "The name $host could not be found" "Check the spelling. A new address can take ten minutes until everyone finds it"; else
     opened=0; slowest=0
     for _ in 1 2 3 4 5 6; do
       read -r code time <<<"$(timed --resolve "$host:443:$ip" "https://$host/")"
       if [ "$code" = 200 ]; then opened=$((opened + 1)); slowest=$(printf '%s\n%s\n' "$slowest" "$time" | sort -g | tail -1); fi
       sleep 1
     done
-    if [ "$opened" -lt 6 ]; then bad "It opened only $opened out of 6 times from the outside" "Restart Tailscale: sudo systemctl restart tailscaled"
-    elif awk "BEGIN {exit !($slowest > 3)}"; then bad "It opens from the outside, but slowly (up to ${slowest}s)" "The home upload speed or the Tailscale relay is slow. Try again at another time of day"
-    else good "Opens 6 out of 6 times from the outside, at most ${slowest}s"; fi
+    if [ "$opened" -lt 6 ]; then bad "https://$host opened only $opened out of 6 times from the outside (last answer: $code)" "Restart the tunnel: sudo systemctl restart cloudflared, or with Tailscale: sudo systemctl restart tailscaled"
+    elif awk "BEGIN {exit !($slowest > 3)}"; then bad "https://$host opens from the outside, but slowly (up to ${slowest}s)" "The home upload speed or the way to the tunnel is slow. Try again at another time of day"
+    else good "https://$host opens 6 out of 6 times from the outside, at most ${slowest}s"; fi
   fi
 fi
 

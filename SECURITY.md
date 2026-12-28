@@ -21,8 +21,8 @@ Please test only on a server of your own. [Quick start](README.md#quick-start) s
 | Please report | Already known |
 |---|---|
 | Reading messages, files or stories meant for someone else | The server sees who talks to whom, and when |
-| Getting into another person's account, or becoming admin | There is no forward secrecy |
-| Making the server hand out keys, passwords or sessions | Whoever controls the server can change the app's code in the browser |
+| Getting into another person's account, or doing more in the admin portal than a role allows | There is no forward secrecy |
+| Making the server hand out keys, passwords, sessions or email codes | Whoever controls the server can change the app's code in the browser |
 | Running code in another person's browser | A screenshot can copy a view-once photo or a story |
 
 [Security and privacy](docs/security.md) describes how Enclave protects its users, and lists every [known limit](docs/security.md#known-limits).
