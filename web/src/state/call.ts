@@ -30,6 +30,7 @@ export interface Call {
   hushed: boolean;  // doosre ne apna mic band kiya hua hai
   small: boolean;   // patti: sath sath chat
   note: string;     // khatam kyun hui
+  tip: string;      // na jure to kya karein
 }
 export interface Gear { id: string; label: string }
 export const useCall = create(() => ({ call: null as Call | null, mics: [] as Gear[], speakers: [] as Gear[], mic: '', speaker: '' }));
@@ -59,6 +60,7 @@ interface Wire {
   timer: number;
   beat: number; troubled: number; tried: number; roadAt: number; began: number;
   relayed: boolean;
+  advised: boolean;
 }
 let wire: Wire | null = null;
 let crossing: Extract<CallEvent, { what: 'ring' }> | null = null; // dono ne aik sath call ki
@@ -74,11 +76,11 @@ function open(id: string, chat: string, who: string, out: boolean): Wire {
   audio.autoplay = true;
   const w: Wire = {
     id, seat: crypt.randomId(), chat, who, out, rang: !out, stream: null, pc: null, side: null, audio, ear: null, last: 0, turn: 0, jobs: Promise.resolve(), posts: Promise.resolve(),
-    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, roadAt: 0, began: Date.now(), relayed: false,
+    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, roadAt: 0, began: Date.now(), relayed: false, advised: false,
   };
   wire = w;
   line.busy = true;
-  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '' } });
+  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '', tip: '' } });
   w.timer = window.setInterval(() => watch(w), 1000);
   setTimeout(() => { if (wire === w) warm(); }, 450); // dabba khul chuka, ghanti baj rahi hai
   return w;
@@ -287,7 +289,7 @@ function turned(w: Wire, state: RTCPeerConnectionState) {
   if (state === 'connected') {
     w.troubled = 0;
     const first = !nowCall()?.since;
-    patch(w, { stage: 'on', ...(first && { since: Date.now() }) });
+    patch(w, { stage: 'on', ...(first && { since: Date.now(), tip: '' }) });
     if (first) { sing(w, 'on'); void thin(w); awake(); }
     void relayUsed(w);
   } else if (state === 'failed' || state === 'disconnected') {
@@ -373,6 +375,17 @@ function mend(w: Wire) {
   w.tried = Date.now();
   if (w.out) post(w, { again: true }); else w.jobs = w.jobs.then(() => (wire === w ? restart(w) : undefined)).catch((e: unknown) => { console.error(e); });
 }
+/** Naya Chrome public website ko usi Wi-Fi ke doosre device se jurne se pehle poochta hai. Jawab na mile to call chup chaap atki rehti hai: bata do.
+ *  Dono mein se aik ki ijazat kaafi hai, aur der se mile to bhi call lag jati hai. */
+async function advise(w: Wire) {
+  const { permissions } = navigator;
+  for (const name of ['local-network', 'local-network-access']) { // pehla naam naye Chrome ka
+    const state = await permissions?.query({ name: name as PermissionName }).then((p) => p.state, () => null);
+    if (!state) continue;
+    if (state !== 'granted') patch(w, { tip: state === 'denied' ? 'Your browser blocks devices on your network. Allow "Local network" in this site\'s settings, then call again.' : 'If your browser asks about devices on your local network, choose Allow.' });
+    return;
+  }
+}
 /** Har second: khamosh ghanti, na jurne wali call, toota rasta, aur server ko "main hoon". */
 function watch(w: Wire) {
   if (wire !== w) return;
@@ -384,6 +397,7 @@ function watch(w: Wire) {
     return;
   }
   if (!call.since) {
+    if (!w.advised && now - w.began > 3500) { w.advised = true; void advise(w); }
     if (now - w.began > JOIN) { void tell(w, 'failed'); return void finish(w, 'failed'); }
     if (w.pc?.connectionState !== 'connected' && now - w.began > 9000) mend(w);
   } else if (w.troubled) {
@@ -442,8 +456,10 @@ function finish(w: Wire, how: string, note = '', mine = false, log?: CallHow) {
   // Uthane se pehle hi khatam ho gayi ya mana kar di: dabba foran jaye.
   const text = note || (call.stage === 'incoming' || (mine && !seconds) || how === 'cancelled' || how === 'quiet' ? '' : NOTES[how] ?? '');
   if (!text) return useCall.setState({ call: null });
-  useCall.setState({ call: { ...call, stage: 'over', note: text } });
-  clearing = window.setTimeout(() => useCall.setState((s) => (s.call?.id === w.id ? { call: null } : s)), note ? 3200 : 1500);
+  // Waqt dein ke parh saken: kyun nahi lagi, aur ab kya karein.
+  const stuck = how === 'failed' && !note;
+  useCall.setState({ call: { ...call, stage: 'over', note: text, tip: !stuck ? '' : call.tip.startsWith('Your') ? call.tip : get().server.relay ? '' : 'These two networks did not allow a direct call. Try another Wi-Fi or mobile data.' } });
+  clearing = window.setTimeout(() => useCall.setState((s) => (s.call?.id === w.id ? { call: null } : s)), stuck ? 6000 : note ? 3200 : 1500);
 }
 /** Log out: chup chaap, chat mein kuch likhe baghair. */
 export function dropCall() {
