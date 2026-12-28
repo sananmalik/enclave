@@ -69,6 +69,7 @@ export interface State extends Ui {
   people: ReadonlyMap<string, Person>;
   chats: ReadonlyMap<string, Chat>;
   stories: readonly Story[]; // purani pehle
+  told: boolean; // stories server se aa chuki (ya nahi aa sakin): ab un ka intezar nahi
   tab: 'chats' | 'stories' | 'wall';
   wall: string | null; // khuli hui deewar (chat)
   notes: ReadonlyMap<string, readonly Note[]>; // sirf jo deewarein khul chuki
@@ -114,7 +115,7 @@ const nobody = {
   ...closed,
   me: null,
   server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
-  people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, finding: false, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
+  people: new Map(), chats: new Map(), stories: [], told: false, tab: 'chats' as const, finding: false, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
   ...nobody, shared: null, said: '', phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, mailOn: false, locked: appLock.get() !== null, lockOn: appLock.get() !== null, fingerOn: !!appLock.get()?.finger, lockedNow: false, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), newer: false, today: new Date().setHours(0, 0, 0, 0),

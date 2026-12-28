@@ -151,4 +151,9 @@ export const recentEmoji = {
   add: (e: string) => write('baithak.emoji', [e, ...recentEmoji.get().filter((x) => x !== e)].slice(0, 16)),
 };
 /** Home par pichhli dafa kitne rangeen card thay: agli dafa saaye bhi itne hi (ui/Ghost.tsx). Naye device par teen. */
+/** Pichhli dafa home par kitni nayi stories thin, aur kab tak: khulte hi un ki jagah rakhi jaye, taake list baad mein neeche na khiske. */
+export const homeRings = {
+  last: () => { const was = read<{ n?: number; until?: number }>('baithak.rings', {}); return Number(was.until) > Date.now() ? Math.min(4, Number(was.n) || 0) : 0; },
+  keep(n: number, until: number) { const was = read<{ n?: number; until?: number }>('baithak.rings', {}); if (n !== was.n || until !== was.until) write('baithak.rings', { n, until }); },
+};
 export const homeCards = { last: () => read<number>('baithak.cards', 3), keep(n: number) { if (n !== read<number>('baithak.cards', -1)) write('baithak.cards', n); } };

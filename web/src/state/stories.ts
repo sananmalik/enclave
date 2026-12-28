@@ -30,12 +30,12 @@ export async function loadStories() {
       const { stories } = await api<{ stories: RawStory[] }>('stories');
       if (get().me?.username !== me) return;
       const now = eyes();
-      set({ stories: stories.flatMap((raw) => readStory(now, raw) ?? []).map((s) => (pending.has(s.id) ? { ...s, seen: true } : s)).sort((a, b) => a.id - b.id) });
+      set({ told: true, stories: stories.flatMap((raw) => readStory(now, raw) ?? []).map((s) => (pending.has(s.id) ? { ...s, seen: true } : s)).sort((a, b) => a.id - b.id) });
       prune();
     } while (again);
   } catch (e) {
     if (!signedOut(e) && codeOf(e) !== 'offline') console.error(e); // agli dafa jurne par phir aati hain
-  } finally { asking = false; }
+  } finally { asking = false; if (get().me && !get().told) set({ told: true }); }
 }
 /** Muddat poori hote hi story yahan se bhi hat jaye, server se pooche baghair. */
 function prune() {

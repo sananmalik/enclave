@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
 import { buzz } from '../lib/haptic';
@@ -80,6 +81,14 @@ export function Sidebar() {
     const [a, b] = [from, tab].map((t) => document.getElementById(`tab-${t}`));
     if (a && b) move(b, [{ transform: `translate(${a.offsetLeft - b.offsetLeft}px, ${a.offsetTop - b.offsetTop}px)` }, { transform: 'none' }], { duration: 300, pseudoElement: '::before' });
   }, [tab]);
+  // "Connection lost" ki patti aaye ya jaye: neeche ka safha khisak kar, jhatke se nahi.
+  const wasOff = useRef({ offline, high: 0 });
+  useLayoutEffect(() => {
+    const was = wasOff.current;
+    const high = document.getElementById('offline')?.offsetHeight ?? 0;
+    wasOff.current = { offline, high };
+    if (was.offline !== offline) for (const p of page()) move(p, [{ transform: `translateY(${was.high - high}px)` }, { transform: 'none' }], { duration: 260 });
+  }, [offline]);
   const latest = useRef(refresh);
   latest.current = refresh;
   useEffect(() => {
@@ -97,7 +106,7 @@ export function Sidebar() {
     <>
       <Head tab={tab} busy={busy} refresh={() => void refresh()} />
       <AnnouncementStrip />
-      {newer ? <NewStrip /> : !offline && home && <><NotifyStrip open={() => openSettings('notify')} /><EmailStrip /></>}
+      {newer ? <NewStrip /> : home && <><NotifyStrip open={() => openSettings('notify')} /><EmailStrip /></>}
     </>
   );
   return (
@@ -167,7 +176,8 @@ function Home({ head, search, setSearch, filter: chosen, setFilter }: { head: Re
   const sieve = [...chats.values()].filter((c) => !c.unused).length >= 4 || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
   const hasFolders = Object.keys(folders).length > 0;
   const page = useRef<HTMLDivElement>(null);
-  useFlip(page, current, `${asked}${news.map((c) => c.id).join(' ')}|${rest.map((c) => c.id).join(' ')}`, !word && list.length <= 200, `${beside ? 'side' : 'home'} ${compact ? 'rows' : 'large'}`);
+  const above = useApp((s) => `${s.told}${!!s.me && s.stories.some((x) => !x.seen && x.from !== s.me!.username)}`); // list ke upar kuch aaya ya gaya (stories ki qatar): list khisak kar jagah de
+  useFlip(page, current, `${above}${asked}${news.map((c) => c.id).join(' ')}|${rest.map((c) => c.id).join(' ')}`, !word && list.length <= 200, `${beside ? 'side' : 'home'} ${compact ? 'rows' : 'large'}`);
   const none = word ? 'No chats found.' : folder ? 'No chats in this folder yet. Add some with the pencil above.' : { all: '', unread: news.length ? 'That is everything new.' : 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter as Filter | 'archived'];
   return (
     <div id="chats" ref={page} className={`chats${compact ? ' compact' : ''}${news.length ? '' : ' calm'}${asked ? ' asked' : ''}`}>
@@ -265,12 +275,18 @@ type Place = [x: number, y: number, faceX: number, faceY: number, wide: number];
 /** Tarteeb badle to sab apni nayi jagah khisakte hain. Naya message card banata hai aur kirdaar us mein neeche se uthta hai; parh lo to wohi kirdaar apni jagah laut jata hai. */
 function useFlip(page: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean, shape: string) {
   const places = useRef(new Map<string, Place>());
+  const [strips, setStrips] = useState(0);
   const last = useRef<{ current: string | null; scroll: number; shape: string; home: number }>({ current: null, scroll: 0, shape, home: 0 });
   useEffect(() => {
     const el = page.current!;
     const note = () => { if (el.offsetWidth) last.current.scroll = el.scrollTop; };
     el.addEventListener('scroll', note, { passive: true });
-    return () => el.removeEventListener('scroll', note);
+    // Peeli patti aayi ya band ki: list isi lamhe naap kar khiske, agle message par purani jagah se nahi.
+    const count = () => el.querySelectorAll('.notify-strip').length;
+    let had = count();
+    const look = new MutationObserver(() => { const n = count(); if (n !== had) { had = n; flushSync(() => setStrips((x) => x + 1)); } });
+    look.observe(el, { childList: true });
+    return () => { el.removeEventListener('scroll', note); look.disconnect(); };
   }, []);
   useLayoutEffect(() => {
     const nav = page.current!;
@@ -295,7 +311,7 @@ function useFlip(page: React.RefObject<HTMLElement | null>, current: string | nu
     }
     const slid = nav.scrollTop - old.scroll;
     last.current = { current, scroll: nav.scrollTop, shape, home };
-    const rows = [...nav.querySelectorAll<HTMLElement>('.row-chat[data-chat], .sift')];
+    const rows = [...nav.querySelectorAll<HTMLElement>('.row-chat[data-chat], .sift, .notify-strip')];
     const now = new Map<string, Place>();
     for (const el of rows) {
       const face = el.querySelector<HTMLElement>('.avatar');
@@ -315,7 +331,7 @@ function useFlip(page: React.RefObject<HTMLElement | null>, current: string | nu
       const face = el.querySelector<HTMLElement>('.avatar');
       if (before) {
         if (before[0] !== x || before[1] !== y - slid) move(el, [{ transform: `translate(${before[0] - x}px, ${before[1] - y + slid}px)` }, { transform: 'none' }], { duration: 360 });
-      } else if (el.matches('.sift')) {
+      } else if (el.matches('.sift, .notify-strip')) {
         if (was.size) move(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
       } else if (el.matches('.card')) {
         move(el, [{ opacity: 0, transform: 'scale(.95)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: was.size ? 0 : n * 50, fill: 'backwards' });
@@ -329,9 +345,9 @@ function useFlip(page: React.RefObject<HTMLElement | null>, current: string | nu
         } else if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n++ * 28, fill: 'backwards' });
       }
     }
-  }, [order, shape, current]);
+  }, [order, shape, current, strips]);
 }
-const keyOf = (el: HTMLElement) => (el.dataset.chat ? `${el.matches('.card') ? '+' : ''}${el.dataset.chat}` : '=');
+const keyOf = (el: HTMLElement) => (el.dataset.chat ? `${el.matches('.card') ? '+' : ''}${el.dataset.chat}` : el.id || '=');
 
 /** Koi likh raha hai: us ke kirdaar ke sar par bulbula. Group mein us ka chehra aur rang bhi; aawaz record ho to nuqton ki jagah lehrein. */
 function Says({ chat }: { chat: Chat }) {
