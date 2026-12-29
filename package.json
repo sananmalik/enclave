@@ -1,6 +1,6 @@
 {
   "name": "enclave",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "private": true,
   "license": "MIT",
   "description": "Private, end-to-end encrypted chat for a small circle",

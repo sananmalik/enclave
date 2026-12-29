@@ -203,10 +203,20 @@ The source is in `web/src`:
 | `state/` | The Zustand store, sync, outbox, offline cache, stories, walls, games, notifications |
 | `screens/` | Login, chat list, chat, composer, stories, wall |
 | `admin/` | The admin portal, built on its own |
+| `welcome/` | The page for new visitors, built on its own |
 | `dialogs/` | Settings, About, camera, contacts, groups, polls, photos, story viewer, wall notes |
 | `ui/` | Characters, buttons, dialogs, games, QR codes |
 
 `public/` is what `npm run build` makes from `web/`. The server and the Docker image use only `public/`, so it is committed together with the source.
+
+### The page for new visitors
+
+`/welcome` shows what Enclave is to someone who has never used it. It is a page of its own, so its libraries (Motion, Lenis, Lottie, Tailwind CSS) never reach the app:
+
+- **Its own files.** Everything is named `welcome*`. The service worker does not download it with the app, and a change to it does not make installed apps update. The Lottie player loads only when an animation is needed.
+- **Who sees it.** `web/public/theme.js` decides before anything is drawn. A browser with nothing saved by Enclave, no service worker and no installed app goes from `/` to `/welcome`. Everyone else stays in the app.
+- **Why not on the server.** Invite and message links carry their secret after `#`, and browsers never send that part. The server could not tell an invited person from a visitor. An address with a `#` always opens the app, and the buttons on the page use `/#app`.
+- **Nothing is sent.** The message to try out is locked and opened in the page itself, with a key used once. It is a demonstration, not the app's own encryption.
 
 ## Deployment
 

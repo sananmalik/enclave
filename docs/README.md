@@ -1,6 +1,6 @@
 # Enclave documentation
 
-These guides are for version 7. Start with the row that describes you.
+These guides are for version 7.2. Start with the row that describes you.
 
 | I want to | Read |
 |---|---|

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>The pictures in the README</title>
+<!--
+  The source of the tour-*.webp pictures in the folder above. The screens are photographs of the running app, taken from
+  web/src/welcome/shots. To change a picture: edit it here, open this page in a browser from a local web server at the root
+  of the repository, take a picture of the box at twice its size with a transparent background, and save it as WebP under
+  the same name. Then update the text that describes it in README.md. The moving pictures come from make.mjs.
+-->
+<style>
+@font-face { font-family: Baloo; src: url(../../../web/public/baloo.woff2); font-weight: 400 800 }
+* { box-sizing: border-box; margin: 0 }
+body { display: grid; gap: 40px; width: 1000px; font: 500 19px/1.4 Baloo, system-ui, sans-serif; color: #1e2547; background: transparent }
+.scene { position: relative; height: 580px; border-radius: 26px; overflow: hidden; background: linear-gradient(var(--a), var(--b) 80%) }
+.scene::before, .scene::after { content: ""; position: absolute; border-radius: 50% }
+.scene::before { left: 30%; top: 56%; width: 1000px; height: 800px; background: var(--far) }
+.scene::after { left: -36%; top: 76%; width: 1720px; height: 800px; background: var(--near) }
+.scene > * { position: absolute; z-index: 1 }
+.morning { --a: #86c5f3; --b: #ddf1fc; --far: #a9d9a0; --near: #7fc48c }
+.noon { --a: #9fc6f5; --b: #fff0cf; --far: #c3dc98; --near: #93c67f }
+.dusk { --a: #b6a6ea; --b: #ffd6bd; --far: #c79fca; --near: #8d78bd }
+.night { --a: #141d49; --b: #3b4c98; --far: #33438a; --near: #232f68; color: #fff }
+.dawn { --a: #f7b9c4; --b: #ffe9d2; --far: #d9b5dd; --near: #a99be0 }
+h2 { font-size: 46px; font-weight: 800; line-height: 1.02; letter-spacing: -1px }
+h2 + p { margin-top: 12px; font-size: 20.5px; line-height: 1.35 }
+.sun { width: 74px; height: 74px; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 0 22px #fff3c44d, 0 0 0 50px #fff3c426; z-index: 0 !important }
+.moon { width: 70px; height: 70px; border-radius: 50%; background: #ffe9b0; box-shadow: inset -12px -6px 0 #f3d487, 0 0 0 20px #ffe9b01a; z-index: 0 !important }
+.stars { inset: 0; z-index: 0 !important; background: radial-gradient(circle at 9% 22%, #fffb 1.5px, #0000 2px), radial-gradient(circle at 31% 58%, #fffb 1.5px, #0000 2px), radial-gradient(circle at 63% 17%, #fffb 1.5px, #0000 2px), radial-gradient(circle at 88% 47%, #fffb 1.5px, #0000 2px), radial-gradient(circle at 39% 12%, #fff9 1px, #0000 1.6px), radial-gradient(circle at 76% 31%, #fff9 1px, #0000 1.6px); background-size: 560px 330px; height: 60% }
+.laptop { width: var(--w); border: calc(var(--w) * .012) solid #10162f; border-radius: calc(var(--w) * .022); background: #10162f; box-shadow: 0 26px 60px -14px #0c123280 }
+.laptop img { display: block; width: 100%; border-radius: calc(var(--w) * .011) }
+.phone { width: var(--w); border: calc(var(--w) * .034) solid #10162f; border-radius: calc(var(--w) * .155); overflow: hidden; background: var(--tone, #10162f); box-shadow: 0 24px 50px -12px #0c12329c; padding-top: calc(var(--w) * .069) }
+.phone::before { content: ""; position: absolute; left: 50%; top: calc(var(--w) * .022); width: calc(var(--w) * .046); aspect-ratio: 1; margin-left: calc(var(--w) * -.023); border-radius: 50%; background: #10162f }
+.phone img { display: block; width: 100% }
+.chip { display: flex; white-space: nowrap; align-items: center; gap: 9px; height: 46px; padding: 2px 18px 0 13px; border-radius: 17px; font-size: 17.5px; font-weight: 700; color: #1e2547; background: linear-gradient(140deg, #fffffff2, #ffffffc7); border: 1px solid #fff; box-shadow: 0 14px 30px -12px #1e285a5c; z-index: 4 !important }
+.chip svg { width: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-top: -3px }
+.chip i { font-style: normal; font-size: 21px }
+.who { width: var(--w, 110px) } .who svg { display: block; width: 100%; overflow: visible }
+.pen { fill: none; stroke: #1e2547; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round } .white { fill: #fff } .tongue { fill: #ff8f8a } .blush { fill: #fff; fill-opacity: .42 }
+.hatted { transform: translate(9.5px, 17px) scale(.9) } .shut-eyes, .nap-mouth, .asleep .open-eyes, .asleep .mouth { opacity: 0 } .asleep .shut-eyes, .asleep .nap-mouth { opacity: 1 }
+.glint { fill: none; stroke: #fff; stroke-opacity: .55; stroke-width: 5; stroke-linecap: round } .freckles { fill: none; stroke: #1e2547; stroke-opacity: .5; stroke-width: 6.5; stroke-linecap: round }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; height: 580px } .two .scene { height: 100% }
+</style>
+<body>
+<div class="scene morning" id="tour-chat">
+  <div class="sun" style="left:452px;top:52px"></div>
+  <div style="left:46px;top:42px;width:390px"><h2>Chats with<br>a face</h2><p>Everyone is a character: awake while they are online, asleep while they are away.</p></div>
+  <div class="laptop" style="--w:680px;left:46px;top:252px"><img src="@d-chat-light"></div>
+  <div class="phone" style="--w:236px;left:706px;top:40px;--tone:#1e2f3e"><img src="@p-chat-dark"></div>
+  <div class="chip" style="left:566px;top:176px"><i>😂</i>1,849 reactions</div>
+  <div class="chip" style="left:752px;top:496px">@@voice Voice notes at 2x</div>
+  <div class="who" data-who="Bilal" style="--w:112px;left:600px;top:476px;z-index:3"></div>
+</div>
+<div class="two" id="tour-stories">
+  <div class="scene noon">
+    <div class="sun" style="left:368px;top:44px"></div>
+    <div style="left:34px;top:34px;width:330px"><h2 style="font-size:40px">Stories for<br>one day</h2><p>For the contacts you choose.</p></div>
+    <div class="phone" style="--w:216px;left:38px;top:206px;--tone:#eef3fa"><img src="@p-stories-light"></div>
+    <div class="phone" style="--w:224px;left:232px;top:162px;--tone:#0b0d16;z-index:2"><img src="@p-story"></div>
+    <div class="chip" style="left:262px;top:236px">@@clock Gone after 24 hours</div>
+  </div>
+  <div class="scene dusk" style="--a:#a8e0cf;--b:#fdf3cd;--far:#a5d8a9;--near:#6fbb95">
+    <div style="left:34px;top:34px;width:420px"><h2 style="font-size:40px">Ludo, inside<br>the chat</h2><p>Your character is your piece.</p></div>
+    <div class="laptop" style="--w:640px;left:34px;top:186px"><img src="@d-ludo-light"></div>
+    <div class="chip" style="left:54px;top:498px">@@dice 2 to 4 players</div>
+    <div class="who" data-who="Hina" style="--w:104px;left:366px;top:470px;z-index:3"></div>
+  </div>
+</div>
+<div class="scene dusk" id="tour-wall">
+  <div class="sun" style="left:70px;top:318px"></div>
+  <div class="laptop" style="--w:690px;left:356px;top:52px"><img src="@d-wall-light"></div>
+  <div style="left:46px;top:58px;width:290px"><h2>A wall for what should stay</h2><p>Notes, photos, lists, countdowns and sealed letters that do not scroll away.</p></div>
+  <div class="phone" style="--w:204px;left:252px;top:300px;--tone:#eef3fa;z-index:3"><img src="@p-wall-light"></div>
+  <div class="chip" style="left:478px;top:478px">@@letter Sealed until New Year</div>
+  <div class="who" data-who="Sara" style="--w:116px;left:78px;top:436px"></div>
+</div>
+<div class="scene night" id="tour-calls">
+  <div class="stars"></div><div class="moon" style="left:410px;top:52px"></div>
+  <div style="left:46px;top:46px;width:380px"><h2>Call, and<br>just talk</h2><p>With one friend, or with up to 8 in a group. Every call is end-to-end encrypted.</p></div>
+  <div class="laptop" style="--w:650px;left:46px;top:252px"><img src="@d-group-light"></div>
+  <div class="phone" style="--w:206px;left:758px;top:112px;--tone:#f3a7b4"><img src="@p-calls-light"></div>
+  <div class="phone" style="--w:222px;left:576px;top:48px;--tone:#6c60bb;z-index:3"><img src="@p-call-light"></div>
+  <div class="chip" style="left:312px;top:230px">@@lock Locked on your device</div>
+</div>
+<div class="scene dawn" id="tour-devices">
+  <div class="sun" style="left:820px;top:60px"></div>
+  <div style="left:0;right:0;top:38px;text-align:center"><h2>No app store needed</h2><p>It installs from the browser on Android, iPhone, Windows, Mac and Linux.</p></div>
+  <div class="laptop" style="--w:640px;left:180px;top:172px"><img src="@d-home-light"></div>
+  <div class="phone" style="--w:208px;left:52px;top:190px;--tone:#4e2e51;z-index:2"><img src="@p-home-dark"></div>
+  <div class="phone" style="--w:208px;left:740px;top:190px;--tone:#f5a3a9;z-index:2"><img src="@p-home-light"></div>
+  <div class="chip" style="left:392px;top:500px">@@plane Works offline too</div>
+</div>
+<div class="scene night" id="tour-admin">
+  <div class="stars"></div>
+  <div class="laptop" style="--w:760px;left:352px;top:56px"><img src="../portal.webp"></div>
+  <div style="left:46px;top:58px;width:290px"><h2>A portal for<br>whoever<br>runs it</h2><p>Accounts, reports, crashes, security alerts, a live monitor and backups. It never shows a message.</p></div>
+  <div class="who" data-who="Omar" style="--w:120px;left:100px;top:430px"></div>
+  <div class="chip" style="left:252px;top:474px">@@shield Three roles</div>
+</div>
+<script>
+const ICON = {
+  voice: '<path d="M4 10v4M8.500 6v12M13 9v6M17.500 4.500v15M22 10v4"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>', lock: '<rect x="5" y="10.500" width="14" height="9.500" rx="2"/><path d="M8 10.500V8a4 4 0 018 0v2.500"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="4.500"/><path d="M8.800 8.800h.01M15.200 8.800h.01M12 12h.01M8.800 15.200h.01M15.200 15.200h.01" stroke-width="3"/>', letter: '<rect x="3.500" y="5.500" width="17" height="13.500" rx="2.500"/><path d="M4.500 7.500l7.500 6 7.500-6"/>',
+  plane: '<path d="M4 4.500l16.500 7.500L4 19.500l2-7.500zM6.500 12H13"/>', shield: '<path d="M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6z"/>',
+};
+for (const img of document.images) { const src = img.getAttribute('src'); if (src[0] === '@') img.src = `../../../web/src/welcome/shots/${src.slice(1)}.webp`; }
+for (const chip of document.querySelectorAll('.chip')) chip.innerHTML = chip.innerHTML.replace(/@@(\w+) /, (_, n) => `<svg viewBox="0 0 24 24">${ICON[n]}</svg>`);
+fetch('cast.json').then((r) => r.json()).then((cast) => { for (const el of document.querySelectorAll('[data-who]')) { const c = cast[el.dataset.who]; el.innerHTML = `<svg viewBox="0 0 190.2 180.9" fill="#1e2547">${c.svg.replaceAll('class="body"', `fill="${c.body}"`)}</svg>`; } document.body.dataset.ready = ''; });
+</script>

@@ -53,10 +53,11 @@ web/src/
   dialogs/       Settings, contacts, groups, photos, story viewer
   ui/            Characters, buttons, dialogs, games
   admin/         The admin portal, a page of its own
+  welcome/       The page for new visitors, also on its own
 public/          What web/ builds into. Not edited by hand
 test/            Server tests
 web/test/        Web app tests
-docs/            The guides. The source of the README diagrams is in docs/images/source/
+docs/            The guides. The README pictures are made from docs/images/source/
 *.sh             Install, update, restore and check a home server
 ```
 

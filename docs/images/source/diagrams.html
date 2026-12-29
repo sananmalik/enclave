@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>The two diagrams in the README</title>
+<title>The diagram of the parts in the README</title>
 <!--
-  The source of message.webp and parts.webp in the folder above. To change a diagram: edit it here, open this page in a
+  The source of parts.webp in the folder above. message.svg and hero.svg come from make.mjs. To change the diagram: edit it here, open this page in a
   browser, take a picture of the box at twice its size, and save it as WebP under the same name. Then update the text
   that describes the picture in README.md.
 -->
@@ -71,29 +71,6 @@ p { color: #4d5679; text-wrap: balance }
   <symbol id="call" viewBox="0 0 24 24"><path d="M8.500 4.500H6A2 2 0 0 0 4 6.600C4.500 13.800 10.200 19.500 17.400 20a2 2 0 0 0 2.100-2v-2.500l-4-1.700-1.700 2a12 12 0 0 1-5.600-5.600l2-1.700z"/></symbol>
   <symbol id="new" viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300L19.500 9M19.500 4.500V9H15"/></symbol>
 </svg>
-
-<section class="board" id="message">
-  <div class="stop">
-    <svg class="face" viewBox="0 0 190.200 180.900"><use href="#body" width="190.200" height="180.900" fill="#f28ab2"/><circle cx="66" cy="88" r="11"/><circle cx="124" cy="88" r="11"/><g fill="#fff"><circle cx="69.500" cy="84.500" r="3.400"/><circle cx="127.500" cy="84.500" r="3.400"/></g><path class="pen" d="M77 117q18 19 36 0"/></svg>
-    <div class="bubble">See you on Saturday</div>
-    <h3>1. Locked on Ali's device</h3>
-    <p>With a new random key for each message. That key is locked again for each person in the chat.</p>
-  </div>
-  <div class="stop mid">
-    <div class="way one">HTTPS<svg><use href="#tail"/></svg></div>
-    <div class="way two">WebSocket<svg><use href="#tail"/></svg></div>
-    <svg class="face" viewBox="0 0 190.200 180.900"><use href="#body" width="190.200" height="180.900" fill="#c3cde6"/><path class="pen" d="M54 88q12 11 24 0M112 88q12 11 24 0M84 121h22"/></svg>
-    <div class="bubble shut"><svg class="icon"><use href="#lock"/></svg>q7Jx0fKe2vRm</div>
-    <h3>2. Passed on by the server</h3>
-    <p>It sees who writes to whom, and when, but it cannot open the message.</p>
-  </div>
-  <div class="stop">
-    <svg class="face" viewBox="0 0 190.200 180.900"><use href="#body" width="190.200" height="180.900" fill="#f58173"/><g fill="#fff"><circle cx="64" cy="88" r="19"/><circle cx="126" cy="88" r="19"/></g><circle cx="64" cy="88" r="10"/><circle cx="126" cy="88" r="10"/><g fill="#fff"><circle cx="67.500" cy="84.500" r="3.400"/><circle cx="129.500" cy="84.500" r="3.400"/></g><path class="pen" d="M77 119q18 19 36 0"/></svg>
-    <div class="bubble">See you on Saturday</div>
-    <h3>3. Opened on Sara's device</h3>
-    <p>Only with her own key. A message that was changed on the way does not open.</p>
-  </div>
-</section>
 
 <section class="board" id="parts">
   <div class="left">
