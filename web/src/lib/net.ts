@@ -1,5 +1,6 @@
 // Server se baat cheet.
 import type { Track } from './transfers';
+import { noteError } from './trouble';
 
 const ERRORS: Record<string, string> = {
   bad_invite: 'This invite is not valid or has expired.',
@@ -40,6 +41,9 @@ const ERRORS: Record<string, string> = {
   bad_who: 'Enter your username or your email address.',
   code_over: 'This code no longer works. Ask for a new one.',
   mail_failed: 'The email could not be sent. Check the address, or try again later.',
+  no_text: 'Write what went wrong.',
+  bad_picture: 'This picture cannot be sent. Try another one.',
+  too_many_bugs: 'You have 50 reports here. Delete an old one first.',
   owner_stays: 'You own this server. Make someone else the owner first, on the admin page.',
   offline: 'Cannot reach the server. Check your internet connection.',
 };
@@ -50,6 +54,7 @@ export const failure = (code: string, message?: string) => new Failure(code, mes
 export const codeOf = (e: unknown) => (e instanceof Failure ? e.code : null);
 export function errorText(e: unknown) {
   if (e instanceof Failure) return e.message !== e.code ? e.message : ERRORS[e.code] ?? FALLBACK;
+  noteError(e);
   console.error(e); // yeh server ka jawab nahi, code ki ghalti hai
   return FALLBACK;
 }

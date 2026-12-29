@@ -161,6 +161,7 @@ export interface Settings {
   vapid: string;
   canInvite: boolean;
   reports: number;
+  bugs?: { news: number; at: number; waiting: number }; // apni reports ke naye jawab, aakhri tabdeeli, aur (owner, admin) kitni nayi. Purana server nahi deta
   announcement?: Announcement | null; // purana server nahi deta
   relay?: boolean; // calls ke liye relay laga hua hai
   requests: Stub[];
@@ -208,6 +209,11 @@ export type ServerEvent =
   | { type: 'pins'; chat: string; pinned: RawMessage[] }
   | { type: 'hidden'; chat: string; ids: number[] }
   | { type: 'deleted'; chat: string; id: number; message?: RawMessage }; // message ho to us ki jagah rehti hai
+
+/** "Report a problem". Lock nahi hota: team parhti hai. */
+export type BugPlace = 'chats' | 'calls' | 'stories' | 'wall' | 'notifications' | 'login' | 'other';
+export type BugFacts = Partial<Record<'version' | 'app' | 'screen' | 'error', string>>;
+export interface Bug { id: number; place: BugPlace; text: string; device: BugFacts | null; state: 'new' | 'doing' | 'fixed' | 'closed'; reply: string | null; ts: number; changed: number; news: boolean; picture: boolean }
 
 /** GET /api/about. update null: GitHub se pata nahi chal saka. */
 export interface Release { version: string; date: number; notes: { title: string; lines: string[] }[] }

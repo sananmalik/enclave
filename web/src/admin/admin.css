@@ -126,6 +126,12 @@ table { width: 100%; border-collapse: collapse; } th, td { padding: 9px 12px; bo
 #notes form { display: grid; justify-items: start; gap: 8px; } #notes form .soft { font-size: 13px; } .notes { display: grid; gap: 8px; margin-top: 12px; } .notes li { position: relative; padding: 10px 44px 10px 13px; border-radius: 11px; background: var(--warn-wash); } .notes p { white-space: pre-wrap; overflow-wrap: anywhere; } .notes small { color: var(--soft); } .notes .button { position: absolute; right: 5px; top: 5px; } .notes .button:hover { background: none !important; color: var(--bad) !important; }
 .taken { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--text-blue); } .taken b { font-weight: 600; } 
 
+/* bugs */
+.bug-find { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; } .bug-find > .soft { margin-left: auto; } .bug .report-head > .soft { font-size: 13px; } .bug blockquote { margin-bottom: 13px; white-space: pre-wrap; } .bug .level.good { color: var(--good); } .bug .level.note { color: var(--text-blue); }
+.bug-facts { display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 0 2px 14px; font-size: 13px; } .bug-facts > div { display: flex; gap: 7px; min-width: 0; } .bug-facts dt { flex: none; color: var(--soft); } .bug-facts dd { overflow-wrap: anywhere; }
+.bug-picture { margin-bottom: 14px; } .bug-picture img { display: block; max-width: min(100%, 560px); max-height: 380px; border: 1px solid var(--line); border-radius: 10px; }
+.bug-reply { margin-bottom: 14px; padding: 9px 15px 10px; border-radius: 10px; background: var(--wash); } .bug-reply small { color: var(--soft); } .bug-reply p { white-space: pre-wrap; overflow-wrap: anywhere; } .bug-answer label { font-weight: 600; } .bug-answer textarea { margin: 5px 0 10px; }
+
 /* upar aane wali cheezein */
 dialog { border: 0; background: var(--card); color: var(--ink); box-shadow: var(--lift); } dialog::backdrop { background: var(--shade); animation: come .15s; }
 .ask { width: 430px; padding: 22px 24px; border-radius: 16px; animation: come .15s; } .ask h2 { margin-bottom: 8px; font-size: 17px; overflow-wrap: anywhere; } .ask p { color: var(--soft); } .ask label { display: block; margin-top: 16px; } .ask :is(input, select, textarea) { display: block; width: 100%; margin-top: 5px; } .ask label small { color: var(--soft); font-size: 13px; } .buttons { display: flex; justify-content: end; gap: 8px; margin-top: 22px; }

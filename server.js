@@ -9,6 +9,7 @@ import { brotliCompress, gzip, gzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
+import { createBugs } from './bugs.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
 import { createMonitor } from './monitor.js';
 import { createLimits, isShorter } from './settings.js';
@@ -110,6 +111,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const logs = createLogs(q, () => stir());
   const portal = createPortal(q);
+  const bugs = createBugs(q, { fail, room: (bytes) => { if (bytes > diskFree() || written() + bytes > limits.now.storageMb * MB) fail(507, 'storage_full'); } });
   /** Portal ki Settings se badalti hain, is liye har dafa yahin se parhein. */
   const limits = createLimits(q, { messageDays: ttlDays, storageMb: maxStorageMb, userMb: maxUserMb, accounts: maxUsers });
   /** Terminal mein bhi, aur portal ke Server log mein bhi. */
@@ -214,6 +216,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM codes WHERE ts < ?').run(now - DAY); // din bhar rehte hain: usi se ginte hain ke aik account ko kitne gaye
     q('DELETE FROM mails WHERE day < ?').run(utcDay(now - 40 * DAY));
     logs.tidy();
+    bugs.tidy();
     if (diskFree() + minFreeMb * MB < 1000 * MB) logs.server('warning', 'disk', 'Less than 1 GB is free on the disk.', DAY);
     tidyLog(db);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
@@ -768,12 +771,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const setRole = (username, role) => {
     q('UPDATE users SET role = ?, is_admin = ? WHERE username = ?').run(role, Number(role === 'owner'), username);
     if (!role) q('UPDATE reports SET taken = NULL WHERE taken = ?').run(username);
+    if ((RANK[role] ?? 0) < RANK.admin) bugs.leave(username);
   };
   /** Portal mein kiya hua har kaam: kis ne, kya, kis ke sath. */
   const noteDown = (me, what, target = null, more = null) => { q('INSERT INTO admin_log (ts, who, what, target, more) VALUES (?, ?, ?, ?, ?)').run(Date.now(), me.username, what, target, more); stir(); };
   /** Apni (ya apne barabar wale ki) shikayat khud dekh kar hatayi na ja sake: woh sirf owner ko jati hai. */
   const mayJudge = (me, u) => me.role === 'owner' || rankOf(me) > rankOf(u);
   const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role, u.suspended, u.suspended_until AS until FROM reports r JOIN users u USING (username) ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  /** Nayi ya badli hui kharabi: khula hua portal, aur owner aur admins ki app mein ginti. */
+  const tellTeam = () => { stir(); pushAll(q("SELECT username FROM users WHERE role IN ('owner', 'admin')").all().map((u) => u.username), { type: 'members' }); };
   const onlineNow = () => JSON.stringify([...sockets.keys()].filter(isOnline));
   /** Portal ko account ki sirf yeh baatein. Email chhupi hui; moderator ko sirf hai ya nahi. noted: team ke notes hain jo main parh sakta hoon. */
   const accountsFor = (me, list) => {
@@ -838,6 +844,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       }
       q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
       q('UPDATE reports SET taken = NULL WHERE taken = ?').run(username);
+      bugs.leave(username);
       q('DELETE FROM users WHERE username = ?').run(username);
       logs.forget(username);
       return files;
@@ -1165,7 +1172,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         ...(renew && !res && { renew }), ...(brief ? { call: calls.now(me.username) } : { relay: relay.on }),
         ttlDays: limits.now.messageDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
         canInvite: rankOf(me) >= RANK.admin || setting('join') === 'open',
-        reports: reportsFor(me).length, announcement: brief ? null : announcement(),
+        reports: reportsFor(me).length, bugs: { ...bugs.newsOf(me.username), waiting: rankOf(me) < RANK.admin ? 0 : bugs.counts().fresh }, announcement: brief ? null : announcement(),
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
           username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
           ...(same(`user ${u.username}`) ? { same: true } : { profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)) }),
@@ -1868,6 +1875,24 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
 
+    // ---------- "Report a problem" ----------
+    'GET /api/bugs': ({ me }) => ({ bugs: bugs.mine(me.username) }),
+    'POST /api/bug'({ me, body }) {
+      limit(`bug|${me.username}`, 10, DAY);
+      const sent = together(() => bugs.send(me.username, body));
+      tellTeam();
+      return sent;
+    },
+    'POST /api/bugs-seen'({ me }) {
+      if (bugs.markSeen(me.username).changes) push(me.username, { type: 'members' }); // doosre devices par bhi nishan hat jaye
+      return { ok: true };
+    },
+    'POST /api/bug-delete'({ me, body }) {
+      if (bugs.drop(me.username, body.id)) tellTeam();
+      return { ok: true };
+    },
+    'GET /api/bug-picture': ({ me, url }) => bugs.picture(url.searchParams.get('id'), me.username),
+
     'POST /api/push'({ me, req, body }) {
       const muted = Array.isArray(body.muted) ? body.muted.filter((id) => typeof id === 'string' && id.length < 60).slice(0, 1000) : [];
       if (typeof body.endpoint !== 'string' || !isPushEndpoint(body.endpoint)) fail(400, 'bad_request');
@@ -1943,7 +1968,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         { role: me.role, maxUsers: limits.now.accounts, version, most: limits.now.storageMb * MB, mostEach: limits.now.userMb * MB, counts, team, newest, heaviest, waiting: reports.length,
           reports: reports.slice(0, 100).map(({ suspended, ...r }) => ({ ...r, suspended: !!suspended })) },
         { days: days.filter((d) => d.day < today), joins: portal.joins(Date.now() - GRAPH_DAYS * DAY) },
-        { server },
+        { server, bugs: server && bugs.counts() },
         { names: portal.names([me.username, ...reports.flatMap((r) => [r.username, r.reporter, r.taken]), ...(server ? [...server.log.flatMap((l) => [l.who, l.target]), ...server.logins.map((l) => l.username), ...server.invites.map((i) => i.by), ...server.blocks.map((x) => x.who), ...server.alerts.map((a) => a.username)] : [])]) },
       ], url.searchParams.get('have'));
     },
@@ -2110,6 +2135,25 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!mayJudge(me, r)) fail(403, 'higher_role');
       q('UPDATE reports SET taken = ? WHERE id = ?').run(body.on ? me.username : null, r.id);
       stir();
+      return { ok: true };
+    },
+    // App ki kharabiyan: sirf owner aur admin. Kis ne kya likha aur us ka device: moderator ke kaam ka nahi.
+    'GET /api/admin-bugs'({ me, req, url }) { requireStaff(me, req, 'admin'); const page = bugs.page(url); return changed([{ ...page, names: portal.names(page.rows.flatMap((b) => [b.username, b.taken])) }], url.searchParams.get('have')); },
+    'GET /api/admin-bug-picture'({ me, req, url }) { requireStaff(me, req, 'admin'); return bugs.picture(url.searchParams.get('id')); },
+    'POST /api/bug-take'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      if (typeof body.on !== 'boolean') fail(400, 'bad_request');
+      const b = bugs.take(me.username, body.id, body.on);
+      push(b.username, { type: 'members' });
+      tellTeam();
+      return { ok: true };
+    },
+    'POST /api/bug-answer'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const b = bugs.answer(me.username, body.id, body);
+      noteDown(me, body.state === 'fixed' ? 'bug-fixed' : body.state === 'closed' ? 'bug-closed' : body.state ? 'bug-again' : 'bug-reply', b.username, `#${b.id}`);
+      push(b.username, { type: 'members' }); // app khuli ho to foran pata chale
+      tellTeam();
       return { ok: true };
     },
     /** Kisi account ke baare mein portal walon ki apni yaad-dehani. Us shakhs ko, aur us ke barabar walon ko, nahi dikhti. */

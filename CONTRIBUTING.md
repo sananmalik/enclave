@@ -43,6 +43,7 @@ portal.js        Lists and numbers for the admin portal
 logs.js          Security, server and email logs, alerts, blocked addresses
 monitor.js       Samples for the live monitor, in memory only
 settings.js      Limits the owner can change in the portal
+bugs.js          Problems people report from the app, and the answers
 updates.js       Version check for Settings > About
 web/src/
   lib/           Encryption, media, gestures, network, animations

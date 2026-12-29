@@ -59,6 +59,17 @@ export function useDeeds() {
     unblock: (ip: string) => run(async () => { await api('unblock-ip', { ip: ipText(ip) }); return `${ipText(ip)} is no longer blocked.`; }),
     seen: (key: string) => run(async () => { await api('alert-seen', { key }); return 'Marked as seen for the whole team.'; }),
     take: (id: number, on: boolean) => run(async () => { await api('take-report', { id, on }); return on ? 'The others can see that you are on it.' : 'You are no longer on this report.'; }),
+    bugTake: (id: number, on: boolean) => run(async () => { await api('bug-take', { id, on }); return on ? 'The person sees that it is being fixed.' : 'You are no longer on this one.'; }),
+    /** reply na ho to purana jawab rehta hai. true: ho gaya. */
+    async bugAnswer(id: number, state: 'fixed' | 'closed' | 'doing' | null, reply?: string) {
+      let ok = false;
+      await run(async () => {
+        await api('bug-answer', { id, state, ...(reply !== undefined && { reply }) });
+        ok = true;
+        return state === 'fixed' ? 'Marked as fixed. The person is told in the app.' : state === 'closed' ? 'Closed. The person sees your reason.' : state === 'doing' ? 'It is open again.' : 'Your answer is sent.';
+      });
+      return ok;
+    },
     dismiss: (id: number) => run(async () => { await api('dismiss', { id }); return 'The report is dismissed.'; }),
   };
 }

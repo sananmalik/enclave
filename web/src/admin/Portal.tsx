@@ -5,6 +5,7 @@ import { AccountPage } from './Account';
 import { Accounts } from './Accounts';
 import { Activity } from './Activity';
 import { Announce } from './Announce';
+import { Bugs } from './Bugs';
 import { clockText, count, RANK, ROLES, timeText } from './facts';
 import { Find } from './Find';
 import { Invites } from './Invites';
@@ -25,6 +26,7 @@ const PAGES: { id: string; title: string; icon: IconName; needs: Role; group?: s
   { id: 'overview', title: 'Overview', icon: 'overview', needs: 'moderator', words: 'dashboard graphs home health', Page: Overview },
   { id: 'accounts', title: 'Accounts', icon: 'accounts', needs: 'moderator', group: 'People', words: 'users members suspend delete', warm: 'admin-accounts?sort=name&size=50', Page: Accounts },
   { id: 'reports', title: 'Reports', icon: 'reports', needs: 'moderator', words: 'complaints', Page: Reports },
+  { id: 'bugs', title: 'Bugs', icon: 'bug', needs: 'admin', words: 'problems broken screenshot fix crash', warm: 'admin-bugs', Page: Bugs },
   { id: 'invites', title: 'Invite links', icon: 'invite', needs: 'admin', words: 'join sign up new account who can', Page: Invites },
   { id: 'roles', title: 'Team', icon: 'roles', needs: 'moderator', words: 'roles owner admin moderator', Page: Roles },
   { id: 'security', title: 'Security log', icon: 'shield', needs: 'admin', group: 'Security', words: 'logins wrong password ip address block device history', warm: 'admin-security', Page: Security },
@@ -136,6 +138,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
 
   const version = useRef(first.version);
   const seen = useRef(first.reports.map((r) => r.id));
+  const bugs = useRef(first.bugs?.fresh ?? 0);
   const rung = useRef(first.server?.alerts.map((a) => a.key) ?? []);
   const load = useCallback(async () => {
     const got = await loadPage<Data>('admin');
@@ -144,11 +147,14 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
     const old = new Set(seen.current);
     seen.current = got.reports.map((r) => r.id);
     const more = seen.current.filter((id) => !old.has(id)).length;
+    const broke = (got.bugs?.fresh ?? 0) - bugs.current;
+    bugs.current = got.bugs?.fresh ?? 0;
     const bells = got.server?.alerts.map((a) => a.key) ?? [];
     const ring = bells.some((k) => !rung.current.includes(k));
     rung.current = bells;
     if (ring) setNotice({ text: 'A new security alert came in. It is at the top of the Overview.', bad: true });
     else if (more) setNotice({ text: more === 1 ? 'A new report came in.' : `${more} new reports came in.`, bad: false });
+    else if (broke > 0) setNotice({ text: 'Someone reported a problem with the app. It is under Bugs.', bad: false });
     setData(got);
     setLoadedAt(Date.now());
     setTick((n) => n + 1);
@@ -264,7 +270,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
         <aside>
           <a className="brand" href="#overview" aria-label="Enclave Admin, overview"><Logo /><span>Enclave</span><small>Admin</small></a>
           <nav aria-label="Admin pages">
-            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined} title={slim ? p.title : undefined} onPointerEnter={() => { if (p.warm) prefetch(p.warm); }}><Icon name={p.icon} /><span>{p.title}</span>{p.id === 'reports' && data.waiting > 0 && <b id="count" aria-label={count(data.waiting, 'report')}>{data.waiting}</b>}{p.id === 'security' && alerts > 0 && <b id="alert-count" aria-label={count(alerts, 'alert')}>{alerts}</b>}</a></Fragment>)}
+            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined} title={slim ? p.title : undefined} onPointerEnter={() => { if (p.warm) prefetch(p.warm); }}><Icon name={p.icon} /><span>{p.title}</span>{p.id === 'reports' && data.waiting > 0 && <b id="count" aria-label={count(data.waiting, 'report')}>{data.waiting}</b>}{p.id === 'bugs' && !!data.bugs?.fresh && <b id="bug-count" aria-label={count(data.bugs.fresh, 'new problem')}>{data.bugs.fresh}</b>}{p.id === 'security' && alerts > 0 && <b id="alert-count" aria-label={count(alerts, 'alert')}>{alerts}</b>}</a></Fragment>)}
           </nav>
           <Theme />
           <div className="mine"><a href={`#account/${me}`} aria-label="Your account"><Face username={me} /></a><span className="who"><strong dir="auto">{nameOf(me)}</strong><small>{ROLES[data.role]}</small></span>

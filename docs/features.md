@@ -148,6 +148,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Photos, videos and files you have opened once open again at once, without internet and without using data
 - See how much space saved chats and files take on the device, and clear them. A list shows which chats use the most, and one chat can be cleared from the device on its own
 - An About page with the installed version and whether a newer one is out
+- Report a problem from Settings: choose the part of the app, write what went wrong, and add a screenshot if you like. You can hide names and faces in it first, and you see exactly which device details are sent. The answer of the team appears under **My reports**
 
 ## Your account
 
@@ -171,6 +172,7 @@ These need [email to be set up](server.md#email) on the server.
 - Every account in a table to search, filter and sort, with your own columns and saved views, with the profile photos you can already see in your chats
 - Three roles: the owner, admins and moderators. Nobody can act on someone with the same role or a higher one
 - Reports, with the choices next to them and a mark that shows who is already looking at one
+- Problems with the app that people report, with their screenshot and device details. Answer them, mark them as fixed or close them, and the person is told in the app
 - A page for each account, with its logins, reports, notes and history
 - Light and dark, and a sidebar that folds away
 - Notes about an account that only the team sees

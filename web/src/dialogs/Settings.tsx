@@ -18,6 +18,7 @@ import { Dialog } from '../ui/Dialog';
 import { inApp, Install } from '../ui/Install';
 import { Group, Inside, Opt } from '../ui/Set';
 import { AboutPage } from './About';
+import { ReportPage } from './Report';
 import { needsHelp, Notifications, useHealth } from './Notifications';
 import { Appearance, COLOUR_NAMES } from './SetLook';
 import { Privacy } from './SetPrivacy';
@@ -27,7 +28,7 @@ import { Storage } from './SetStorage';
 
 const PAGES: Record<Page, [string, () => ReactNode]> = {
   profile: ['Edit profile', Profile], security: ['Security', Security], privacy: ['Privacy', Privacy], notify: ['Notifications', Notifications],
-  look: ['Appearance', Appearance], storage: ['Storage and data', Storage], about: ['About', AboutPage],
+  look: ['Appearance', Appearance], storage: ['Storage and data', Storage], report: ['Report a problem', ReportPage], about: ['About', AboutPage],
 };
 
 /** Computer par menu ki patti khuli rehti hai aur yeh us ke sath khulta hai (modal nahi). Phone par poora safha. Escape aur back: pehle fehrist, phir bahar. */
@@ -81,7 +82,7 @@ function Pages({ page, phone }: { page: SettingsPage; phone: boolean }) {
   );
 }
 
-const ICONS: Record<Page, [IconName, number]> = { profile: ['edit', 350], security: ['shield', 155], privacy: ['eye', 220], notify: ['bell', 40], look: ['brush', 300], storage: ['folder', 255], about: ['info', 220] };
+const ICONS: Record<Page, [IconName, number]> = { profile: ['edit', 350], security: ['shield', 155], privacy: ['eye', 220], notify: ['bell', 40], look: ['brush', 300], storage: ['folder', 255], report: ['flag', 25], about: ['info', 220] };
 
 function List({ shown, found }: { shown: Page | null; found(): void }) {
   const [text, setText] = useState('');
@@ -143,7 +144,8 @@ function Menu({ shown }: { shown: Page | null }) {
       </Group>
       <Group title="More">
         <Opt id="starred" icon="star" tone={60} note={starred || 'None yet'} onClick={() => set({ info: { view: 'starred' } })}>Starred messages</Opt>
-        {me.role && <AdminLine reports={server.reports} />}
+        {me.role && <AdminLine reports={server.reports} bugs={server.bugs?.waiting ?? 0} />}
+        <Opt icon="flag" tone={25} mark={server.bugs?.news ? 'good' : undefined} note={server.bugs?.news ? 'The team answered you' : 'Something not working? Tell the team'} {...here('report')}>Report a problem</Opt>
         <Opt icon="info" tone={220} note={`Version ${__VERSION__}`} {...here('about')}>About</Opt>
         <Opt id="logout" icon="exit" tone={25} danger onClick={() => void logout()}>Log out</Opt>
       </Group>
@@ -152,10 +154,11 @@ function Menu({ shown }: { shown: Page | null }) {
 }
 
 /** Admin ka portal alag safha hai (src/admin), nayi tab mein aur sirf computer par. */
-function AdminLine({ reports }: { reports: number }) {
+function AdminLine({ reports, bugs }: { reports: number; bugs: number }) {
   const computer = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const note = reports ? `${reports} new ${reports === 1 ? 'report' : 'reports'}` : computer ? 'Opens in a new tab' : 'On a computer';
-  const mark = reports ? 'todo' : undefined;
+  const some = [reports && `${reports} new ${reports === 1 ? 'report' : 'reports'}`, bugs && `${bugs} new ${bugs === 1 ? 'problem' : 'problems'}`].filter(Boolean).join(', ');
+  const note = some || (computer ? 'Opens in a new tab' : 'On a computer');
+  const mark = some ? 'todo' : undefined;
   if (!computer) return <Opt id="admin" icon="shield" tone={350} note={note} mark={mark} onClick={() => toast('Open Enclave on a computer to use the admin page.')}>Admin</Opt>;
   return <a id="admin" className="opt" href="/admin" target="_blank" rel="noopener"><Inside icon="shield" tone={350} note={note} mark={mark}>Admin</Inside><Icon name="out" /></a>;
 }

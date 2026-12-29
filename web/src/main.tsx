@@ -8,6 +8,7 @@ import { comeAlive } from './lib/life';
 import { toast } from './lib/motion';
 import { api, codeOf, errorText } from './lib/net';
 import { session } from './lib/session';
+import { watchErrors } from './lib/trouble';
 import { acceptInvite } from './state/actions';
 import { watchChats, watchWorker } from './state/notify';
 import { watchTouch } from './lib/haptic';
@@ -21,6 +22,7 @@ import { watchCalls } from './state/call';
 import { get, set } from './state/store';
 import type { FreshList } from './types';
 import { heardElsewhere, openFromOutside, setWanted, signOut, start, watchConnection, groupLink, watchLogin } from './state/sync';
+import { afterCrash } from './state/report';
 import { watchTheme } from './state/theme';
 import { Boundary } from './ui/Boundary';
 import { watchInstall } from './ui/Install';
@@ -45,6 +47,7 @@ window.baithak = {
   },
 };
 
+watchErrors();
 watchTheme();
 watchInstall();
 comeAlive();
@@ -115,6 +118,7 @@ async function enter(code = '') {
     await crypt.ready;
     await start(early);
     linkWhileSignedIn(code);
+    afterCrash();
   } catch (e) {
     if (codeOf(e) === 'signed_out') signOut();
     else {

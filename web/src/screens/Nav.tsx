@@ -76,9 +76,10 @@ function Plus() {
 export function MyDoor() {
   const me = useMe();
   const open = useApp((s) => !!s.settings);
+  const answers = useApp((s) => s.server.bugs?.news ?? 0); // team ne meri report ka jawab diya
   return (
-    <Button id="me" className="my-door" title="Settings" aria-label="Settings" aria-pressed={open} onClick={() => (open ? closeSettings() : openSettings())}>
-      <Avatar photo={me.photo} seed={me.username} className="small" /><span className="gear"><Icon name="settings" /></span></Button>
+    <Button id="me" className="my-door" title="Settings" aria-label={answers ? 'Settings, the team answered your report' : 'Settings'} aria-pressed={open} onClick={() => (open ? closeSettings() : openSettings())}>
+      <Avatar photo={me.photo} seed={me.username} className="small" /><span className="gear"><Icon name="settings" /></span>{answers > 0 && <b id="door-news" className="badge" aria-hidden="true">{answers}</b>}</Button>
   );
 }
 /** Sardiyon mein barf ka button. */

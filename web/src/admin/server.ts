@@ -3,7 +3,7 @@ import * as crypt from '../lib/crypto';
 import { pins } from '../lib/local';
 import { session } from '../lib/session';
 import type { Watched } from '../lib/watch';
-import type { Announcement, Role, Sealed } from '../types';
+import type { Announcement, BugFacts, BugPlace, Role, Sealed } from '../types';
 
 export interface Page<T> { rows: T[]; total: number; size: number; people?: string[] }
 export interface Block { ip: string; until: number; ts: number; who: string; why: string | null }
@@ -15,6 +15,7 @@ export type Alert = { key: string; last: number } & (
   | { kind: 'team'; username: string; what: string; ip: string; place: string | null; device: string | null });
 export interface Account { username: string; name: string; role: Role | null; joined: number | null; activity: 'week' | 'month' | 'old' | 'hidden' | null; bytes: number; suspended: boolean; until: number | null; why: string | null; noted: boolean; mail?: boolean | string }
 export interface Report { id: number; username: string; reporter: string; reason: string; ts: number; taken: string | null; role: Role | null; suspended: boolean; until: number | null }
+export interface BugLine { id: number; username: string; place: BugPlace; text: string; device: BugFacts | null; state: 'new' | 'doing' | 'fixed' | 'closed'; taken: string | null; reply: string | null; ts: number; changed: number; done: number | null; seen: boolean; picture: boolean }
 export interface StaffNote { id: number; username: string; who: string; text: string; ts: number }
 export interface Invite { id: string; by: string | null; expires: number }
 export interface Day { day: string; active: number; messages: number; space: number }
@@ -36,6 +37,7 @@ export interface Data {
   files: number; text: number; most: number; mostEach: number; free: number | null; /** Sirf owner aur admin. */ memory: number | null;
   online: number; here: string[];
   server: ServerState | null; // moderator ko nahi milta
+  bugs: { fresh: number; doing: number } | null; // yeh bhi nahi
 }
 
 export interface LoginDay { day: string; good: number; bad: number }
@@ -54,6 +56,7 @@ const SAY: Record<string, string> = {
   no_user: 'This account no longer exists.', higher_role: 'You can only do this to someone with a lower role than yours.', not_allowed: 'Your role does not allow this.',
   is_suspended: 'This account is suspended. Allow it again first.', no_backup: 'Backups are turned off on this server.', too_long: 'This text is too long.',
   no_report: 'Someone else has already closed this report.', too_many_notes: 'This account has 50 notes. Delete an old one first.', not_admin: 'Your role does not allow this.',
+  no_bug: 'This report is no longer here. The person may have deleted it.', no_picture: 'This picture is no longer here.', bug_done: 'Someone else has already finished this one.', no_reason: 'Write why you are closing it.', no_text: 'Write an answer first.',
   bad_limit: 'One of these numbers cannot be used.', user_over_total: 'One person cannot have more space than everyone together.',
   bad_ip: 'This is not an internet address that can be blocked. It looks like 203.0.113.9 or 2001:db8:1:2::/64.', own_ip: 'This is your own address. Blocking it would keep you out too.',
   team_ip: 'Someone with the same role as yours or a higher one logs in from this address, so you cannot block it.', too_many_blocks: 'There are already 1,000 blocked addresses. Unblock some first.', no_email: 'This account has no email address.',
