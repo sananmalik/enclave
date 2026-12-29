@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import tailwind from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import type { Helpers, Rule } from 'postcss';
 import { build } from 'vite';
@@ -67,6 +68,22 @@ const buildPortal = () => build({
   },
 });
 
+/** Taaruf ka safha (welcome.html, src/welcome): login se pehle ka, is liye app ke code se bilkul alag aur halka. */
+const buildWelcome = () => build({
+  configFile: false,
+  root: fileURLToPath(new URL('.', import.meta.url)),
+  logLevel: 'warn',
+  css: { postcss: { plugins: [honestHover] } },
+  plugins: [react(), tailwind()],
+  build: {
+    outDir: out, emptyOutDir: false, copyPublicDir: false, target, modulePreload: { polyfill: false }, assetsInlineLimit: 0,
+    rollupOptions: { input: { welcome: fileURLToPath(new URL('welcome.html', import.meta.url)) }, output: { entryFileNames: 'welcome.js', chunkFileNames: (c) => `welcome-${c.name.replace(/\W.*/, '')}.js`,
+      // Portal wali hi wajah: welcome.js se koi tukra kuch na mangwaye. Lottie ka player aur us ki files alag, zaroorat par.
+      codeSplitting: { groups: [{ name: 'page', test: (id: string) => !/welcome[\\/]main\.tsx|welcome\.html|[\\/]lottie(-web)?[\\/]/.test(id) }] },
+      assetFileNames: (f) => (f.names[0]?.endsWith('.webp') ? 'welcome-[name][extname]' : 'welcome[extname]') } },
+  },
+});
+
 export default defineConfig({
   css: { postcss: { plugins: [honestHover] } },
   define: { __VERSION__: JSON.stringify(version) },
@@ -86,7 +103,7 @@ export default defineConfig({
     buildStart() {
       if (existsSync(out)) for (const f of readdirSync(out)) if (!f.endsWith('.apk')) rmSync(`${out}/${f}`, { recursive: true });
     },
-    async closeBundle() { await buildPortal(); },
+    async closeBundle() { await Promise.all([buildPortal(), buildWelcome()]); },
   }],
   build: {
     outDir: out,

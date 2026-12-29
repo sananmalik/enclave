@@ -1,0 +1,1 @@
+import{i as e,n as t,r as n,t as r}from"./welcome-page.js";var i=e(),a=n();t(),i.createRoot(document.getElementById(`root`)).render(a.jsx(r,{}));

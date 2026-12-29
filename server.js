@@ -2361,7 +2361,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // ---------- static files ----------
   const MIME = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml',
+    '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml',
     '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive',
   };
   const files = new Map();
@@ -2389,24 +2389,26 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const stamped = (text) => text.replace(/((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (files.has(url) ? before + known(url) : all));
   // JavaScript ki files bhi aik doosre ko pehchan ke sath mangwati hain. Warna beech ki koi cache (Cloudflare) saade pate wali purani file
   // ghanton rakh leti hai, aur update ke baad nayi app.js ke sath purani actions.js chalti hai.
-  // Ye files aik doosre ko ulta seedha mangwati hain, is liye un sab ki pehchan aik hi: app wali alag, portal wali alag. Jo kisi ko nahi mangwati us ki apni.
+  // Ye files aik doosre ko ulta seedha mangwati hain, is liye un sab ki pehchan aik hi: app wali alag, portal wali alag, taaruf wali alag. Jo kisi ko nahi mangwati us ki apni.
   const LINK = /(["'`])((?:\.?\/)?)([\w-]+\.js)\1/g;
   const scripts = new Map(readdirSync(join(ROOT, 'public')).filter((f) => f.endsWith('.js') && f !== 'sw.js').map((f) => [f, readFileSync(join(ROOT, 'public', f), 'utf8')]));
   const linked = new Set([...scripts].filter(([, text]) => [...text.matchAll(LINK)].some((m) => scripts.has(m[3]))).map(([f]) => `/${f}`));
   const versions = new Map();
+  const kind = (name) => (/^(admin|welcome)/.exec(name)?.[0] ?? 'app');
   const versionOf = (name) => {
-    const group = !linked.has(`/${name}`) ? name : name.startsWith('admin') ? 'admin' : 'app';
-    if (!versions.has(group)) versions.set(group, sha256(group === name ? scripts.get(name) : [...scripts].filter(([f]) => f.startsWith('admin') === (group === 'admin')).flat().join('\n')).toString('base64url').slice(0, 12));
+    const group = linked.has(`/${name}`) ? kind(name) : name;
+    if (!versions.has(group)) versions.set(group, sha256(group === name ? scripts.get(name) : [...scripts].filter(([f]) => kind(f) === group).flat().join('\n')).toString('base64url').slice(0, 12));
     return versions.get(group);
   };
-  // Admin ka portal (admin.*) app ke sath nahi utarta: aam log use kabhi nahi kholte.
-  const shell = () => ['/', ...[...files.keys()].filter((url) => !url.startsWith('/admin') && ( /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png')).filter((url) => url !== '/baloo-urdu.woff2')].map(known);
+  // Admin ka portal (admin.*) aur taaruf ka safha (welcome.*) app ke sath nahi utarte: app mein un ka kaam nahi.
+  const shell = () => ['/', ...[...files.keys()].filter((url) => !/^\/(admin|welcome)/.test(url) && ( /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png')).filter((url) => url !== '/baloo-urdu.woff2')].map(known);
   // Tarteeb: jo doosron ka pata likhta hai woh baad mein.
   const last = ['.css', '.html'];
   const names = readdirSync(join(ROOT, 'public')).filter((f) => MIME[extname(f)] && f !== 'sw.js').sort((a, b) => last.indexOf(extname(a)) - last.indexOf(extname(b)));
   for (const f of names) addFile(`/${f}`, `public/${f}`);
   files.set('/', files.get('/index.html'));
   files.set('/admin', files.get('/admin.html'));
+  files.set('/welcome', files.get('/welcome.html'));
   addFile('/sw.js', 'public/sw.js');
   addFile('/vendor/libsodium.js', 'node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js');
   addFile('/vendor/sodium.js', 'node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js');
