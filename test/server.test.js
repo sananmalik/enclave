@@ -1492,9 +1492,17 @@ test('JavaScript ki files aik doosre ko bhi pehchan ke sath mangwati hain: har f
       await look(await res.text());
     }
   };
-  for (const page of ['/', '/admin']) await look(await (await fetch(base + page)).text());
+  for (const page of ['/', '/admin', '/welcome']) await look(await (await fetch(base + page)).text());
   for (const name of ['app.js', 'actions.js', 'call.js', 'emoji-worker.js', 'pin-worker.js', 'admin.js', 'admin-portal.js', 'admin-pdf.js', 'admin-xlsx.js']) assert.ok(seen.has(name), name);
   assert.notEqual(seen.get('app.js'), seen.get('admin.js')); // portal badle to chat app dobara na utre
+  assert.ok(seen.has('welcome.js'));
+  assert.notEqual(seen.get('app.js'), seen.get('welcome.js'));
+  // Taaruf ka safha login ke baghair khulta hai, magar app ke sath phone par nahi utarta
+  const welcome = await fetch(`${base}/welcome`);
+  assert.equal(welcome.status, 200);
+  assert.match(await welcome.text(), /<title>Enclave: /);
+  const worker = await (await fetch(`${base}/sw.js`)).text();
+  assert.ok(worker.includes('/app.js?v=') && !/welcome|admin/.test(worker.match(/const SHELL = (.*);/)[1]));
 });
 
 test('bari list chhoti ho kar jati hai, aur connection proxy se pehle band nahi hota', async () => {

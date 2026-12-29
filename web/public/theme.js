@@ -1,3 +1,12 @@
+// Bilkul naya mehman pehle taaruf ka safha (/welcome) dekhta hai. Jis ne yahan kabhi app kholi ho, jo kisi link (#invite, #open, #app) se aaya ho,
+// ya jis ne app install ki ho, woh seedha app mein. Yeh yahan hai, server par nahi: # ke baad wala hissa server tak jata hi nahi.
+if (location.pathname === '/') {
+  const SEEN = 'baithak.seen';
+  const known = [localStorage, sessionStorage].some((box) => Object.keys(box).some((key) => key.startsWith('baithak.')))
+    || !!navigator.serviceWorker?.controller || !matchMedia('(display-mode: browser)').matches || navigator.standalone === true;
+  if (known || location.hash) { if (!localStorage.getItem(SEEN)) localStorage.setItem(SEEN, '1'); }
+  else { document.documentElement.hidden = true; location.replace('/welcome'); }
+}
 // Style se pehle chalta hai, taake dark theme walon ko safed jhalak na mile.
 {
   const t = localStorage.getItem('baithak.theme');

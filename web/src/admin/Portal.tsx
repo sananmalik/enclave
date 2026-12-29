@@ -70,7 +70,7 @@ export function Portal() {
   }, []);
   return (
     <>
-      <div className="small gate"><div className="gate-card"><Logo /><h1>Enclave Admin</h1><p>Open this page on a computer, in a wide window.</p><p><a href="/">Back to Enclave</a></p></div></div>
+      <div className="small gate"><div className="gate-card"><Logo /><h1>Enclave Admin</h1><p>Open this page on a computer, in a wide window.</p><p><a href="/#app">Back to Enclave</a></p></div></div>
       {open && gate.me ? <Office first={open} me={gate.me.username} shut={shut} restart={start} /> : <GateCard {...gate} onOpen={setOpen} restart={start} />}
     </>
   );
@@ -111,7 +111,7 @@ function GateCard({ text, me, onOpen, restart }: Gate & { onOpen(d: Data): void;
           <p id="wrong" className="error" role="alert">{wrong}</p>
           <button className="button main">{busy ? 'Opening…' : 'Open'}</button>
         </form>}
-        <p><a href="/">Back to Enclave</a></p>
+        <p><a href="/#app">Back to Enclave</a></p>
       </div>
     </main>
   );
@@ -283,7 +283,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
         <main ref={main} id="main">
           <header className="top"><Button id="slim" kind="icon" icon="side" aria-pressed={slim} aria-label={slim ? 'Show the names in the menu' : 'Make the menu narrow'} title={slim ? 'Wide menu' : 'Narrow menu'} onClick={() => setSlim(!slim)} /><h1>{one ? 'Account' : page.title}</h1>
             <button type="button" id="find-all" className="find-all" onClick={() => setFinding(true)}><Icon name="search" /><span>Search</span><kbd>Ctrl K</kbd></button>
-            <Button id="refresh" kind="icon" icon="refresh" disabled={busy} aria-label="Refresh" title={`Updated ${clockText(loadedAt)}. It updates by itself.`} onClick={() => void run(async () => 'Up to date.')} /><a className="button" href="/"><Icon name="out" />Open Enclave</a></header>
+            <Button id="refresh" kind="icon" icon="refresh" disabled={busy} aria-label="Refresh" title={`Updated ${clockText(loadedAt)}. It updates by itself.`} onClick={() => void run(async () => 'Up to date.')} /><a className="button" href="/#app"><Icon name="out" />Open Enclave</a></header>
           <div id="view" key={one || hash.startsWith(page.id) ? hash : page.id}>{one ? <AccountPage /> : <page.Page />}</div>
         </main>
         <div className="notices" role="status">{notice && <p id="notice" className={notice.bad ? 'bad' : ''}><Icon name={notice.bad ? 'warn' : 'check'} /><span>{notice.text}</span><Button kind="icon" icon="close" aria-label="Close" onClick={() => setNotice(null)} /></p>}</div>
