@@ -271,6 +271,17 @@ function fillGaps(db) {
     CREATE TABLE IF NOT EXISTS blocks (ip TEXT PRIMARY KEY, until INTEGER NOT NULL, ts INTEGER NOT NULL, who TEXT NOT NULL, why TEXT);
     CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, ts INTEGER NOT NULL);
   `);
+  // Version 24. "Report a problem" (bugs.js). state: new, doing, fixed, closed. done: kab khatam hui, is ke 90 din baad mit jati hai. seen: likhne wale ne jawab dekha.
+  // Tasveer alag table mein: fehrist kholte waqt woh na parhi jaye.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bugs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      place TEXT NOT NULL, text TEXT NOT NULL, device TEXT, state TEXT NOT NULL DEFAULT 'new', taken TEXT, reply TEXT,
+      ts INTEGER NOT NULL, changed INTEGER NOT NULL, done INTEGER, seen INTEGER NOT NULL DEFAULT 1);
+    CREATE INDEX IF NOT EXISTS bugs_username ON bugs (username);
+    CREATE INDEX IF NOT EXISTS bugs_state ON bugs (state);
+    CREATE TABLE IF NOT EXISTS bug_pictures (bug INTEGER PRIMARY KEY REFERENCES bugs ON DELETE CASCADE, data BLOB NOT NULL);
+  `);
 }
 
 export function openDb(path) {
@@ -281,7 +292,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 23) upgrade(db, version);
+    if (version < 24) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -300,7 +311,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 23'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 24'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

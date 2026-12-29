@@ -272,6 +272,19 @@ export async function shrinkVideo(source: Blob, hd: boolean, max: number, job: T
   return made && made.blob.size <= max ? made : null;
 }
 
+/** Report ka screenshot: likhai parhi ja sake magar 280 kB se chhota. Hamesha dobara banta hai, is liye jagah (GPS) jaisi chhupi baatein sath nahi jatin. */
+export async function prepareShot(blob: Blob, most = 280_000) {
+  const img = await createImageBitmap(blob).catch(() => { throw failure('local', 'This picture cannot be opened here. Try another one.'); });
+  try {
+    for (const [area, quality] of [[2.1e6, 0.8], [1.6e6, 0.7], [1.1e6, 0.6], [0.7e6, 0.5], [0.4e6, 0.4]] as const) {
+      const s = Math.min(1, Math.sqrt(area / (img.width * img.height)));
+      const out = await packed(draw(img, Math.max(1, Math.round(img.width * s)), Math.max(1, Math.round(img.height * s))), quality);
+      if (out.size <= most) return await toBase64(out);
+    }
+  } finally { img.close(); }
+  throw failure('local', 'This picture has too much detail. Crop it to the part that matters.');
+}
+
 export async function prepareAvatar(blob: Blob) {
   const img = await createImageBitmap(blob);
   const side = Math.min(img.width, img.height);

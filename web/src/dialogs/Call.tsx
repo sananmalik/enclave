@@ -9,6 +9,7 @@ import { finishRecording, pauseRecording, record, resumeRecording, useMeter } fr
 import { stepAside, type Place } from '../state/callplace';
 import { openChat } from '../state/open';
 import { markRead } from '../state/sync';
+import { openReport } from '../state/report';
 import { blockedBy, isOwn, peer, personName, tintOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import type { Chat } from '../types';
@@ -101,6 +102,7 @@ function Room({ call, place }: { call: Call; place: Place }) {
         <div role="status"><Weakness call={call} name={name} /></div>
         {noting && <p className="call-also">Voice note for {shortName(name)}</p>}
         {call.tip && !noting && <p className="call-also">{call.tip}</p>}
+        {over && call.broke && !noting && !strip && <Button id="call-report" className="call-report" onClick={() => { leaveCall(); openReport({ place: 'calls' }); }}>Report this</Button>}
       </div>
       {call.hushed && stage === 'on' && <p className="call-tag theirs" role="status"><Icon name="mic-off" /><span className="cut" dir="auto">{shortName(name)}</span> is muted</p>}
       {call.muted && !coming && !over && <p className="call-tag mine"><Icon name="mic-off" />You are muted</p>}

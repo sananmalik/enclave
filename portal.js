@@ -10,7 +10,7 @@ const FRESH = 30_000; // bhaari ginti itni der yaad rehti hai
 /** Portal ki activity ki qismein: safhe ke upar wale khane. */
 export const ACTIVITY = {
   accounts: ['suspend', 'allow', 'log-out', 'remove', 'note', 'note-gone', 'show-email'], reports: ['dismiss'], roles: ['role', 'hand-over'],
-  security: ['block-ip', 'unblock-ip', 'seen'], server: ['cancel-invite', 'cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup', 'settings'], exports: ['export'],
+  security: ['block-ip', 'unblock-ip', 'seen'], bugs: ['bug-fixed', 'bug-closed', 'bug-again', 'bug-reply'], server: ['cancel-invite', 'cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup', 'settings'], exports: ['export'],
 };
 const tagOf = (v) => createHash('sha256').update(JSON.stringify(v)).digest('base64url').slice(0, 12);
 /** Safhe ke paas jo tukra pehle se hai (?have=tag.tag) woh dobara nahi jata. */

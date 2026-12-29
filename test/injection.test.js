@@ -12,6 +12,7 @@ const SOURCE = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 const LOGS = readFileSync(new URL('../logs.js', import.meta.url), 'utf8');
 const SETTINGS = readFileSync(new URL('../settings.js', import.meta.url), 'utf8');
 const PORTAL = readFileSync(new URL('../portal.js', import.meta.url), 'utf8');
+const BUGS = readFileSync(new URL('../bugs.js', import.meta.url), 'utf8');
 const b = (n) => randomBytes(n).toString('base64url');
 const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntries(users.map((u) => [u, b(104)])) });
 
@@ -137,6 +138,11 @@ const VALID = {
   unlink: () => ({ username: 'omar' }),
   block: () => ({ username: 'omar' }),
   report: () => ({ username: 'ali', reason: 'x' }),
+  bug: () => ({ place: 'chats', text: 'x', device: { version: '1', error: 'x' }, picture: null }),
+  'bugs-seen': null,
+  'bug-delete': () => ({ id: 1 }),
+  'bug-take': () => ({ id: 1, on: true }),
+  'bug-answer': () => ({ id: 1, reply: 'x', state: 'fixed' }),
   push: () => ({ endpoint: 'https://fcm.googleapis.com/x', muted: [] }),
   'delete-account': () => ({ authKey: people.sara.authKey }),
   'join-mode': () => ({ join: 'open' }),
@@ -162,8 +168,8 @@ const VALID = {
   'admin-settings': () => ({ changes: { accounts: 1500 }, authKey: 'x' }),
   'admin-export': () => ({ what: 'accounts', format: 'pdf', rows: 3 }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export', 'admin-settings']);
-const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'] };
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'bug-take', 'bug-answer', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export', 'admin-settings']);
+const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'], bugs: ['x'], 'bug-picture': ['id'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */
 function unharmed(r, what) {
@@ -202,8 +208,8 @@ test('address, cookie aur headers par hamla', async () => {
       }
     }
   }
-  for (const path of ['admin', 'admin-security', 'admin-server-log', 'admin-mails', 'admin-accounts', 'admin-activity', 'admin-insights']) {
-    for (const field of ['page', 'q', 'kind', 'size', 'ip', 'who', 'show', 'sort', 'down', 'target', 'have']) {
+  for (const path of ['admin', 'admin-security', 'admin-server-log', 'admin-mails', 'admin-accounts', 'admin-activity', 'admin-insights', 'admin-bugs']) {
+    for (const field of ['page', 'q', 'kind', 'size', 'ip', 'who', 'show', 'sort', 'down', 'target', 'have', 'state', 'place']) {
       for (const attack of words) {
         const r = await call('ali', `${path}?${new URLSearchParams({ [field]: attack })}`);
         unharmed(r, `${path}.${field} = ${attack}`);
@@ -211,6 +217,7 @@ test('address, cookie aur headers par hamla', async () => {
       }
     }
   }
+  for (const attack of words) assert.equal((await call('ali', `admin-bug-picture?${new URLSearchParams({ id: attack })}`)).status, 404, attack);
   for (const attack of words) assert.equal((await call('ali', `admin-account?${new URLSearchParams({ username: attack })}`)).status, 404, attack);
   for (const attack of words.filter((a) => !a.includes('\0'))) {
     unharmed(await call('sara', `file?chat=${encodeURIComponent(attack)}`, { raw: 'x' }), `upload ${attack}`);
@@ -278,6 +285,7 @@ test('server.js, logs.js, portal.js aur settings.js mein koi query user ki likha
   assert.deepEqual(rawQueries(SOURCE), []);
   assert.deepEqual(rawQueries(LOGS), []);
   assert.deepEqual(rawQueries(PORTAL), []);
+  assert.deepEqual(rawQueries(BUGS), []);
   assert.deepEqual(rawQueries(SETTINGS), []);
   // Jo cheezein jurne ki ijazat hai woh khud bhi pakki likhai hain.
   assert.match(PORTAL, /const PEOPLE = `[^`$]*`;/);

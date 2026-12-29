@@ -170,7 +170,8 @@ export const hoursText = (h: number) => (h < 24 ? count(h, 'hour') : count(Math.
 export const FILES: Record<string, string> = { accounts: 'Accounts', account: 'One account', activity: 'Activity log', security: 'Security log', 'server-log': 'Server log', emails: 'Emails', report: 'Server report', chart: 'Chart' };
 const DID: Record<string, (l: LogLine) => string> = {
   note: () => 'wrote a note about', 'note-gone': () => 'deleted a note about', 'cancel-invite': () => 'cancelled an invite link',
-  suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about', remove: () => 'deleted the account',
+  suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about',
+  'bug-fixed': () => 'marked a problem as fixed, reported by', 'bug-closed': () => 'closed a problem, reported by', 'bug-again': () => 'opened a problem again, reported by', 'bug-reply': () => 'answered a problem, reported by', remove: () => 'deleted the account',
   'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
   announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup', settings: () => 'changed a limit of the server', export: () => 'downloaded a file',
   'block-ip': () => 'blocked an internet address', 'unblock-ip': () => 'unblocked an internet address', seen: (l) => (l.target ? 'marked an alert as seen, about' : 'marked an alert as seen'), 'show-email': () => 'opened the email address of',
@@ -178,7 +179,7 @@ const DID: Record<string, (l: LogLine) => string> = {
 };
 export const didText = (l: LogLine) => (Object.hasOwn(DID, l.what) ? DID[l.what]!(l) : l.what);
 /** Khane; kaunsa kaam kis mein aata hai, yeh server jaanta hai (portal.js). */
-export const KINDS = { all: 'Everything', accounts: 'Accounts', reports: 'Reports', roles: 'Roles', security: 'Security', server: 'Server', exports: 'Downloads' };
+export const KINDS = { all: 'Everything', accounts: 'Accounts', reports: 'Reports', bugs: 'Bugs', roles: 'Roles', security: 'Security', server: 'Server', exports: 'Downloads' };
 export type Kind = keyof typeof KINDS;
 export const initials = (name: string, username: string) => {
   const words = name.split(/\s+/).map((w) => /[\p{L}\p{N}]/u.exec(w)?.[0]).filter((c): c is string => !!c);

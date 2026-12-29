@@ -31,6 +31,7 @@ import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
 import { forgetThings, thingsAt } from './things';
 import { forgetDrafts, restoreDrafts } from './drafts';
+import { openReport } from './report';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
 let ws: WebSocket | null = null;
@@ -165,6 +166,7 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });
   if (s.current && !chats.has(s.current)) closeChat();
+  if (s.me && s.settings !== 'report' && (data.bugs?.news ?? 0) > (s.server.bugs?.news ?? 0)) toast('The team answered your report', () => openReport({ mine: true }));
   if (asked) toast(`${personName(see, asked[1])} wants to join ${chats.get(asked[0])!.title}`);
 
   // Group ki maloomat jis ne lock ki thi woh ab nahi raha: naye device us ki key nahi jante. Malik (main) dobara lock karta hai.

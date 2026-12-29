@@ -30,7 +30,7 @@ flowchart LR
         S --> U["updates.js"]
         S --> M["mail.js"]
         S --> C["calls.js, relay.js"]
-        S --> A["Admin portal<br/>portal.js, logs.js,<br/>monitor.js, settings.js"]
+        S --> A["Admin portal<br/>portal.js, logs.js,<br/>monitor.js, settings.js,<br/>bugs.js"]
     end
     N -->|"empty signal"| PS["Push services"]
     M -->|"codes"| R["Resend"]
@@ -135,6 +135,7 @@ erDiagram
 | Stories | `stories`, `story_views` |
 | Walls | `notes`, `note_marks` |
 | Admin portal | `security_log` (logins, wrong passwords and changes, with the IP address, 30 days), `server_log` (restarts, backups and errors, 30 days), `blocks` (blocked addresses), `seen` (alerts someone has looked at), `admin_log` (who did what, 180 days), `days` (one row of counts for each day, 400 days), `staff_notes`. The role is in `users.role`, and the end and reason of a suspension in `users.suspended_until` and `users.suspended_why` |
+| Reported problems | `bugs` (place, text, device details, state, answer), `bug_pictures` (one screenshot each). Both are deleted 90 days after a report is finished, or with the account |
 | Sync and push | `events`, `runs`, `push_subs`, `things` (each person's nicknames, folders and wallpapers, locked with their own key, with a version number) |
 
 ## API
@@ -149,6 +150,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-co
 | Files | `file`, `files` (one chat's files, 50 at a time, by date or size), `storage` (how much each chat uses) |
 | Groups | `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave` |
 | Contacts | `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report` |
+| Reported problems | `bug`, `bugs`, `bug-picture`, `bugs-seen`, `bug-delete`. For the owner and admins: `admin-bugs`, `admin-bug-picture`, `bug-take`, `bug-answer` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
 | Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-monitor`, `admin-settings`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `show-email`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |

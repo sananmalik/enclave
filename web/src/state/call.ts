@@ -33,6 +33,7 @@ export interface Call {
   note: string;     // khatam kyun hui
   tip: string;      // na jure to kya karein
   laugh: number;    // kisi ne hansi bheji, kab
+  broke: boolean;   // jur na saki ya toot gayi: report ka mauqa
   again: boolean;   // khatam, magar dobara call ya message ka mauqa
   weak: Weak;
 }
@@ -92,7 +93,7 @@ function open(id: string, chat: string, who: string, out: boolean): Wire {
   };
   wire = w;
   line.busy = true;
-  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '', tip: '', laugh: 0, again: false, weak: '' } });
+  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '', tip: '', laugh: 0, broke: false, again: false, weak: '' } });
   w.timer = window.setInterval(() => watch(w), 1000);
   setTimeout(() => { if (wire === w) warm(); }, 450); // dabba khul chuka, ghanti baj rahi hai
   return w;
@@ -555,7 +556,7 @@ function finish(w: Wire, how: string, note = '', mine = false, log?: CallHow) {
   // Waqt dein ke parh saken: kyun nahi lagi, aur ab kya karein.
   const stuck = how === 'failed' && !note;
   const again = w.out && !note && ['missed', 'busy', 'declined', 'failed', 'lost'].includes(how); // yahin se dobara call ya message
-  useCall.setState({ call: { ...call, stage: 'over', again, note: text, tip: !stuck ? '' : call.tip.startsWith('Your') ? call.tip : get().server.relay ? '' : 'These two networks did not allow a direct call. Try another Wi-Fi or mobile data.' } });
+  useCall.setState({ call: { ...call, stage: 'over', again, broke: !note && (how === 'failed' || how === 'lost'), note: text, tip: !stuck ? '' : call.tip.startsWith('Your') ? call.tip : get().server.relay ? '' : 'These two networks did not allow a direct call. Try another Wi-Fi or mobile data.' } });
   clearing = window.setTimeout(() => useCall.setState((s) => (s.call?.id === w.id ? { call: null } : s)), again ? 15_000 : stuck ? 6000 : note ? 3200 : 1500);
 }
 /** Khatam hui call ka safha foran band. */

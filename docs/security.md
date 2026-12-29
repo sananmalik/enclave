@@ -46,6 +46,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
 - Reports reach the owner, admins and moderators with the text the reporter wrote. A report about one of them is shown only to someone with a higher role, and the owner sees every report.
+- **Report a problem** in Settings is not end-to-end encrypted: the owner and admins read what you write, the screenshot you add, and the device details you see in the form. Messages and contacts are never added, and nothing is sent by itself. If the last error is among the details, everything quoted in it, links and addresses are taken out first, because those can contain a name or a piece of a message. You can delete a report at any time, and finished ones are deleted after 90 days.
 - The admin portal lists every account: name, username, when it was created, how much space its files take, roughly when it was last active (this week, this month, or longer ago), and whether it has an email address. For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts or groups.
 - The owner and admins also see a security log: logins, wrong passwords, and changes of a password or an address, each with the time, the internet address and the browser. Moderators do not see it. Everyone can see the entries about their own account in **Settings > Security**, without the internet address of whoever typed a wrong password.
 - Admins see an email address only as a hint, like `n•••d@gmail.com`. Only the owner can open the whole address, one account at a time, and each time is written in the activity log.
@@ -177,6 +178,7 @@ When you log out, everything in this table that belongs to your account is eithe
 | Data | Detail |
 |---|---|
 | Contact lists, requests, blocks and reports | **Visible to the server** |
+| Problems you report with the app | **Visible to the server**: your text, the screenshot and the device details you chose to send. The owner and admins see them. Deleted 90 days after they are finished, with your account, or when you delete them. Backups keep them for as long as the backup exists |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
 | When an account was created, and whether it is suspended | **Visible to the server**, and in the admin portal. Accounts made before this was added have no date |
 | Why an account is suspended and until when, team notes, and who is looking at a report | **Visible to the server**, and in the admin portal. A reason is erased when the suspension ends, and stays in the activity log |
