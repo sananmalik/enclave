@@ -1,7 +1,7 @@
 // "Report a problem" ke sath jane wali baatein: ghalti ki jagah jaye, us mein aaya hua naam ya message ka tukra nahi.
 import { expect, test } from 'vitest';
 import { factList } from '../src/lib/bugs';
-import { deviceFacts, lastError, noteError, noteLast, plainError } from '../src/lib/trouble';
+import { deviceFacts, lastError, noteError, plainError } from '../src/lib/trouble';
 
 const wrong = (E: ErrorConstructor, message: string, stack = '') => Object.assign(new E(message), { stack });
 test('ghalti: qism aur jagah rehti hai, us ke andar ki likhai nahi', () => {
@@ -24,8 +24,6 @@ test('aakhri ghalti: aadhe ghante tak, aur bezarar cheezein nahi', () => {
   noteError(wrong(RangeError, 'Bad size'));
   expect(lastError()).toBe('RangeError: Bad size');
   expect(lastError(Date.now() + 31 * 60_000)).toBe('');
-  noteLast('x'.repeat(900));
-  expect(lastError().length).toBe(400);
 });
 test('device ki baatein: browser aur us ka number, aur form mein wohi jo jata hai', () => {
   Object.assign(globalThis, { innerWidth: 390, innerHeight: 844, __VERSION__: '7.1.0' });

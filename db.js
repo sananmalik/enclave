@@ -282,6 +282,14 @@ function fillGaps(db) {
     CREATE INDEX IF NOT EXISTS bugs_state ON bugs (state);
     CREATE TABLE IF NOT EXISTS bug_pictures (bug INTEGER PRIMARY KEY REFERENCES bugs ON DELETE CASCADE, data BLOB NOT NULL);
   `);
+  // Version 25. same: yehi masla pehle wali report mein hai, jawab wahin se aata hai. crashes: tooti hui app ki khabar, aik ghalti aik qatar. Kis ne bheji, yeh likha hi nahi jata.
+  add('bugs', 'same', 'INTEGER REFERENCES bugs ON DELETE SET NULL');
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS bugs_same ON bugs (same);
+    CREATE TABLE IF NOT EXISTS crashes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, error TEXT NOT NULL UNIQUE, version TEXT NOT NULL, n INTEGER NOT NULL,
+      first INTEGER NOT NULL, last INTEGER NOT NULL, fixed INTEGER, back INTEGER NOT NULL DEFAULT 0);
+  `);
 }
 
 export function openDb(path) {
@@ -292,7 +300,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 24) upgrade(db, version);
+    if (version < 25) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -311,7 +319,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 24'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 25'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

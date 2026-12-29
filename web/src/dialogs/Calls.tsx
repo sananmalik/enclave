@@ -4,7 +4,7 @@ import { clock, dayName, shortName, spokenFor } from '../lib/format';
 import { callsOf, spanText, type Past } from '../lib/talks';
 import { signedOut } from '../state/sync';
 import { startCall } from '../state/call';
-import { loadCalls } from '../state/callbook';
+import { clearCalls, deleteCall, loadCalls } from '../state/callbook';
 import { openChat } from '../state/open';
 import { blockedBy, isAsleep, peer, titleOf } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
@@ -15,7 +15,7 @@ import { Box, Tile, Title } from '../ui/Win';
 const close = () => set({ info: null });
 const HOW = { missed: ['No answer', 'Missed'], declined: ['Declined', 'You declined'], failed: ['Did not connect', 'Did not connect'] } as const;
 
-function Row({ past, name }: { past: Past; name: string }) {
+function Row({ past, name, drop }: { past: Past; name: string; drop?: () => void }) {
   const { mine, how, seconds, ts } = past;
   const missed = how === 'missed' && !mine;
   return (
@@ -23,6 +23,7 @@ function Row({ past, name }: { past: Past; name: string }) {
       <i className={mine ? '' : 'past-in'} aria-hidden="true"><Icon name="arrow" /></i>
       <span className="opt-words"><strong className="cut">{mine ? 'You' : <span dir="auto">{name}</span>} called</strong><small>{clock(ts)}</small></span>
       <em>{how === 'ended' ? spokenFor(seconds) : HOW[how][mine ? 0 : 1]}</em>
+      <IconButton icon="bin" className="past-drop" label={`Delete the call at ${clock(ts)}`} title="Delete" disabled={!drop} onClick={drop} />
     </li>
   );
 }
@@ -40,6 +41,7 @@ function Whole({ chat }: { chat: Chat }) {
   const can = useApp((s) => { const p = peer(s, chat); return !!p?.friend && !p.keyChanged && !blockedBy(s, chat); });
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const look = async (more: number, pages: number) => {
     setBusy(true);
     setFailed(false);
@@ -57,7 +59,8 @@ function Whole({ chat }: { chat: Chat }) {
   const name = shortName(title);
   return (
     <>
-      <header className="page-head"><IconButton icon="close" label="Close" onClick={close} /><h2 id="info-title">Calls</h2></header>
+      <header className="page-head"><IconButton icon="close" label="Close" onClick={close} /><h2 id="info-title">Calls</h2>
+        {calls.length > 0 && <Button id="calls-clear" className="past-clear" disabled={clearing || busy} onClick={() => void clearCalls(id, () => setClearing(true)).then(() => setClearing(false))}>{clearing ? <Doing>Clearing</Doing> : <><Icon name="bin" />Clear all</>}</Button>}</header>
       <div className="w-body">
         <div className="w-top">
           {person && <Face username={person.username} asleep={asleep} className="" />}
@@ -69,11 +72,11 @@ function Whole({ chat }: { chat: Chat }) {
           <Tile icon="chats" onClick={() => { close(); void openChat(id); }}>Message</Tile>
           <Tile icon="clock" disabled={!can} onClick={() => set({ info: null, later: id })}>Later</Tile>
         </div>
-        {days.map(([day, list]) => <div key={day}><Title>{day}</Title><Box><ul className="pasts">{list.map((c) => <Row key={c.cid} past={c} name={name} />)}</ul></Box></div>)}
+        {days.map(([day, list]) => <div key={day}><Title>{day}</Title><Box><ul className="pasts">{list.map((c) => <Row key={c.cid} past={c} name={name} drop={!clearing && chat.items.get(c.cid)?.id ? () => void deleteCall(id, c.cid) : undefined} />)}</ul></Box></div>)}
         {busy ? <p className="past-end">{calls.length ? <Doing>Looking for older calls</Doing> : <Trio />}</p>
           : failed ? <p className="past-end">Older calls could not be loaded. <Button className="link" onClick={() => void look(12, 6)}>Try again</Button></p>
             : chat.more ? <p className="past-end">{!calls.length && <>No calls in your recent messages. </>}<Button id="calls-older" className="set-soft" onClick={() => void look(12, 8)}>Show older calls</Button></p>
-              : <p className="past-end">{calls.length ? 'No older calls' : `You and ${name} have not called each other yet`}</p>}
+              : <p className="past-end">{calls.length ? 'No older calls' : `No calls with ${name}`}</p>}
       </div>
     </>
   );

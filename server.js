@@ -786,6 +786,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   /** Apni (ya apne barabar wale ki) shikayat khud dekh kar hatayi na ja sake: woh sirf owner ko jati hai. */
   const mayJudge = (me, u) => me.role === 'owner' || rankOf(me) > rankOf(u);
   const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role, u.suspended, u.suspended_until AS until FROM reports r JOIN users u USING (username) ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  const toFix = () => { const { fresh, crashes } = bugs.counts(); return fresh + crashes; };
   /** Nayi ya badli hui kharabi: khula hua portal, aur owner aur admins ki app mein ginti. */
   const tellTeam = () => { stir(); pushAll(q("SELECT username FROM users WHERE role IN ('owner', 'admin')").all().map((u) => u.username), { type: 'members' }); };
   const onlineNow = () => JSON.stringify([...sockets.keys()].filter(isOnline));
@@ -854,6 +855,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
       q('UPDATE reports SET taken = NULL WHERE taken = ?').run(username);
       bugs.leave(username);
+      bugs.gone(username);
       q('DELETE FROM users WHERE username = ?').run(username);
       logs.forget(username);
       return files;
@@ -1181,7 +1183,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         ...(renew && !res && { renew }), ...(brief ? { call: ringNow(me.username) } : { relay: relay.on }),
         ttlDays: limits.now.messageDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
         canInvite: rankOf(me) >= RANK.admin || setting('join') === 'open',
-        reports: reportsFor(me).length, bugs: { ...bugs.newsOf(me.username), waiting: rankOf(me) < RANK.admin ? 0 : bugs.counts().fresh }, announcement: brief ? null : announcement(),
+        reports: reportsFor(me).length, bugs: { ...bugs.newsOf(me.username), waiting: rankOf(me) < RANK.admin ? 0 : toFix() }, announcement: brief ? null : announcement(),
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
           username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
           ...(same(`user ${u.username}`) ? { same: true } : { profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)) }),
@@ -1912,7 +1914,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
     'POST /api/bug-delete'({ me, body }) {
-      if (bugs.drop(me.username, body.id)) tellTeam();
+      if (together(() => bugs.drop(me.username, body.id))) tellTeam();
+      return { ok: true };
+    },
+    /** App toot gayi aur us ne khud "Send report" dabaya. Kis ne bheji, yeh na likhte hain na team ko batate hain. */
+    'POST /api/crash'({ me, body }) {
+      limit(`crash|${me.username}`, 10, DAY);
+      if (together(() => bugs.crash(body))) tellTeam(); else stir();
       return { ok: true };
     },
     'GET /api/bug-picture': ({ me, url }) => bugs.picture(url.searchParams.get('id'), me.username),
@@ -2162,13 +2170,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
     // App ki kharabiyan: sirf owner aur admin. Kis ne kya likha aur us ka device: moderator ke kaam ka nahi.
-    'GET /api/admin-bugs'({ me, req, url }) { requireStaff(me, req, 'admin'); const page = bugs.page(url); return changed([{ ...page, names: portal.names(page.rows.flatMap((b) => [b.username, b.taken])) }], url.searchParams.get('have')); },
+    'GET /api/admin-bugs'({ me, req, url }) { requireStaff(me, req, 'admin'); const page = bugs.page(url); return changed([{ ...page, names: portal.names(page.rows.flatMap((b) => [b.username, b.taken, ...b.more.map((m) => m.username)])) }], url.searchParams.get('have')); },
     'GET /api/admin-bug-picture'({ me, req, url }) { requireStaff(me, req, 'admin'); return bugs.picture(url.searchParams.get('id')); },
     'POST /api/bug-take'({ me, req, body }) {
       requireStaff(me, req, 'admin');
       if (typeof body.on !== 'boolean') fail(400, 'bad_request');
       const b = bugs.take(me.username, body.id, body.on);
-      push(b.username, { type: 'members' });
+      pushAll(b.writers, { type: 'members' });
       tellTeam();
       return { ok: true };
     },
@@ -2176,8 +2184,31 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       requireStaff(me, req, 'admin');
       const b = bugs.answer(me.username, body.id, body);
       noteDown(me, body.state === 'fixed' ? 'bug-fixed' : body.state === 'closed' ? 'bug-closed' : body.state ? 'bug-again' : 'bug-reply', b.username, `#${b.id}`);
-      push(b.username, { type: 'members' }); // app khuli ho to foran pata chale
+      pushAll(b.writers, { type: 'members' }); // app khuli ho to foran pata chale
       tellTeam();
+      return { ok: true };
+    },
+    /** to: kis report wala masla hai. null: us se alag karo. */
+    'POST /api/bug-join'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      const b = together(() => (body.to === null ? bugs.apart(body.id) : bugs.join(body.id, body.to)));
+      noteDown(me, body.to === null ? 'bug-apart' : 'bug-join', b.username, `#${b.id}`);
+      pushAll(b.writers, { type: 'members' });
+      tellTeam();
+      return { ok: true };
+    },
+    'GET /api/admin-crashes'({ me, req, url }) { requireStaff(me, req, 'admin'); return changed([bugs.crashes()], url.searchParams.get('have')); },
+    'POST /api/crash-fixed'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      if (typeof body.on !== 'boolean') fail(400, 'bad_request');
+      const { id } = bugs.crashFixed(body.id, body.on);
+      noteDown(me, body.on ? 'crash-fixed' : 'crash-again', null, `#${id}`);
+      tellTeam();
+      return { ok: true };
+    },
+    'POST /api/crash-delete'({ me, req, body }) {
+      requireStaff(me, req, 'admin');
+      if (bugs.crashDrop(body.id)) { noteDown(me, 'crash-delete'); tellTeam(); }
       return { ok: true };
     },
     /** Kisi account ke baare mein portal walon ki apni yaad-dehani. Us shakhs ko, aur us ke barabar walon ko, nahi dikhti. */

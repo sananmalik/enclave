@@ -150,6 +150,10 @@ const VALID = {
   'bug-delete': () => ({ id: 1 }),
   'bug-take': () => ({ id: 1, on: true }),
   'bug-answer': () => ({ id: 1, reply: 'x', state: 'fixed' }),
+  'bug-join': () => ({ id: 1, to: null }),
+  crash: () => ({ error: 'TypeError: x (app.js:1:2)', version: '7.1.0' }),
+  'crash-fixed': () => ({ id: 1, on: true }),
+  'crash-delete': () => ({ id: 1 }),
   push: () => ({ endpoint: 'https://fcm.googleapis.com/x', muted: [] }),
   'delete-account': () => ({ authKey: people.sara.authKey }),
   'join-mode': () => ({ join: 'open' }),
@@ -175,7 +179,7 @@ const VALID = {
   'admin-settings': () => ({ changes: { accounts: 1500 }, authKey: 'x' }),
   'admin-export': () => ({ what: 'accounts', format: 'pdf', rows: 3 }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'bug-take', 'bug-answer', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export', 'admin-settings']);
+const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'bug-take', 'bug-answer', 'bug-join', 'crash-fixed', 'crash-delete', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export', 'admin-settings']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'], bugs: ['x'], 'bug-picture': ['id'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */
@@ -215,7 +219,7 @@ test('address, cookie aur headers par hamla', async () => {
       }
     }
   }
-  for (const path of ['admin', 'admin-security', 'admin-server-log', 'admin-mails', 'admin-accounts', 'admin-activity', 'admin-insights', 'admin-bugs']) {
+  for (const path of ['admin', 'admin-security', 'admin-server-log', 'admin-mails', 'admin-accounts', 'admin-activity', 'admin-insights', 'admin-bugs', 'admin-crashes']) {
     for (const field of ['page', 'q', 'kind', 'size', 'ip', 'who', 'show', 'sort', 'down', 'target', 'have', 'state', 'place']) {
       for (const attack of words) {
         const r = await call('ali', `${path}?${new URLSearchParams({ [field]: attack })}`);

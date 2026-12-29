@@ -139,6 +139,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
   const version = useRef(first.version);
   const seen = useRef(first.reports.map((r) => r.id));
   const bugs = useRef(first.bugs?.fresh ?? 0);
+  const crashes = useRef(first.bugs?.crashes ?? 0);
   const rung = useRef(first.server?.alerts.map((a) => a.key) ?? []);
   const load = useCallback(async () => {
     const got = await loadPage<Data>('admin');
@@ -149,12 +150,15 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
     const more = seen.current.filter((id) => !old.has(id)).length;
     const broke = (got.bugs?.fresh ?? 0) - bugs.current;
     bugs.current = got.bugs?.fresh ?? 0;
+    const crashed = (got.bugs?.crashes ?? 0) > crashes.current;
+    crashes.current = got.bugs?.crashes ?? 0;
     const bells = got.server?.alerts.map((a) => a.key) ?? [];
     const ring = bells.some((k) => !rung.current.includes(k));
     rung.current = bells;
     if (ring) setNotice({ text: 'A new security alert came in. It is at the top of the Overview.', bad: true });
     else if (more) setNotice({ text: more === 1 ? 'A new report came in.' : `${more} new reports came in.`, bad: false });
     else if (broke > 0) setNotice({ text: 'Someone reported a problem with the app. It is under Bugs.', bad: false });
+    else if (crashed) setNotice({ text: 'The app crashed for someone. It is under Bugs, Crashes.', bad: false });
     setData(got);
     setLoadedAt(Date.now());
     setTick((n) => n + 1);
@@ -270,7 +274,7 @@ function Office({ first, me, shut, restart }: { first: Data; me: string; shut(te
         <aside>
           <a className="brand" href="#overview" aria-label="Enclave Admin, overview"><Logo /><span>Enclave</span><small>Admin</small></a>
           <nav aria-label="Admin pages">
-            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined} title={slim ? p.title : undefined} onPointerEnter={() => { if (p.warm) prefetch(p.warm); }}><Icon name={p.icon} /><span>{p.title}</span>{p.id === 'reports' && data.waiting > 0 && <b id="count" aria-label={count(data.waiting, 'report')}>{data.waiting}</b>}{p.id === 'bugs' && !!data.bugs?.fresh && <b id="bug-count" aria-label={count(data.bugs.fresh, 'new problem')}>{data.bugs.fresh}</b>}{p.id === 'security' && alerts > 0 && <b id="alert-count" aria-label={count(alerts, 'alert')}>{alerts}</b>}</a></Fragment>)}
+            {pages.map((p) => <Fragment key={p.id}>{p.group && <small>{p.group}</small>}<a href={`#${p.id}`} aria-current={p === page ? 'page' : undefined} title={slim ? p.title : undefined} onPointerEnter={() => { if (p.warm) prefetch(p.warm); }}><Icon name={p.icon} /><span>{p.title}</span>{p.id === 'reports' && data.waiting > 0 && <b id="count" aria-label={count(data.waiting, 'report')}>{data.waiting}</b>}{p.id === 'bugs' && !!data.bugs && data.bugs.fresh + data.bugs.crashes > 0 && <b id="bug-count" aria-label={count(data.bugs.fresh + data.bugs.crashes, 'new problem')}>{data.bugs.fresh + data.bugs.crashes}</b>}{p.id === 'security' && alerts > 0 && <b id="alert-count" aria-label={count(alerts, 'alert')}>{alerts}</b>}</a></Fragment>)}
           </nav>
           <Theme />
           <div className="mine"><a href={`#account/${me}`} aria-label="Your account"><Face username={me} /></a><span className="who"><strong dir="auto">{nameOf(me)}</strong><small>{ROLES[data.role]}</small></span>

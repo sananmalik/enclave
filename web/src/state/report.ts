@@ -1,5 +1,4 @@
-// "Report a problem": safha kahin se bhi khulta hai (Settings, lagi nahi call, tooti hui app), aur adhoori likhai saath rehti hai.
-import { noteLast } from '../lib/trouble';
+// "Report a problem": safha kahin se bhi khulta hai (Settings, lagi nahi call), aur adhoori likhai saath rehti hai.
 import type { BugPlace } from '../types';
 import { goSettings, openSettings } from './settings';
 import { get, myself } from './store';
@@ -22,18 +21,4 @@ export function openReport({ place, mine = false }: { place?: BugPlace; mine?: b
   if (place) keepBugDraft({ ...bugDraft(), place });
   arriving.mine = mine;
   if (get().settings) goSettings('report'); else openSettings('report');
-}
-
-// App toot jaye to form usi waqt nahi khul sakta: ghalti likh kar dobara khulte hain, phir form.
-const CRASH = 'enclave.crash';
-export function reportCrash(line: string) {
-  sessionStorage.setItem(CRASH, line);
-  location.reload();
-}
-export function afterCrash() {
-  const line = sessionStorage.getItem(CRASH);
-  if (line === null) return;
-  sessionStorage.removeItem(CRASH);
-  noteLast(line);
-  openReport({ place: 'other' });
 }
