@@ -26,6 +26,7 @@ import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, t
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { gameNews } from './games';
 import { callCame, dropCall } from './call';
+import { covering } from './callplace';
 import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
 import { forgetThings, thingsAt } from './things';
@@ -708,7 +709,7 @@ export function addMessage(id: string, raw: RawMessage) {
 export function markRead() {
   const s = get();
   const chat = s.current && s.chats.get(s.current);
-  if (!chat || document.hidden || !chat.unread || !chat.loaded) return;
+  if (!chat || document.hidden || !chat.unread || !chat.loaded || covering()) return;
   const last = sorted(chat).findLast((i) => i.id);
   if (!last) return;
   patchChat(chat.id, () => ({ unread: 0 }));

@@ -10,15 +10,16 @@ import { buzzing, hideAddress } from '../lib/local';
 import { canBuzz } from '../lib/haptic';
 import { line } from '../lib/line';
 import { stopPlayer } from '../lib/media';
+import { heat, isMine, isRough, stillRough, type Tally } from '../lib/signal';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText } from '../lib/net';
 import { sound, tune, type Tune } from '../lib/tones';
 import type { CallEvent, CallHow, Road } from '../types';
 import { clearNotice, notifyBrowser } from './notify';
 import { sendCall } from './outbox';
-import { dropRecording } from './recorder';
+import { dropRecording, finishRecording, pauseRecording, record, useMeter } from './recorder';
 import { blockedBy, directId, isOwn, peerOf, personName } from './select';
-import { get, myself } from './store';
+import { get, myself, useApp } from './store';
 import { say } from './sync';
 
 /** calling: ghanti bhej rahe hain. ringing: wahan baj rahi hai. joining: utha li, jur rahe hain. again: rasta toota, dobara. */
@@ -31,7 +32,12 @@ export interface Call {
   small: boolean;   // patti: sath sath chat
   note: string;     // khatam kyun hui
   tip: string;      // na jure to kya karein
+  laugh: number;    // kisi ne hansi bheji, kab
+  again: boolean;   // khatam, magar dobara call ya message ka mauqa
+  weak: Weak;
 }
+/** Awaz kat rahi hai: mere internet se, dost ke, ya pata nahi (line). */
+export type Weak = '' | 'me' | 'them' | 'line';
 export interface Gear { id: string; label: string }
 export const useCall = create(() => ({ call: null as Call | null, mics: [] as Gear[], speakers: [] as Gear[], mic: '', speaker: '' }));
 export const nowCall = () => useCall.getState().call;
@@ -43,6 +49,7 @@ const LOST = 45_000;  // toota hua rasta itni der dhoondte hain
 const RETRY = 5000;
 const FRESH = 44 * 60_000; // relay ki ijazat ghante bhar ki hai: us se pehle nayi
 
+interface Ear { from: MediaStreamAudioSourceNode; node: AnalyserNode; data: Uint8Array<ArrayBuffer> }
 interface Wire {
   id: string; seat: string; chat: string; who: string; out: boolean;
   rang: boolean;             // server ne ghanti qubool kar li
@@ -50,7 +57,8 @@ interface Wire {
   pc: RTCPeerConnection | null;
   side: RTCDataChannel | null; // mic band hai, aur khuda hafiz: seedha, server ke baghair
   audio: HTMLAudioElement;
-  ear: { node: AnalyserNode; data: Uint8Array<ArrayBuffer> } | null;
+  ear: Ear | null;           // dost ki awaz ka naap
+  mouth: Ear | null;         // meri awaz ka
   last: number;              // server ka aakhri suna hua number
   turn: number;              // kaun sa offer: purane ka jawab naye par na lage
   jobs: Promise<unknown>; posts: Promise<unknown>; // aayi hui aur jane wali baatein, apni tarteeb se
@@ -60,6 +68,9 @@ interface Wire {
   timer: number;
   beat: number; troubled: number; tried: number; roadAt: number; began: number;
   relayed: boolean;
+  tally: Tally | null; checked: number; hot: number; rough: boolean; // awaz kitni kat rahi hai
+  best: number; asking: boolean; mine: boolean;     // server tak ka sab se tez jawab, aur kya masla mere internet ka hai
+  theirs: number;                                   // dost ki app ne kab bataya ke us ka internet kamzor hai. 0: theek
   advised: boolean;
 }
 let wire: Wire | null = null;
@@ -72,15 +83,16 @@ export const canCall = () => 'RTCPeerConnection' in window && !!navigator.mediaD
 
 function open(id: string, chat: string, who: string, out: boolean): Wire {
   clearTimeout(clearing);
+  if (nowCall()) dropNote();
   const audio = new Audio();
   audio.autoplay = true;
   const w: Wire = {
-    id, seat: crypt.randomId(), chat, who, out, rang: !out, stream: null, pc: null, side: null, audio, ear: null, last: 0, turn: 0, jobs: Promise.resolve(), posts: Promise.resolve(),
-    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, roadAt: 0, began: Date.now(), relayed: false, advised: false,
+    id, seat: crypt.randomId(), chat, who, out, rang: !out, stream: null, pc: null, side: null, audio, ear: null, mouth: null, last: 0, turn: 0, jobs: Promise.resolve(), posts: Promise.resolve(),
+    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, roadAt: 0, began: Date.now(), relayed: false, tally: null, checked: 0, hot: 0, rough: false, best: Infinity, asking: false, mine: false, theirs: 0, advised: false,
   };
   wire = w;
   line.busy = true;
-  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '', tip: '' } });
+  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '', tip: '', laugh: 0, again: false, weak: '' } });
   w.timer = window.setInterval(() => watch(w), 1000);
   setTimeout(() => { if (wire === w) warm(); }, 450); // dabba khul chuka, ghanti baj rahi hai
   return w;
@@ -108,6 +120,8 @@ async function listen(w: Wire, deviceId?: string) {
   track!.onended = () => { if (wire === w && w.stream === stream) void listen(w).catch(() => {}); }; // headset nikal gaya: jo mic bacha hai
   await w.pc?.getSenders().find((s) => s.track?.kind === 'audio' || !s.track)?.replaceTrack(track!);
   for (const t of old?.getTracks() ?? []) { t.onended = null; t.stop(); }
+  w.mouth?.from.disconnect();
+  w.mouth = hear(stream);
   useCall.setState({ mic: track!.getSettings().deviceId ?? '' });
   void gears();
   return true;
@@ -132,10 +146,28 @@ export function toggleMute() {
   patch(w, { muted });
   whisper(w, { mute: muted });
 }
-function whisper(w: Wire, what: { mute: boolean } | { bye: true }) { if (w.side?.readyState === 'open') w.side.send(JSON.stringify(what)); }
-/** Doosra is waqt kitna ooncha bol raha hai, 0 se 1. Sirf tab poochein jab chehra saamne ho. */
-export function loudness() {
-  const ear = wire?.ear;
+/** Hansi: dono ke kirdaar hanste hain. Seedhi doosri app ko, server ke baghair. */
+export function sendLaugh() {
+  const call = nowCall();
+  if (!wire || call?.stage !== 'on' || Date.now() - call.laugh < 700) return;
+  patch(wire, { laugh: Date.now() });
+  whisper(wire, { laugh: true });
+}
+function whisper(w: Wire, what: { mute: boolean } | { bye: true } | { laugh: true } | { weak: boolean }) { if (w.side?.readyState === 'open') w.side.send(JSON.stringify(what)); }
+/** Sirf naap: yeh awaz kahin nahi bajti. */
+function hear(stream: MediaStream): Ear | null {
+  try {
+    const node = sound().createAnalyser();
+    node.fftSize = 512;
+    const from = sound().createMediaStreamSource(stream);
+    from.connect(node);
+    return { from, node, data: new Uint8Array(node.fftSize) };
+  } catch { return null; } // dhaaga nahi hilta, awaz phir bhi aati jati hai
+}
+/** Is waqt kaun kitna ooncha bol raha hai, 0 se 1. Sirf tab poochein jab chehra saamne ho. */
+export const loudness = () => level(wire?.ear);
+export const ownLoudness = () => (nowCall()?.muted ? 0 : level(wire?.mouth));
+function level(ear: Ear | null | undefined) {
   if (!ear) return 0;
   ear.node.getByteTimeDomainData(ear.data);
   let sum = 0;
@@ -223,6 +255,13 @@ function rang(e: Extract<CallEvent, { what: 'ring' }>) {
 /** Ghanti chup, magar call baqi: Escape ya phone ka back. */
 export function silence() { if (wire && nowCall()?.stage === 'incoming') { sing(wire, null); navigator.vibrate?.(0); } shrink(true); }
 
+/** Escape, back, ya neeche wala teer: ghanti chup, baat patti mein, khatam shuda band. */
+export function putDown() {
+  const stage = nowCall()?.stage;
+  if (stage === 'over' && get().recording) { if (useMeter.getState().paused) void finishRecording(false); else pauseRecording(); return; } // awaz ghalti se zaya na ho: pehle rukti hai
+  if (stage === 'incoming') silence(); else if (stage === 'over') leaveCall(); else shrink(true);
+}
+
 export async function answer() {
   const w = wire;
   if (!w || w.out || nowCall()?.stage !== 'incoming') return;
@@ -261,21 +300,18 @@ function build(w: Wire, road: Road) {
   side.onopen = () => { if (nowCall()?.muted) whisper(w, { mute: true }); };
   side.onmessage = ({ data }) => {
     if (wire !== w) return;
-    let m: { mute?: unknown; bye?: unknown };
+    let m: { mute?: unknown; bye?: unknown; laugh?: unknown; weak?: unknown };
     try { m = JSON.parse(String(data)) as typeof m; } catch { return; }
     if (m.bye) { void tell(w, 'ended'); finish(w, 'ended', '', false); } // us ki apni khabar server tak na pohanchi ho to agli call "masroof" na mile
     else if (typeof m.mute === 'boolean') patch(w, { hushed: m.mute });
+    else if (typeof m.weak === 'boolean') { w.theirs = m.weak ? Date.now() : 0; blame(w); }
+    else if (m.laugh === true && Date.now() - (nowCall()?.laugh ?? 0) > 700) patch(w, { laugh: Date.now() });
   };
   pc.ontrack = ({ track }) => {
     const stream = new MediaStream([track]);
     w.audio.srcObject = stream;
     w.audio.play().catch(() => {});
-    try {
-      const node = sound().createAnalyser();
-      node.fftSize = 512;
-      sound().createMediaStreamSource(stream).connect(node);
-      w.ear = { node, data: new Uint8Array(node.fftSize) };
-    } catch { /* chehre ke gird ghera nahi hilta, awaz phir bhi aati hai */ }
+    w.ear = hear(stream);
   };
   pc.onicecandidate = ({ candidate }) => {
     if (!candidate?.candidate) return;
@@ -288,6 +324,7 @@ function build(w: Wire, road: Road) {
 function turned(w: Wire, state: RTCPeerConnectionState) {
   if (state === 'connected') {
     w.troubled = 0;
+    w.tally = null;
     const first = !nowCall()?.since;
     patch(w, { stage: 'on', ...(first && { since: Date.now(), tip: '' }) });
     if (first) { sing(w, 'on'); void thin(w); awake(); }
@@ -404,12 +441,69 @@ function watch(w: Wire) {
     if (now - w.troubled > LOST) { void tell(w, 'ended'); return void finish(w, 'lost'); }
     if (now - w.troubled > 1800) { if (call.stage !== 'again') patch(w, { stage: 'again' }); mend(w); }
   } else if (w.relayed && !w.out && now - w.roadAt > FRESH) { w.tried = 0; mend(w); }
+  if (call.since) void check(w);
   if (now - w.beat > BEAT) {
     w.beat = now;
     void relayUsed(w);
-    // Server dobara chala ho to woh is call ko nahi janta. Awaz phir bhi seedhi chal rahi hai: na katein.
-    api('call-beat', { id: w.id, seat: w.seat }).catch(() => {});
+    void ask(w);
   }
+}
+
+// ---------- awaz kat rahi hai? ----------
+const LATE = 3000;
+/** Server ko "main hoon", aur sath hi apne internet ka naap. Server dobara chala ho to woh is call ko nahi janta. Awaz phir bhi seedhi chal rahi hai: na katein. */
+async function ask(w: Wire) {
+  const from = performance.now();
+  const back = await Promise.race([
+    api('call-beat', { id: w.id, seat: w.seat }).then(() => true, (e: unknown) => codeOf(e) !== 'offline'),
+    new Promise<boolean>((no) => { setTimeout(() => no(false), LATE); }),
+  ]);
+  const ms = back ? performance.now() - from : Infinity;
+  w.best = Math.min(w.best, ms);
+  return ms;
+}
+async function check(w: Wire) {
+  const lost = !!w.troubled; // rasta hi toota hua hai
+  if (!lost) {
+    const all = await w.pc?.getStats().catch(() => null);
+    if (!all || wire !== w) return;
+    const now: Tally = { lost: 0, got: 0, gaps: 0, heard: 0 };
+    const way = { out: 0, trip: 0 };
+    all.forEach((r: Record<string, unknown>) => {
+      if ((r.kind ?? 'audio') !== 'audio') return;
+      const n = (key: string) => Number(r[key]) || 0;
+      if (r.type === 'inbound-rtp') Object.assign(now, { lost: n('packetsLost'), got: n('packetsReceived'), gaps: n('concealedSamples') - n('silentConcealedSamples'), heard: n('totalSamplesReceived') });
+      if (r.type === 'remote-inbound-rtp') Object.assign(way, { out: n('fractionLost'), trip: n('roundTripTime') });
+    });
+    const was = w.tally;
+    if (was && now.got - was.got < 60 && now.got >= was.got && Date.now() - w.checked < 2000) return; // do second ka hissa
+    w.tally = now;
+    w.checked = Date.now();
+    if (!was) { if (w.best === Infinity) void ask(w); return; } // pehla naap: baat theek chal rahi hai
+    w.hot = heat(w.hot, isRough(was, now, way));
+    w.rough = stillRough(w.rough, w.hot);
+  }
+  if (w.rough || lost) void whose(w);
+  else if (w.mine) { w.mine = false; whisper(w, { weak: false }); }
+  blame(w);
+}
+/** Dono apne apne internet se poochte hain aur aik doosre ko batate hain: warna sirf awaz se pata nahi chalta ke kis taraf ka masla hai. */
+async function whose(w: Wire) {
+  if (w.asking) return;
+  w.asking = true;
+  const best = Math.min(w.best, 1000);
+  const trips: number[] = [];
+  for (let i = 0; i < 3 && wire === w; i++) trips.push(await ask(w));
+  if (wire !== w) return;
+  w.mine = isMine(trips, best);
+  whisper(w, { weak: w.mine });
+  blame(w);
+  setTimeout(() => { w.asking = false; }, 5000);
+}
+function blame(w: Wire) {
+  const them = !!w.theirs && Date.now() - w.theirs < 20_000;
+  const weak: Weak = w.mine ? 'me' : them ? 'them' : w.rough && !w.troubled ? 'line' : '';
+  if (nowCall()?.weak !== weak) patch(w, { weak });
 }
 
 // ---------- khatam ----------
@@ -435,6 +529,8 @@ function drop(w: Wire) {
   clearTimeout(w.finding);
   w.hush();
   if (w.stream) for (const t of w.stream.getTracks()) { t.onended = null; t.stop(); }
+  w.ear?.from.disconnect();
+  w.mouth?.from.disconnect();
   w.audio.pause();
   w.audio.srcObject = null;
   const { pc } = w;
@@ -458,9 +554,31 @@ function finish(w: Wire, how: string, note = '', mine = false, log?: CallHow) {
   if (!text) return useCall.setState({ call: null });
   // Waqt dein ke parh saken: kyun nahi lagi, aur ab kya karein.
   const stuck = how === 'failed' && !note;
-  useCall.setState({ call: { ...call, stage: 'over', note: text, tip: !stuck ? '' : call.tip.startsWith('Your') ? call.tip : get().server.relay ? '' : 'These two networks did not allow a direct call. Try another Wi-Fi or mobile data.' } });
-  clearing = window.setTimeout(() => useCall.setState((s) => (s.call?.id === w.id ? { call: null } : s)), stuck ? 6000 : note ? 3200 : 1500);
+  const again = w.out && !note && ['missed', 'busy', 'declined', 'failed', 'lost'].includes(how); // yahin se dobara call ya message
+  useCall.setState({ call: { ...call, stage: 'over', again, note: text, tip: !stuck ? '' : call.tip.startsWith('Your') ? call.tip : get().server.relay ? '' : 'These two networks did not allow a direct call. Try another Wi-Fi or mobile data.' } });
+  clearing = window.setTimeout(() => useCall.setState((s) => (s.call?.id === w.id ? { call: null } : s)), again ? 15_000 : stuck ? 6000 : note ? 3200 : 1500);
 }
+/** Khatam hui call ka safha foran band. */
+export const leaveCall = () => { if (nowCall()?.stage === 'over') { clearTimeout(clearing); dropNote(); useCall.setState({ call: null }); } };
+/** Call ki screen ja rahi hai. Us dost ki chat saamne ho to recording wahan chalti rehti hai, warna sunne wala koi button nahi bachta. */
+const dropNote = () => { const { recording, current } = get(); if (recording && nowCall()?.stage === 'over' && recording !== current) dropRecording(); };
+/** Nahi uthayi: wahin awaz ka paigham. Bhejne ya phenkne tak screen band nahi hoti. */
+export async function leaveNote() {
+  const call = nowCall();
+  if (call?.stage !== 'over' || !call.again) return;
+  clearTimeout(clearing);
+  const here = () => nowCall()?.id === call.id;
+  const rest = () => { if (here()) clearing = window.setTimeout(leaveCall, 15_000); };
+  await record(call.chat, here);
+  if (get().recording !== call.chat) return rest();
+  const off = useApp.subscribe((s) => { if (s.recording !== call.chat) { off(); rest(); } });
+}
+export async function sendNote() {
+  if (useMeter.getState().seconds < 0.7) return;
+  await finishRecording(true);
+  leaveCall();
+}
+
 /** Log out: chup chaap, chat mein kuch likhe baghair. */
 export function dropCall() {
   if (wire) { whisper(wire, { bye: true }); if (wire.rang) void tell(wire, wire.out && !nowCall()?.since ? 'cancelled' : 'ended'); drop(wire); }

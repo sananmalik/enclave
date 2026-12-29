@@ -2,11 +2,13 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { greeting } from '../lib/format';
+import type { Tab } from '../lib/gesture';
 import { buzz } from '../lib/haptic';
 import { isWinter } from '../lib/snow';
 import { homeRings } from '../lib/local';
 import { calm, onPhone, usePhone } from '../lib/motion';
 import { lockNow, setSnow } from '../state/actions';
+import { covering, useBeside } from '../state/callplace';
 import { goBack, openChat } from '../state/open';
 import { closeSettings, leaveSettings, openSettings } from '../state/settings';
 import { contacts, directId, tellers } from '../state/select';
@@ -17,18 +19,18 @@ import { freshWall } from '../lib/board';
 import { Avatar, Button, Face, Icon, IconButton, Logo, Wordmark, type IconName } from '../ui/basics';
 import { RingsGhost, YardSky } from '../ui/Ghost';
 import { SnowCap, useWinter } from '../ui/Winter';
+import { CallFolk, useAwakeLine, useKnocks } from './Calls';
 import { Frame } from './Stories';
 
-type Tab = 'chats' | 'stories' | 'wall';
-const TITLES: Record<Tab, string> = { chats: 'Chats', stories: 'Stories', wall: 'Wall' };
+const TITLES: Record<Tab, string> = { chats: 'Chats', stories: 'Stories', calls: 'Calls', wall: 'Wall' };
 
 /** Jahan pehle se hain wohi dabaya: computer par khuli chat band (poora ghar), warna safha upar. */
 function go(tab: Tab) {
   const s = get();
   if (s.settings) { void leaveSettings(() => set({ settings: null, tab, finding: false })); return; }
   if (s.tab !== tab) { set({ tab, finding: false }); return; }
-  if (s.current && !onPhone()) { goBack(); return; }
-  document.querySelector('.floor > :is(.chats, .stories, .board)')?.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
+  if (s.current && !onPhone() && !covering()) { goBack(); return; }
+  document.querySelector('.floor > :is(.chats, .stories, .calls, .board)')?.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
 }
 /** Talash kholo. flushSync: iPhone keyboard sirf usi lamhe kholta hai jab ungli lagi ho. */
 export function find() {
@@ -43,11 +45,13 @@ function useTabs() {
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
   const fresh = useApp((s) => freshTellers(s).length);
   const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
+  const rang = useApp((s) => s.callsSeen);
+  const knocks = useKnocks().filter((t) => t.missed > rang).length;
   const item = (id: Tab, icon: IconName, count: number, what: string) => (
     <Button id={`tab-${id}`} className="nav" aria-pressed={tab === id} onClick={() => go(id)}><Icon name={icon} /><span>{TITLES[id]}</span>
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count > 99 ? 99 : count}</b>}</Button>
   );
-  return { chats: item('chats', 'chats', unread, 'unread'), stories: item('stories', 'ring', fresh, 'with new stories'), wall: item('wall', 'board', stuck, 'with something new') };
+  return { chats: item('chats', 'chats', unread, 'unread'), stories: item('stories', 'ring', fresh, 'with new stories'), calls: item('calls', 'call', knocks, 'missed'), wall: item('wall', 'board', stuck, 'with something new') };
 }
 
 /** Peela paanch-kona: naya contact, group, invite. Koi darkhwast ho to us ki ginti. */
@@ -79,7 +83,8 @@ export function MyDoor() {
 }
 /** Sardiyon mein barf ka button. */
 export function SnowSwitch({ words }: { words?: boolean }) {
-  const winter = useApp((s) => !s.current && isWinter(s.today));
+  const beside = useBeside();
+  const winter = useApp((s) => !s.current && isWinter(s.today)) && !beside;
   const snow = useApp((s) => s.snow);
   if (!winter) return null;
   return <Button id="snow-toggle" className={words ? 'nav' : 'icon'} aria-label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)}><Icon name="snow" />{words && <span>Snow</span>}</Button>;
@@ -96,8 +101,8 @@ export function Rail() {
   const tabs = useTabs();
   const lock = useLock();
   return (
-    <nav className="rail" aria-label="Chats, stories or wall">
-      <HomeMark />{tabs.chats}{tabs.stories}{tabs.wall}
+    <nav className="rail" aria-label="Chats, stories, calls or wall">
+      <HomeMark />{tabs.chats}{tabs.stories}{tabs.calls}{tabs.wall}
       <span className="rail-gap" />
       <SnowSwitch words /><Plus />{/* barf ka button chat mein chhup jata hai: + ke upar ho to baqi apni jagah rehte hain */}
       <Button id="lock-now-home" className="nav" title={lock.label} aria-label={lock.label} onClick={lock.press}><Icon name="lock" /><span>Lock</span></Button>
@@ -108,9 +113,8 @@ export function Rail() {
 export function Dock() {
   const tabs = useTabs();
   return (
-    <nav className="dock" aria-label="Chats, stories or wall">
-      {tabs.chats}{tabs.stories}<Plus />{tabs.wall}
-      <Button id="find" className="nav" onClick={find}><Icon name="search" /><span>Search</span></Button>
+    <nav className="dock" aria-label="Chats, stories, calls or wall">
+      {tabs.chats}{tabs.stories}<Plus />{tabs.calls}{tabs.wall}
     </nav>
   );
 }
@@ -123,6 +127,8 @@ function Tally() {
   const parts = [any && (fresh ? `${fresh} new` : 'All caught up'), awake && `${awake} ${awake === 1 ? 'friend is' : 'friends are'} awake`].filter(Boolean);
   return <p id="tally" className="tally">{parts.join(', ') || 'Your chats will live here'}</p>;
 }
+
+const Awake = () => <p id="tally" className="tally" dir="auto">{useAwakeLine()}</p>;
 
 const freshTellers = (s: ReturnType<typeof get>) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh) : []);
 /** Stories ke naam ke neeche: kitne doston ne kuch naya lagaya. */
@@ -164,7 +170,7 @@ function Teller({ who, seen }: { who: string; seen: boolean[] }) {
 
 const FOLK = 5;
 /** Phone ke ghar ka aangan: waqt ke hisaab se aasman, aur dost pahari ke peeche se jhaankte hue. Jo online hain woh jaage hue, aur pehle. Dabao to us ki chat. */
-function Yard({ children }: { children: ReactNode }) {
+function Yard({ calls, children }: { calls?: boolean; children: ReactNode }) {
   const folk = useApp((s) => contacts(s).map((p) => ({ p, chat: s.chats.get(directId(s.me!.username, p.username)) })).filter((x) => x.chat && !s.archived[x.chat.id])
     .sort((a, b) => Number(!!b.p.online) - Number(!!a.p.online) || (b.chat!.last?.ts ?? 0) - (a.chat!.last?.ts ?? 0)).slice(0, FOLK).map(({ p }) => `${p.online ? '+' : '-'}${p.username}`).join(' '));
   const shown = useApp((s) => !s.settings && !s.current);
@@ -173,8 +179,8 @@ function Yard({ children }: { children: ReactNode }) {
   useLayoutEffect(() => (shown ? paintSky(el.current!) : undefined), [shown, skin]);
   const list = folk ? folk.split(' ') : [];
   return (
-    <div ref={el} className="yard"><YardSky />{children}
-      <div className="yard-folk">{list.map((x, i) => <Peek key={x.slice(1)} who={x.slice(1)} awake={x[0] === '+'} off={i - (list.length - 1) / 2} />)}</div><i className="yard-hill" />
+    <div ref={el} className={`yard${calls ? ' talk' : ''}`}><YardSky />{children}
+      {calls ? <CallFolk /> : <div className="yard-folk">{list.map((x, i) => <Peek key={x.slice(1)} who={x.slice(1)} awake={x[0] === '+'} off={i - (list.length - 1) / 2} />)}</div>}<i className="yard-hill" />
     </div>
   );
 }
@@ -187,7 +193,7 @@ function Peek({ who, awake, off }: { who: string; awake: boolean; off: number })
 export function Head({ tab, busy, refresh }: { tab: Tab; busy: boolean; refresh(): void }) {
   const me = useMe();
   const phone = usePhone();
-  const beside = useApp((s) => !!s.current) && !phone;
+  const beside = useBeside();
   const lock = useLock();
   const home = tab === 'chats' && !beside;
   const hello = <>{greeting(new Date().getHours())}, <span dir="auto">{me.name.trim().split(/\s+/)[0]}</span></>;
@@ -197,13 +203,14 @@ export function Head({ tab, busy, refresh }: { tab: Tab; busy: boolean; refresh(
         <h1><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" onClick={() => { buzz('tap'); refresh(); }}>
           {!home ? TITLES[tab] : phone ? <span className="head-mark"><Logo /><Wordmark /></span> : hello}<span className="sr">, refresh</span></Button></h1>
         {home && phone && <p className="yard-hello">{hello}</p>}
-        {tab === 'chats' ? <Tally /> : tab === 'stories' ? <Told /> : <p className="tally">Things worth keeping together</p>}
+        {tab === 'calls' ? <Awake /> : tab === 'chats' ? <Tally /> : tab === 'stories' ? <Told /> : <p className="tally">Things worth keeping together</p>}
       </div>
       {tab === 'stories' && <PlayAll />}
       {beside && tab === 'chats' && <IconButton id="find" icon="search" label="Search" title="Search chats and messages" onClick={find} />}
+      {phone && home && <SnowSwitch />}
       {phone && lock.on && <IconButton id="lock-now-home" icon="lock" label={lock.label} title={lock.label} onClick={lock.press} />}
       {phone && <MyDoor />}
     </>
   );
-  return <header className="salam">{home && phone ? <Yard>{top}</Yard> : top}{home && <Rings />}</header>;
+  return <header className="salam">{phone && (home || tab === 'calls') ? <Yard calls={!home}>{top}</Yard> : top}{home && <Rings />}</header>;
 }

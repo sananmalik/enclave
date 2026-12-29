@@ -17,14 +17,16 @@ import { usePicks } from './dialogs/Picks';
 import { NoteMaker, NoteView } from './dialogs/Note';
 import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
+import { CallLater } from './dialogs/Later';
 import { StoryMaker, StoryViewer } from './dialogs/Story';
 import { LockScreen, PinDialog } from './dialogs/Lock';
 import { ChangePassword, DeleteAccount, EmailAddress } from './dialogs/Account';
 import { Settings } from './dialogs/Settings';
-import { onPhone, shift, useWide } from './lib/motion';
+import { onPhone, shift, usePhone, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
 import { Sidebar } from './screens/Sidebar';
+import { useBeside, usePlace } from './state/callplace';
 import { get, useApp } from './state/store';
 import { land } from './lib/landing';
 import { session } from './lib/session';
@@ -57,6 +59,10 @@ function Main() {
   const wide = useWide();
   const away = useApp((s) => !!s.settings);
   const beside = useApp((s) => !!s.current && !s.settings && (s.info?.view === 'chat' || s.info?.view === 'library') && s.info.chat === s.current) && wide;
+  const phone = usePhone();
+  const place = usePlace();
+  const paned = useBeside();
+  const covered = place === 'room' && !phone;
   const app = useRef<HTMLDivElement>(null);
   const was = useRef({ beside, current });
   useLayoutEffect(() => {
@@ -66,11 +72,12 @@ function Main() {
   const [picks, inputs] = usePicks();
   return (
     <>
-      <CallBar />
-      <div id="app" ref={app} className={`app${chat && shown ? ' in-chat' : ''}${beside ? ' beside' : ''}`}>
+      <CallBar on={place === 'bar'} />
+      <div id="app" ref={app} className={`app${(chat && shown) || paned ? ' in-chat' : ''}${beside ? ' beside' : ''}${place === 'strip' ? ' with-call' : ''}`}>
         <Sidebar />
-        {chat && <section className={`chat${shown ? '' : ' waiting'}`} inert={away}><ChatView key={chat.id} chat={chat} /></section>}
+        {chat && <section className={`chat${shown ? '' : ' waiting'}`} inert={away || covered}><ChatView key={chat.id} chat={chat} /></section>}
         <Settings />
+        {!phone && <CallRoom place={place} />}
       </div>
       {/* Tarteeb ahem hai: baad wala upar hota hai, aur phone ka back button aakhri ko pehle band karta hai. */}
       <Go />
@@ -99,7 +106,8 @@ function Main() {
       <ChangePassword />
       <EmailAddress />
       <PinDialog />
-      <CallRoom />
+      <CallLater />
+      {phone && <CallRoom place={place} />}
       <LockScreen />
       {inputs}
     </>

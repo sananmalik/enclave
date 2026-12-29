@@ -4,9 +4,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
 import { buzz } from '../lib/haptic';
 import { calm, centre, hasMouse, move, onListGestures, SPRING, toast, usePhone } from '../lib/motion';
-import { nextTab, rowAction } from '../lib/gesture';
+import { nextTab, rowAction, TABS } from '../lib/gesture';
 import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything, markUnread, MAX_FOLDERS, setCompact, toggleArchive } from '../state/actions';
+import { useBeside } from '../state/callplace';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { openSettings } from '../state/settings';
 import { resync, signedOut } from '../state/sync';
@@ -14,7 +15,8 @@ import { AnnouncementStrip, EmailStrip, NewStrip, NotifyStrip } from '../dialogs
 import { chatList, faceOf, folderList, groupTints, isAsleep, isRemoved, named, peer, personName, photoOf, lastIn, previewIn, readTints, statusOf, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Board } from './Board';
-import { Dock, Head, Rail, SnowSwitch } from './Nav';
+import { Calls } from './Calls';
+import { Dock, find, Head, Rail } from './Nav';
 import { Stories } from './Stories';
 import { homeCards } from '../lib/local';
 import { Avatar, Button, Face, Icon, IconButton, Tick, Trio, type IconName } from '../ui/basics';
@@ -43,6 +45,7 @@ export function Sidebar() {
   const newer = useApp((s) => s.newer);
   const tab = useApp((s) => s.tab);
   const finding = useApp((s) => s.finding);
+  const beside = useBeside();
   const phone = usePhone();
   const away = useApp((s) => !!s.settings); // Settings upar khuli hai
   const home = tab === 'chats';
@@ -69,14 +72,14 @@ export function Sidebar() {
   const winter = useWinter();
   const night = useNight();
   const side = useRef<HTMLElement>(null);
-  const page = () => [...side.current!.querySelectorAll<HTMLElement>('.floor > :is(.chats, .stories, .board)')];
+  const page = () => [...side.current!.querySelectorAll<HTMLElement>('.floor > :is(.chats, .stories, .calls, .board)')];
   // Tab badla: naya safha usi taraf se aata hai jidhar woh tab hai, aur nishan khisak kar naye button tak pohanchta hai.
   const wasTab = useRef(tab);
   useLayoutEffect(() => {
     const from = wasTab.current;
     wasTab.current = tab;
     if (from === tab) return;
-    const way = nextTab(from, 'left') === tab || from === 'chats' ? 1 : -1;
+    const way = TABS.indexOf(tab) > TABS.indexOf(from) ? 1 : -1;
     for (const p of page()) move(p, [{ transform: `translateX(${way * Math.min(150, innerWidth * 0.34)}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 270 });
     const [a, b] = [from, tab].map((t) => document.getElementById(`tab-${t}`));
     if (a && b) move(b, [{ transform: `translate(${a.offsetLeft - b.offsetLeft}px, ${a.offsetTop - b.offsetTop}px)` }, { transform: 'none' }], { duration: 300, pseudoElement: '::before' });
@@ -117,7 +120,7 @@ export function Sidebar() {
       {!phone && <Rail />}
       <div className="floor" inert={away}>
         <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
-        {home ? <Home head={head} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} /> : tab === 'stories' ? <Stories head={head} /> : <Board head={head} />}
+        {home ? <Home head={head} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} /> : tab === 'stories' ? <Stories head={head} /> : tab === 'calls' ? <Calls head={head} wide={!beside && !phone} /> : <Board head={head} />}
       </div>
       {phone && !away && !(home && (finding || search)) && <Dock />}
     </aside>
@@ -157,7 +160,7 @@ function Home({ head, search, setSearch, filter: chosen, setFilter }: { head: Re
   const { me, people, chats, current, front, archived, folders, removed, marked } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: s.current, front: s.front, archived: s.archived, folders: s.folders, removed: s.removed, marked: s.marked })));
   const phone = usePhone();
   const asked = useApp((s) => s.finding) || (!!search && (phone || !!current));
-  const beside = !!current && !phone; // chat ke sath patli list: hamesha qataarein
+  const beside = useBeside(); // chat ya call ke sath patli list: hamesha qataarein
   const compact = useApp((s) => s.compact) || beside;
   const open = folderIn(chosen);
   const filter = open && !folders[open] ? 'all' : chosen; // folder mit gaya
@@ -200,7 +203,7 @@ function Home({ head, search, setSearch, filter: chosen, setFilter }: { head: Re
           </div>
         )}
         <Search search={search} setSearch={setSearch} asked={asked} />
-        {phone && <SnowSwitch />}
+        {phone && !asked && <IconButton id="find" icon="search" label="Search" title="Search chats and messages" onClick={find} />}
         {!beside && <ListSwitch />}
       </div>}
       <nav className="rows" aria-label="Chats">
@@ -388,7 +391,7 @@ const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: 
   const tick = last && mine ? statusOf(me.username, chat, last) : null;
   const sender = useApp((s) => (last && !mine && chat.kind === 'group' ? `${personName(s, last.from)}: ` : ''));
   const kind = last?.content?.kind;
-  const said = useApp((s) => (last ? lastIn(s, chat, last) : ''));
+  const said = useApp((s) => (last ? lastIn(s, chat, last) : '')).replace(/^Voice call, (.)/, (_, first: string) => first.toUpperCase()); // phone ka nishan pehle hi sath hai
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   const fresh = !!chat.unread || markedOn;

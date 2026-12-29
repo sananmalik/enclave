@@ -156,4 +156,6 @@ export const homeRings = {
   last: () => { const was = read<{ n?: number; until?: number }>('baithak.rings', {}); return Number(was.until) > Date.now() ? Math.min(4, Number(was.n) || 0) : 0; },
   keep(n: number, until: number) { const was = read<{ n?: number; until?: number }>('baithak.rings', {}); if (n !== was.n || until !== was.until) write('baithak.rings', { n, until }); },
 };
+/** Missed calls yahan tak dekhi ja chuki hain. */
+export const callsSeen = { last: () => (typeof window === 'undefined' ? 0 : read<number>('baithak.calls-seen', 0)), keep(ts: number) { write('baithak.calls-seen', ts); } };
 export const homeCards = { last: () => read<number>('baithak.cards', 3), keep(n: number) { if (n !== read<number>('baithak.cards', -1)) write('baithak.cards', n); } };

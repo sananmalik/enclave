@@ -13,10 +13,13 @@ export const LIMIT = 900; // 15 minute
 let recorder: Recorder | null = null;
 let starting = false;
 
-export async function record() {
-  const chat = canWrite();
+let apart = false; // chat ke khane se nahi, call ki screen se
+/** to: jis ne call nahi uthayi. wanted: tayar hote hote call ka safha band to nahi ho gaya. */
+export async function record(to?: string, wanted?: () => boolean) {
+  const chat = canWrite(to);
   if (recorder || starting || !chat) return;
   starting = true;
+  apart = !!to;
   useMeter.setState({ seconds: 0, levels: [], paused: false, hearing: false });
   let n = 0;
   try {
@@ -28,7 +31,7 @@ export async function record() {
       if (seconds > LIMIT - 60 && !warned) { warned = true; toast('1 minute left. The voice note is sent automatically at 15 minutes.'); }
       if (seconds > LIMIT) void finishRecording(true);
     });
-    if (get().current === chat.id) set({ recording: chat.id, emoji: false }); else dropRecording();
+    if (wanted ? wanted() : get().current === chat.id) set({ recording: chat.id, emoji: false }); else dropRecording();
   } catch {
     dropRecording();
     toast('Microphone access is blocked. Allow it in your phone or browser settings.');
@@ -96,8 +99,10 @@ export async function finishRecording(send: boolean) {
   useMeter.setState({ hold: null });
   set({ recording: null });
   const { blob, seconds, peaks } = await r.finish();
-  if (seconds >= 0.7 && get().chats.has(chat)) sendVoice(chat, blob, seconds, peaks);
+  if (seconds >= 0.7 && get().chats.has(chat)) sendVoice(chat, blob, seconds, peaks, apart);
 }
+/** Abhi kitni oonchi awaz record ho rahi hai: call ki screen ka dhaaga isi se hilta hai. */
+export const noteLevel = () => { const { paused, levels } = useMeter.getState(); return paused ? 0 : Math.min(1, (levels.at(-1)?.level ?? 0) * 1.6); };
 
 // ---------- daba kar bolna ----------
 const TAP = 350; // is se kam: sirf dabaya tha, recording khuli rehti hai

@@ -7,6 +7,7 @@ import { buzz } from './haptic';
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 export const calm = () => quiet.matches || document.hidden;
+export const still = () => quiet.matches; // user ne harkat band rakhi hai
 export const SPRING = 'cubic-bezier(.25, 1.18, .4, 1)';
 export const GLIDE = 'cubic-bezier(.22, .9, .3, 1)';
 

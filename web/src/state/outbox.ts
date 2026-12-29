@@ -43,6 +43,7 @@ function queue(chat: string, content: Content, blob?: Blob, squeeze?: Item['sque
   keepUnsent(item);
   if (open) set((s) => ({ toEnd: s.toEnd + 1 }));
   lineUp(item);
+  return item.cid;
 }
 
 /**
@@ -174,9 +175,9 @@ function takeReply(chat: string) {
   if (reply) patchDraft(chat, { reply: null });
   return reply;
 }
-export function canWrite() {
+export function canWrite(id = get().current) {
   const s = get();
-  const chat = s.current ? s.chats.get(s.current) : undefined;
+  const chat = id ? s.chats.get(id) : undefined;
   return chat && !blockedBy(s, chat) && !onlyAdmins(s, chat) ? chat : null;
 }
 
@@ -235,11 +236,11 @@ async function sendFile(chat: string, f: File, text: string, reply: Quote | null
   const shape = await prepareVideo(f).catch(() => null); // browser yeh video nahi khol sakta: baghair tasveer ke jati hai
   return go({ kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f, sharp(quality) ? 'hd' : 'normal');
 }
-/** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
+/** Kisi bhi chat mein seedha text (forward ke saath likhi baat). Lautata hai message ka cid; null: bheja nahi ja sakta. */
 export function sendTextTo(chat: string, text: string) {
   const to = get().chats.get(chat);
-  if (!text.trim() || !to || blockedBy(get(), to)) return;
-  queue(chat, { kind: 'text', text: toUsernames(text.trim(), membersOf(get(), to)) });
+  if (!text.trim() || !to || blockedBy(get(), to)) return null;
+  return queue(chat, { kind: 'text', text: toUsernames(text.trim(), membersOf(get(), to)) });
 }
 /** Story ka jawab aam message hai: chat mein jata hai, story ke hawale ke sath. false: likh nahi sakte. */
 export function answerStory(story: Story, text: string) {
@@ -288,8 +289,8 @@ export async function vote(item: Item, choice: number) {
     if (onTheWay.get(item.cid) === after) onTheWay.delete(item.cid);
   }
 }
-export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: number[]) {
-  queue(chat, { kind: 'voice', text: '', reply: takeReply(chat), file: { name: 'voice', type: blob.type, size: blob.size, seconds, peaks } }, blob);
+export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: number[], alone = false) { // alone: call ke baad, likhe ja rahe jawab ka hissa nahi
+  queue(chat, { kind: 'voice', text: '', ...(!alone && { reply: takeReply(chat) }), file: { name: 'voice', type: blob.type, size: blob.size, seconds, peaks } }, blob);
 }
 
 /** Chunne se pehle jaanch: bari files yahin ruk jati hain. */
