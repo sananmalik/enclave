@@ -60,7 +60,7 @@ Everything you write or send in Enclave is locked on your device, and only the p
 | **Groups** | Up to 64 people, with polls, mentions, admins, invite links, announcements and slow mode |
 | **Stories** | Text, photos and videos for 24 hours, for the contacts you choose |
 | **Wall** | Notes, photos, lists, countdowns and sealed letters that stay beside a chat |
-| **Voice calls** | Between two people, end-to-end encrypted, while you keep chatting |
+| **Voice calls** | Between two people or up to 8 in a group, end-to-end encrypted, while you keep chatting |
 | **Games** | Tic-tac-toe and Ludo inside a chat, with every move checked by each device |
 | **Your account** | Confirmed with a code by email, a new password when you forget it, and old messages that open again on your own device |
 | **Privacy** | Disappearing messages, app lock with a PIN, fingerprint or face, contact verification, hidden online status and logged-in devices |
@@ -70,7 +70,7 @@ Everything you write or send in Enclave is locked on your device, and only the p
 The [full feature list](docs/features.md) has the details.
 
 > [!NOTE]
-> Voice calls are between two people. There are no video or group calls yet. If you forget your password, a code sent to your email lets you set a new one. Old messages come back only on a device you have used before, because nobody else has the key to them. This needs [email to be set up](docs/server.md#email) on the server.
+> There are no video calls yet. If you forget your password, a code sent to your email lets you set a new one. Old messages come back only on a device you have used before, because nobody else has the key to them. This needs [email to be set up](docs/server.md#email) on the server.
 
 ## Quick start
 

@@ -29,7 +29,7 @@ flowchart LR
         S --> N["push.js"]
         S --> U["updates.js"]
         S --> M["mail.js"]
-        S --> C["calls.js, relay.js"]
+        S --> C["calls.js, rooms.js,<br/>relay.js"]
         S --> A["Admin portal<br/>portal.js, logs.js,<br/>monitor.js, settings.js,<br/>bugs.js"]
     end
     N -->|"empty signal"| PS["Push services"]
@@ -55,6 +55,7 @@ flowchart LR
 | Web push notifications | `push.js` | On a new message |
 | Codes and notices by email, through Resend | `mail.js` | When someone asks for a code, or a password or address changes. Off without `RESEND_API_KEY` and `MAIL_FROM` |
 | Ring, answer and pass on the locked signals of a call | `calls.js` | During a call, in memory only |
+| Who is in a group's call, and their locked signals | `rooms.js` | During a call, in memory only |
 | Permission for Cloudflare's relay, and its limit | `relay.js` | For each call. Off without `TURN_KEY_ID` and `TURN_KEY_TOKEN` |
 | Security log, server log, email log, alerts and blocked addresses | `logs.js` | With each login, email, restart or error |
 | Live monitor samples | `monitor.js` | Every 5 seconds, in memory only |
@@ -103,6 +104,17 @@ sequenceDiagram
 - **One call each.** The server keeps a call in memory: who, since when, and the locked signals, so that a device whose WebSocket dropped gets the ones it missed. A restart of the server does not end a call that is already connected.
 - **The relay** (TURN) is needed when two networks do not allow a direct connection. `relay.js` asks Cloudflare for a permission that lasts an hour, for this call only, and takes it back when the call ends. It counts every call as if it used the relay, asks Cloudflare for the real use when it may, and gives no more permissions once the larger of the two reaches `TURN_GB` in 31 days, or after 8 hours of calls by one account in a day.
 - **In the chat** a call is an ordinary locked message (`kind: call`) that the caller sends at the end.
+
+### Group calls
+
+- **Everyone to everyone.** Each two people in the call have a connection of their own, made and locked like a call between two. There is no server in the middle that mixes the sound, because such a server would have to be trusted with it. The price is that every device sends its sound once to each of the others, so a call holds 8 people.
+- **A room, not a ring.** `rooms.js` keeps one call for each group: who is in it, who is being rung and the locked signals. It sends the whole state each time something changes, with a number that only goes up, so an old event cannot undo a newer one. The app compares it with its own connections and makes or closes what is missing.
+- **Seats.** Everyone who joins gets a new random seat. A signal names both seats and the call. One that belongs to an earlier visit is dropped.
+- **Who may connect.** Only members of the group at that moment. Someone who leaves or is removed is taken out of the call at once.
+- **Direct or relay.** People who are contacts connect directly when they can. Two members who are not contacts connect only through the relay, if the server has one, so that a group does not show your internet address to strangers. On a server without a relay they connect directly.
+- **After a restart** of the server the connections stay, and the apps tell the server again who is there.
+- **The relay's use** is counted for each pair in the call.
+- **In the chat** the last one to leave sends the line with the length and the number of people.
 
 ## Data model
 
@@ -155,6 +167,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-co
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
 | Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-monitor`, `admin-settings`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `show-email`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
 | Calls | `call-ring`, `call-answer`, `call-signal`, `call-beat`, `call-road`, `call-end`, `call-now` |
+| Group calls | `room-join`, `room-signal`, `room-beat`, `room-road`, `room-ring`, `room-hush`, `room-leave` |
 | Push and version | `push`, `test-notification`, `about` |
 
 The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. The graphs are drawn as SVG, without a chart library. PDF and Excel files are made in the browser with jsPDF and write-excel-file, which are only downloaded when someone makes such a file. `admin.js` holds just the start, because the files share code through `admin-portal.js`: a file that imported `admin.js` itself would start the portal a second time. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
@@ -169,7 +182,7 @@ An open portal keeps one connection open (`admin-live`, server-sent events). It 
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 
-The WebSocket carries these events to the client: `hello`, `chats`, `members`, `things`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`, `announcement`, `call`.
+The WebSocket carries these events to the client: `hello`, `chats`, `members`, `things`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`, `announcement`, `call`, `rooms`, `room`, `room-signal`.
 
 ## Sync and offline
 
@@ -227,7 +240,7 @@ These come from the code, not from a load test.
 | People in a group | 64 |
 | Groups | 20 new ones an hour, and 50 that one person owns |
 | Pinned messages in a chat | 3 |
-| Calls | Two people. One call at a time for each account, 40 tries in 10 minutes. The relay stops at `TURN_GB` in 31 days, and for one account after 8 hours in a day |
+| Calls | Two people, or up to 8 in a group. One call at a time for each account and each group, 40 tries in 10 minutes. The relay stops at `TURN_GB` in 31 days, and for one account after 8 hours in a day |
 | Stories per person at one time | 30 |
 | Notes on a wall | 50 |
 | A sealed letter | Up to about ten years |

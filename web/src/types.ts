@@ -35,7 +35,7 @@ export interface Content {
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
   sticker?: StickerId;
   game?: Game;
-  call?: { how: CallHow; seconds: number };
+  call?: { how: CallHow; seconds: number; people?: number }; // people: sirf group ki call, kitne log aaye
   album?: string;     // sirf photo aur tasveer wali video: ek sath bheji hui, ek grid mein dikhti hain
 }
 export interface Reaction { from: string; emoji: string }
@@ -191,8 +191,14 @@ export type CallEvent = { type: 'call'; id: string } & (
   | { what: 'signal'; n: number; cid: string; box: string; key?: string }
   | { what: 'taken'; seat: string }
   | { what: 'end'; why: string });
+/** Group ki chalti call. v barhta rehta hai: purani khabar nayi ko nahi mitati. n: kaun baad mein aaya. */
+export interface RoomState { chat: string; id: string; v: number; by: string; at: number; folk: { u: string; seat: string; n: number }[]; ring: { u: string; left: number }[]; got?: number } // got: yeh khabar kab mili
+export interface RoomSignal extends Sealed { type: 'room-signal'; chat: string; id: string; from: string; seat: string; toSeat: string; n: number }
 export type ServerEvent =
   | CallEvent
+  | ({ type: 'room' } & RoomState)
+  | { type: 'rooms'; list: RoomState[] }
+  | RoomSignal
   | { type: 'members' }
   | { type: 'announcement'; announcement: Announcement | null }
   | { type: 'stories' }

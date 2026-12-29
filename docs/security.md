@@ -100,7 +100,9 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | The sound of a call | Encrypted between the two devices (WebRTC, DTLS-SRTP). It never passes through the Enclave server. The keys are checked with fingerprints that travel locked like a message, so nobody in between can listen or take someone's place |
 | Internet addresses | A direct call shows the two people's internet addresses to each other, which says roughly where they are. Nothing is shown before someone answers. If the server has a relay, **Settings > Privacy > Hide my internet address in calls** always sends your side through it |
 | Cloudflare | Helps each device find its own address, for every call. If the server has the relay and a direct connection is not possible, the locked sound goes through it. Cloudflare then sees the two addresses, when, and how much. It gets no names and cannot listen |
-| Who called whom | **Visible to the server** while the call lasts, and only kept in memory. The line in the chat, with the length of the call, is a locked message like any other |
+| A group call | Every two people in it have their own encrypted connection. No server mixes the sound or could listen to it. If someone's security key has changed, you are not connected to that person until you accept the new key |
+| Internet addresses in a group call | Your contacts in the call can see yours, as in a call between two. If the server has a relay, members who are **not** your contacts, or whom you blocked, are connected to you only through it and see no address. **Without a relay**, members who are not your contacts do see it, and someone you blocked is not connected to you at all |
+| Who called whom, and who is in a group's call | **Visible to the server** while the call lasts, and only kept in memory. The members of the group see who is in it. The line in the chat, with the length of the call, is a locked message like any other |
 | How much the relay was used | **Visible to the server**: one number for each day, for everyone together, kept for 31 days |
 
 ### Groups, polls and games

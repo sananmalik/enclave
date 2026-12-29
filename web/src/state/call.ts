@@ -6,8 +6,7 @@
 // Uthane se pehle kisi ka internet ka pata doosre ko nahi jata. Rasta toote to hamesha jawab dene wala hi naya offer bhejta hai: dono aik sath nahi takrate.
 import { create } from 'zustand';
 import * as crypt from '../lib/crypto';
-import { buzzing, hideAddress } from '../lib/local';
-import { canBuzz } from '../lib/haptic';
+import { hideAddress } from '../lib/local';
 import { line } from '../lib/line';
 import { stopPlayer } from '../lib/media';
 import { heat, isMine, isRough, stillRough, type Tally } from '../lib/signal';
@@ -21,6 +20,7 @@ import { dropRecording, finishRecording, pauseRecording, record, useMeter } from
 import { blockedBy, directId, isOwn, peerOf, personName } from './select';
 import { get, myself, useApp } from './store';
 import { say } from './sync';
+import { awake, canCall, hear, isRelayed, level, localNetwork, nap, napped, noMic, openMic, ringOnce, ringTone, shut, speakThrough, statsOf, thin, type Ear } from './voice';
 
 /** calling: ghanti bhej rahe hain. ringing: wahan baj rahi hai. joining: utha li, jur rahe hain. again: rasta toota, dobara. */
 export type Stage = 'calling' | 'ringing' | 'incoming' | 'joining' | 'on' | 'again' | 'over';
@@ -36,21 +36,28 @@ export interface Call {
   broke: boolean;   // jur na saki ya toot gayi: report ka mauqa
   again: boolean;   // khatam, magar dobara call ya message ka mauqa
   weak: Weak;
+  folk: readonly Mate[] | null; // group ki call: baqi log. null: do logon ki
 }
+/** ringing: ghanti ja rahi hai. apart: us se rasta nahi bana. */
+export interface Mate { who: string; stage: 'ringing' | 'joining' | 'on' | 'again' | 'apart'; hushed: boolean; rough: boolean }
+/** Group ki call (room.ts) chal rahi ho to yehi button us ke kaam aate hain. */
+export interface Crowd {
+  answer(): Promise<void>; hangUp(): void; drop(): void; quiet(): void; toggleMute(): void; laugh(): void;
+  pickMic(id: string): void; pickSpeaker(id: string): void; own(): number; loudest(): number;
+}
+export const crowd: { it: Crowd | null } = { it: null };
 /** Awaz kat rahi hai: mere internet se, dost ke, ya pata nahi (line). */
 export type Weak = '' | 'me' | 'them' | 'line';
 export interface Gear { id: string; label: string }
 export const useCall = create(() => ({ call: null as Call | null, mics: [] as Gear[], speakers: [] as Gear[], mic: '', speaker: '' }));
 export const nowCall = () => useCall.getState().call;
 
-const VOICE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const BEAT = 20_000;
 const JOIN = 30_000;  // itni der mein na jure to nahi jurega
 const LOST = 45_000;  // toota hua rasta itni der dhoondte hain
 const RETRY = 5000;
 const FRESH = 44 * 60_000; // relay ki ijazat ghante bhar ki hai: us se pehle nayi
 
-interface Ear { from: MediaStreamAudioSourceNode; node: AnalyserNode; data: Uint8Array<ArrayBuffer> }
 interface Wire {
   id: string; seat: string; chat: string; who: string; out: boolean;
   rang: boolean;             // server ne ghanti qubool kar li
@@ -80,7 +87,6 @@ let clearing = 0;
 
 const patch = (w: Wire, change: Partial<Call>) => useCall.setState((s) => (s.call?.id === w.id ? { call: { ...s.call, ...change } } : s));
 export const shrink = (small: boolean) => useCall.setState((s) => (s.call && s.call.stage !== 'over' ? { call: { ...s.call, small } } : s));
-export const canCall = () => 'RTCPeerConnection' in window && !!navigator.mediaDevices?.getUserMedia;
 
 function open(id: string, chat: string, who: string, out: boolean): Wire {
   clearTimeout(clearing);
@@ -93,7 +99,7 @@ function open(id: string, chat: string, who: string, out: boolean): Wire {
   };
   wire = w;
   line.busy = true;
-  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '', tip: '', laugh: 0, broke: false, again: false, weak: '' } });
+  useCall.setState({ call: { id, chat, who, out, stage: out ? 'calling' : 'incoming', since: 0, muted: false, hushed: false, small: false, note: '', tip: '', laugh: 0, broke: false, again: false, weak: '', folk: null } });
   w.timer = window.setInterval(() => watch(w), 1000);
   setTimeout(() => { if (wire === w) warm(); }, 450); // dabba khul chuka, ghanti baj rahi hai
   return w;
@@ -107,38 +113,39 @@ function warm() {
 }
 function sing(w: Wire, name: Tune | null) {
   w.hush();
-  w.hush = name ? tune(name, name === 'ring' ? () => { if (buzzing.get() && canBuzz()) navigator.vibrate([420, 180, 420]); } : undefined) : () => {};
+  w.hush = name === 'ring' ? ringTone() : name ? tune(name) : () => {};
 }
 
 // ---------- mic aur speaker ----------
 async function listen(w: Wire, deviceId?: string) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...VOICE, ...(deviceId && { deviceId: { exact: deviceId } }) } });
-  if (wire !== w) { for (const t of stream.getTracks()) t.stop(); return false; }
+  const stream = await openMic(deviceId);
+  if (wire !== w) { shut(stream); return false; }
   const [track] = stream.getAudioTracks();
   const old = w.stream;
   w.stream = stream;
   track!.enabled = !nowCall()?.muted;
   track!.onended = () => { if (wire === w && w.stream === stream) void listen(w).catch(() => {}); }; // headset nikal gaya: jo mic bacha hai
   await w.pc?.getSenders().find((s) => s.track?.kind === 'audio' || !s.track)?.replaceTrack(track!);
-  for (const t of old?.getTracks() ?? []) { t.onended = null; t.stop(); }
+  shut(old);
   w.mouth?.from.disconnect();
   w.mouth = hear(stream);
   useCall.setState({ mic: track!.getSettings().deviceId ?? '' });
   void gears();
   return true;
 }
-async function gears() {
+export async function gears() {
   const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
   const list = (kind: MediaDeviceKind) => all.filter((d) => d.kind === kind && d.label && d.deviceId !== 'communications').map((d) => ({ id: d.deviceId, label: d.label.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/, '') }));
   useCall.setState({ mics: list('audioinput'), speakers: 'setSinkId' in HTMLMediaElement.prototype ? list('audiooutput') : [] });
 }
-const noMic = (e: unknown) => toast((e as Error)?.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Microphone access is blocked. Allow it in your phone or browser settings.');
-export function pickMic(id: string) { const w = wire; if (w) listen(w, id).catch(noMic); }
+export function pickMic(id: string) { if (crowd.it) return crowd.it.pickMic(id); const w = wire; if (w) listen(w, id).catch(noMic); }
 export function pickSpeaker(id: string) {
+  if (crowd.it) return crowd.it.pickSpeaker(id);
   const w = wire;
-  if (w) (w.audio as HTMLAudioElement & { setSinkId(id: string): Promise<void> }).setSinkId(id).then(() => useCall.setState({ speaker: id }), () => toast('This speaker cannot be used right now.'));
+  if (w) speakThrough(w.audio, id).then(() => useCall.setState({ speaker: id }), () => toast('This speaker cannot be used right now.'));
 }
 export function toggleMute() {
+  if (crowd.it) return crowd.it.toggleMute();
   const w = wire;
   const call = nowCall();
   if (!w || !call) return;
@@ -149,32 +156,16 @@ export function toggleMute() {
 }
 /** Hansi: dono ke kirdaar hanste hain. Seedhi doosri app ko, server ke baghair. */
 export function sendLaugh() {
+  if (crowd.it) return crowd.it.laugh();
   const call = nowCall();
   if (!wire || call?.stage !== 'on' || Date.now() - call.laugh < 700) return;
   patch(wire, { laugh: Date.now() });
   whisper(wire, { laugh: true });
 }
 function whisper(w: Wire, what: { mute: boolean } | { bye: true } | { laugh: true } | { weak: boolean }) { if (w.side?.readyState === 'open') w.side.send(JSON.stringify(what)); }
-/** Sirf naap: yeh awaz kahin nahi bajti. */
-function hear(stream: MediaStream): Ear | null {
-  try {
-    const node = sound().createAnalyser();
-    node.fftSize = 512;
-    const from = sound().createMediaStreamSource(stream);
-    from.connect(node);
-    return { from, node, data: new Uint8Array(node.fftSize) };
-  } catch { return null; } // dhaaga nahi hilta, awaz phir bhi aati jati hai
-}
 /** Is waqt kaun kitna ooncha bol raha hai, 0 se 1. Sirf tab poochein jab chehra saamne ho. */
-export const loudness = () => level(wire?.ear);
-export const ownLoudness = () => (nowCall()?.muted ? 0 : level(wire?.mouth));
-function level(ear: Ear | null | undefined) {
-  if (!ear) return 0;
-  ear.node.getByteTimeDomainData(ear.data);
-  let sum = 0;
-  for (const v of ear.data) sum += (v - 128) ** 2;
-  return Math.min(1, Math.sqrt(sum / ear.data.length) / 26);
-}
+export const loudness = () => (crowd.it ? crowd.it.loudest() : level(wire?.ear));
+export const ownLoudness = () => (nowCall()?.muted ? 0 : crowd.it ? crowd.it.own() : level(wire?.mouth));
 
 // ---------- ghanti ----------
 const seal = (w: Wire, content: object, cid = crypt.randomId()) =>
@@ -184,7 +175,7 @@ export async function startCall(chatId: string) {
   const s = get();
   const chat = s.chats.get(chatId);
   const already = nowCall();
-  if (already && already.stage !== 'over') return shrink(false);
+  if (already && already.stage !== 'over') return already.chat === chatId ? shrink(false) : void toast('You are already on a call.');
   if (!chat || chat.kind !== 'direct' || isOwn(chatId) || blockedBy(s, chat) || !s.people.get(peerOf(s, chat))?.friend) return;
   if (!canCall()) return toast('Calls do not work in this browser.');
   sound(); // dabate hi: baad mein browser ijazat nahi deta
@@ -236,6 +227,7 @@ export function callCame(e: CallEvent) {
 }
 function rang(e: Extract<CallEvent, { what: 'ring' }>) {
   const s = get();
+  if (crowd.it) return; // group ki call mein: server ne bulane wale ko "masroof" bata diya
   const p = s.people.get(e.from);
   if (!s.me || !p?.friend || p.keyChanged || e.chat !== directId(s.me.username, e.from) || e.cid !== e.id || !canCall()) return;
   if (crypt.unseal(e, { from: e.from, chat: e.chat }, p.shared)?.kind !== 'ring') return; // server ki banayi hui, dost ki nahi
@@ -245,16 +237,10 @@ function rang(e: Extract<CallEvent, { what: 'ring' }>) {
   const w = open(e.id, e.chat, e.from, false);
   w.began = Date.now() - 45_000 + e.left;
   void notifyBrowser('call', personName(s, e.from), 'Incoming voice call').then((shown) => { if (shown) say({ got: `call:${e.id}` }); });
-  // Kayi tabs khuli hon to aik hi bajti hai.
-  if (!navigator.locks) return sing(w, 'ring');
-  void navigator.locks.request('enclave-ring', { ifAvailable: true }, (lock) => (!lock || wire !== w || nowCall()?.stage !== 'incoming' ? undefined : new Promise<void>((done) => {
-    sing(w, 'ring');
-    const stop = w.hush;
-    w.hush = () => { stop(); done(); };
-  }))).catch(() => {});
+  ringOnce(() => wire === w && nowCall()?.stage === 'incoming', (stop) => { w.hush(); w.hush = stop; });
 }
 /** Ghanti chup, magar call baqi: Escape ya phone ka back. */
-export function silence() { if (wire && nowCall()?.stage === 'incoming') { sing(wire, null); navigator.vibrate?.(0); } shrink(true); }
+export function silence() { if (crowd.it) crowd.it.quiet(); else if (wire && nowCall()?.stage === 'incoming') { sing(wire, null); navigator.vibrate?.(0); } shrink(true); }
 
 /** Escape, back, ya neeche wala teer: ghanti chup, baat patti mein, khatam shuda band. */
 export function putDown() {
@@ -264,6 +250,7 @@ export function putDown() {
 }
 
 export async function answer() {
+  if (crowd.it) return crowd.it.answer();
   const w = wire;
   if (!w || w.out || nowCall()?.stage !== 'incoming') return;
   sound();
@@ -328,28 +315,16 @@ function turned(w: Wire, state: RTCPeerConnectionState) {
     w.tally = null;
     const first = !nowCall()?.since;
     patch(w, { stage: 'on', ...(first && { since: Date.now(), tip: '' }) });
-    if (first) { sing(w, 'on'); void thin(w); awake(); }
+    if (first) { sing(w, 'on'); void thin(w.pc); awake(talking); }
     void relayUsed(w);
   } else if (state === 'failed' || state === 'disconnected') {
     w.troubled ||= Date.now();
     if (state === 'failed') mend(w);
   }
 }
-/** Voice ko is se zyada nahi chahiye. */
-async function thin(w: Wire) {
-  const sender = w.pc?.getSenders().find((s) => s.track?.kind === 'audio');
-  const p = sender?.getParameters();
-  if (!sender || !p?.encodings?.length) return;
-  p.encodings[0]!.maxBitrate = 40_000;
-  await sender.setParameters(p).catch(() => {});
-}
 async function relayUsed(w: Wire) {
-  const all = await w.pc?.getStats().catch(() => null);
-  if (!all || wire !== w) return;
-  const by = new Map<string, Record<string, unknown>>();
-  all.forEach((r: { id: string }) => by.set(r.id, r as unknown as Record<string, unknown>));
-  const pair = [...by.values()].find((r) => r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded');
-  w.relayed = [pair?.localCandidateId, pair?.remoteCandidateId].some((id) => by.get(String(id))?.candidateType === 'relay');
+  const by = await statsOf(w.pc);
+  if (by && wire === w) w.relayed = isRelayed(by);
 }
 
 type Word = { sdp?: { type: 'offer' | 'answer'; sdp: string }; turn?: number; ice?: RTCIceCandidateInit[]; again?: true };
@@ -413,16 +388,10 @@ function mend(w: Wire) {
   w.tried = Date.now();
   if (w.out) post(w, { again: true }); else w.jobs = w.jobs.then(() => (wire === w ? restart(w) : undefined)).catch((e: unknown) => { console.error(e); });
 }
-/** Naya Chrome public website ko usi Wi-Fi ke doosre device se jurne se pehle poochta hai. Jawab na mile to call chup chaap atki rehti hai: bata do.
- *  Dono mein se aik ki ijazat kaafi hai, aur der se mile to bhi call lag jati hai. */
+/** Dono mein se aik ki ijazat kaafi hai, aur der se mile to bhi call lag jati hai. */
 async function advise(w: Wire) {
-  const { permissions } = navigator;
-  for (const name of ['local-network', 'local-network-access']) { // pehla naam naye Chrome ka
-    const state = await permissions?.query({ name: name as PermissionName }).then((p) => p.state, () => null);
-    if (!state) continue;
-    if (state !== 'granted') patch(w, { tip: state === 'denied' ? 'Your browser blocks devices on your network. Allow "Local network" in this site\'s settings, then call again.' : 'If your browser asks about devices on your local network, choose Allow.' });
-    return;
-  }
+  const state = await localNetwork();
+  if (state) patch(w, { tip: state === 'denied' ? 'Your browser blocks devices on your network. Allow "Local network" in this site\'s settings, then call again.' : 'If your browser asks about devices on your local network, choose Allow.' });
 }
 /** Har second: khamosh ghanti, na jurne wali call, toota rasta, aur server ko "main hoon". */
 function watch(w: Wire) {
@@ -514,6 +483,7 @@ const tell = (w: Wire, why: string): Promise<unknown> => {
   return go().catch(() => new Promise((next) => { setTimeout(next, 1500); }).then(go).catch(() => {}));
 };
 export function hangUp() {
+  if (crowd.it) return crowd.it.hangUp();
   const w = wire;
   const call = nowCall();
   if (!w || !call) return;
@@ -529,15 +499,14 @@ function drop(w: Wire) {
   clearInterval(w.timer);
   clearTimeout(w.finding);
   w.hush();
-  if (w.stream) for (const t of w.stream.getTracks()) { t.onended = null; t.stop(); }
+  shut(w.stream);
   w.ear?.from.disconnect();
   w.mouth?.from.disconnect();
   w.audio.pause();
   w.audio.srcObject = null;
   const { pc } = w;
   if (pc) { pc.onconnectionstatechange = pc.onicecandidate = pc.ontrack = null; setTimeout(() => pc.close(), 400); }
-  void lamp?.release().catch(() => {});
-  lamp = null;
+  nap();
 }
 /** how: quiet = koi wajah batane ki zaroorat nahi. mine: maine band ki. log: chat mein kya likhna hai. */
 function finish(w: Wire, how: string, note = '', mine = false, log?: CallHow) {
@@ -582,20 +551,15 @@ export async function sendNote() {
 
 /** Log out: chup chaap, chat mein kuch likhe baghair. */
 export function dropCall() {
+  crowd.it?.drop();
   if (wire) { whisper(wire, { bye: true }); if (wire.rang) void tell(wire, wire.out && !nowCall()?.since ? 'cancelled' : 'ended'); drop(wire); }
   useCall.setState({ call: null });
 }
 
 // ---------- screen, safha, aur network ----------
-let lamp: { release(): Promise<void> } | null = null;
-/** Baat ke dauran screen khud band na ho: kuch phones us ke sath mic bhi rok dete hain. */
-function awake() {
-  const lock = (navigator as { wakeLock?: { request(kind: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
-  if (document.hidden || lamp || !nowCall()?.since) return;
-  lock?.request('screen').then((l) => { if (wire) lamp = l; else void l.release(); }, () => {});
-}
+const talking = () => !!wire && !!nowCall()?.since;
 export function watchCalls() {
-  document.addEventListener('visibilitychange', () => { if (document.hidden) lamp = null; else awake(); }); // chhupte hi browser khud chhor deta hai
+  document.addEventListener('visibilitychange', () => { if (document.hidden) napped(); else awake(talking); });
   const moved = () => setTimeout(() => { const w = wire; if (w && nowCall()?.since) { w.tried = 0; w.troubled ||= Date.now(); mend(w); void settle(w); } }, 400);
   addEventListener('online', moved);
   const { connection } = navigator as { connection?: EventTarget & { type?: string } };

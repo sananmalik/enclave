@@ -11,6 +11,7 @@ import { contacts, directId, tintOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Button, Face, Icon, IconButton } from '../ui/basics';
 import { YardSky } from '../ui/Ghost';
+import { Groups, OnNow } from './RoomBar';
 
 /** Jin ko call ho sakti hai, jaagne wale pehle. Jis ki chabi badli ho us se pehle tasdeeq. */
 export const callable = (s: ReturnType<typeof get>) => contacts(s).filter((p) => !p.keyChanged && s.chats.has(directId(s.me!.username, p.username)))
@@ -94,11 +95,13 @@ export function Calls({ head, wide }: { head: ReactNode; wide: boolean }) {
     <div id="calls" className="calls">
       {head}
       {wide && friends.length > 0 && <section className="hilltop" aria-label="Who can talk now"><YardSky /><CallFolk /><i className="hilltop-ground" /></section>}
+      <OnNow />
       {knocks.length > 0 && <section className="knocks" aria-label="Missed calls">{knocks.map((t) => <Knock key={t.chat} talk={t} />)}</section>}
       <div className="call-cols">{week.length > 0 && <section aria-label="This week"><div className="w-title"><h3>This week</h3>{count > 0 && <span>{count} {count === 1 ? 'call' : 'calls'}, {spanText(seconds)}</span>}</div>
         <div className="call-rows">{week.map((t) => <Line key={t.chat} who={t.who} talk={t} />)}</div></section>}
       {others.length > 0 && <section aria-label="Friends"><div className="w-title"><h3>{week.length ? 'Other friends' : 'Friends'}</h3></div>
-        <div className="call-rows">{others.map((p) => <Line key={p.username} who={p.username} />)}</div></section>}</div>
+        <div className="call-rows">{others.map((p) => <Line key={p.username} who={p.username} />)}</div></section>}
+        <Groups /></div>
       {!friends.length && !talks.length && <p className="empty">Add a friend to call them here.</p>}
     </div>
   );

@@ -26,6 +26,7 @@ import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, t
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { gameNews } from './games';
 import { callCame, dropCall } from './call';
+import { forgetRooms, roomCame, roomsCame, signalCame } from './room';
 import { covering } from './callplace';
 import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
@@ -583,6 +584,9 @@ function onEvent(e: ServerEvent) {
   if (!s.me) return;
   if (e.type === 'stories') return void loadStories();
   if (e.type === 'things') return thingsAt(e.n);
+  if (e.type === 'room') { if (e.ring.some((x) => x.u === s.me!.username)) seen(); return roomCame(e); }
+  if (e.type === 'rooms') return roomsCame(e.list);
+  if (e.type === 'room-signal') return signalCame(e);
   if (e.type === 'call') { if (e.what === 'ring') seen(); return callCame(e); }
   if (e.type === 'announcement') return set({ server: { ...s.server, announcement: e.announcement } });
   if (e.type === 'note') return noteCame(e.note);
@@ -753,6 +757,7 @@ export function signOut(gone = false) {
   set({ locked: false, lockOn: false });
   clearTimeout(retryTimer);
   dropCall();
+  forgetRooms();
   dropRecording();
   stopPlayer();
   forgetList(own);

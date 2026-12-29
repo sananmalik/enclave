@@ -17,6 +17,7 @@ import { createLogs, faultText, KEEP_DAYS, MOST_BLOCKS, netOf, readNet } from '.
 import { createMailer, isEmail, maskEmail, tidyEmail } from './mail.js';
 import { changed, createPortal } from './portal.js';
 import { createCalls } from './calls.js';
+import { createRooms } from './rooms.js';
 import { createRelay } from './relay.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 import { createUpdates, version } from './updates.js';
@@ -445,7 +446,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const dead = new Set(); // push service ne yeh pate band kar diye: browser inhein dobara laye to naya mangein
   let refusedAt = 0;
   /** Jis baat ki khabar deni hai woh ab bhi baqi hai? why: chat, 'requests', 'join:<chat>', ya 'call:<id>'. */
-  const waiting = (username, why) => why === 'requests' || (why.startsWith('call:') && calls.ringing(why.slice(5))) || !!(why.startsWith('join:')
+  const waiting = (username, why) => why === 'requests' || (why.startsWith('call:') && (calls.ringing(why.slice(5)) || rooms.ringing(why.slice(5), username))) || !!(why.startsWith('join:')
     ? q('SELECT 1 FROM group_requests WHERE chat = ? LIMIT 1').get(why.slice(5))
     : q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent AND NOT gone LIMIT 1').get(why, username, username));
   /** why na ho to yeh Settings ka test hai. Jawab: 'ok', 'gone', inkaar ka number, ya 'later' (dobara koshish hogi). */
@@ -503,15 +504,22 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     write: (text) => safely(() => q("INSERT OR REPLACE INTO meta VALUES ('relay', ?)").run(text)),
     log: (text) => report('warning', 'calls', text),
   });
+  const sealTo = (body, to) => { const { cid, box } = checkSealed(body); return { cid, box, key: keyFor(body.keys, to) ?? fail(400, 'bad_request') }; };
   const calls = createCalls({
     relay, limit, fail, wait: turn.wait, now: turn.now,
     push: (username, data) => push(username, data), there: (username) => sockets.has(username), friends: (x, y) => areFriends(x, y),
     wake: (username, why) => wake(username, 'call', why), // chat khamosh (mute) ho to bhi call aati hai
-    seal: (body, to) => { const { cid, box } = checkSealed(body); return { cid, box, key: keyFor(body.keys, to) ?? fail(400, 'bad_request') }; },
+    seal: sealTo,
+    changed: () => stir(), away: (username) => rooms.has(username),
+  });
+  const rooms = createRooms({
+    relay, limit, fail, wait: turn.wait, now: turn.now, seal: sealTo, push: (username, data) => push(username, data), members: (chat) => usersIn(chat), busy: (username) => calls.has(username),
+    wake: (username, chat, why) => wake(username, chat, why), // group ki ghanti: chat khamosh (mute) ho to nahi
     changed: () => stir(),
   });
 
   // ---------- helpers ----------
+  const ringNow = (username) => calls.now(username) ?? rooms.now(username);
   const clientIp = (req) => {
     const fwd = trustProxy && req.headers['x-forwarded-for'];
     return netOf(fwd ? fwd.split(',').at(-1).trim() : req.socket.remoteAddress);
@@ -834,6 +842,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   safely(() => dropFiles(together(() => q("SELECT * FROM chats WHERE kind = 'group' AND (owner IS NULL OR id NOT IN (SELECT chat FROM chat_members))").all().flatMap((c) => passOn(c)))));
   const eraseUser = (username) => {
     calls.leave(username);
+    rooms.leave(username);
     const affected = visibleTo(username);
     dropFiles(together(() => {
       const files = q(`SELECT id FROM files WHERE owner = ?1 OR chat IN
@@ -1169,7 +1178,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts, hideTyping: !!me.no_typing,
           ...(mailer.on && !brief && { email: me.email }), // na ho to app email ka zikr nahi karti
         },
-        ...(renew && !res && { renew }), ...(brief ? { call: calls.now(me.username) } : { relay: relay.on }),
+        ...(renew && !res && { renew }), ...(brief ? { call: ringNow(me.username) } : { relay: relay.on }),
         ttlDays: limits.now.messageDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
         canInvite: rankOf(me) >= RANK.admin || setting('join') === 'open',
         reports: reportsFor(me).length, bugs: { ...bugs.newsOf(me.username), waiting: rankOf(me) < RANK.admin ? 0 : bugs.counts().fresh }, announcement: brief ? null : announcement(),
@@ -1619,7 +1628,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/call-road': ({ me, body }) => calls.road(me.username, body),
     'POST /api/call-end': ({ me, body }) => calls.end(me.username, body),
     /** Notification banane wala hissa (sw.js) dekhta rehta hai ke ghanti ab bhi baj rahi hai. */
-    'GET /api/call-now': ({ me }) => ({ call: calls.now(me.username) }),
+    'GET /api/call-now': ({ me }) => ({ call: ringNow(me.username) }),
+
+    // ---------- group calls (rooms.js) ----------
+    'POST /api/room-join'({ me, body }) {
+      const chat = requireChat(me, body.chat);
+      if (chat.kind !== 'group') fail(404, 'no_chat');
+      return rooms.join(me.username, chat.id, body, !chat.announce || runsGroup(chat, me.username));
+    },
+    'POST /api/room-signal': ({ me, body }) => rooms.signal(me.username, body),
+    'POST /api/room-beat': ({ me, body }) => rooms.beat(me.username, body),
+    'POST /api/room-road': ({ me, body }) => rooms.road(me.username, body),
+    'POST /api/room-ring': ({ me, body }) => rooms.ring(me.username, body),
+    'POST /api/room-hush': ({ me, body }) => rooms.hush(me.username, body),
+    'POST /api/room-leave': ({ me, body }) => rooms.out(me.username, body),
 
     'POST /api/read'({ me, body }) {
       const chat = requireChat(me, body.chat);
@@ -1699,6 +1721,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       for (const u of before) if (!wanted.includes(u)) q('DELETE FROM chat_members WHERE chat = ? AND username = ?').run(id, u);
       for (const u of wanted) q('DELETE FROM group_requests WHERE chat = ? AND username = ?').run(id, u);
       for (const u of new Set([...before, ...wanted])) push(u, { type: 'chats' });
+      rooms.check(id); // nikala gaya shakhs group ki call mein ho to wahan se bhi
       return { ok: true };
     },
 
@@ -1758,6 +1781,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         q('UPDATE chats SET admins = ? WHERE id = ?').run(JSON.stringify(adminsOf(chat).filter((a) => a !== me.username)), chat.id);
       }
       for (const u of users) push(u, { type: 'chats' });
+      rooms.check(chat.id);
       return { ok: true };
     },
 
@@ -1955,7 +1979,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         invites: q('SELECT hash, inviter, expires FROM invites WHERE expires > ? ORDER BY expires DESC').all(Date.now()).map((i) => ({ id: inviteId(i.hash), by: i.inviter, expires: i.expires })),
         started: startedAt, node: process.versions.node,
         backup: last, backupDays, backingUp: !!backup, backupFailed, logDays: LOG_DAYS, messageDays: limits.now.messageDays,
-        calls: { now: calls.count(), ...relay.state(), used: Math.round(relay.state().used / (10 * MB)) * 10 * MB },
+        calls: { now: calls.count() + rooms.count(), ...relay.state(), used: Math.round(relay.state().used / (10 * MB)) * 10 * MB },
         mail: mailer.on ? { ...mailed(), daily: mailer.daily, monthly: mailer.monthly, failed: mailer.failed() } : null,
         log: q('SELECT * FROM admin_log ORDER BY id DESC LIMIT 8').all(), logins: logs.latest(8),
         alerts: logs.alerts(), faults: logs.faults(), blocks: logs.blocks(), keepDays: KEEP_DAYS, myIp: clientIp(req),
@@ -2456,7 +2480,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // Chhoti requests bhi isi khule raste se: phone ke internet par har naya connection 3, 4 chakkar (kabhi poora second) leta hai.
   const LIVE = ['me', 'messages', 'files', 'storage', 'send', 'read', 'react', 'vote', 'edit', 'edits', 'delete', 'hide', 'clear', 'pin', 'open', 'timer', 'schedule', 'scheduled', 'unschedule',
     'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'things', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete', 'walls', 'wall', 'note', 'note-mark', 'note-delete',
-    'call-ring', 'call-answer', 'call-signal', 'call-beat', 'call-road', 'call-end'];
+    'call-ring', 'call-answer', 'call-signal', 'call-beat', 'call-road', 'call-end', 'room-join', 'room-signal', 'room-beat', 'room-road', 'room-ring', 'room-hush', 'room-leave'];
   const HELLO = JSON.stringify({ type: 'hello', calls: LIVE });
   const answer = async (ws, req, m) => {
     let status = 200, data;
@@ -2515,7 +2539,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           return;
         }
         if (!ws.acks) ws.unsure.clear();
-        if (m.calls === true) { for (const said of calls.missed(name)) ws.send(JSON.stringify(said)); return; } // app abhi juri: baj rahi ghanti, ya chhoote hue signal
+        if (m.calls === true) { for (const said of [...calls.missed(name), ...rooms.missed(name)]) ws.send(JSON.stringify(said)); return; } // app abhi juri: baj rahi ghanti, ya chhoote hue signal
         if (m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
         if (Number.isSafeInteger(m.id) && typeof m.path === 'string' && (m.body === undefined || isObject(m.body))) return void answer(ws, req, m);
         // App peeche gayi: connection thori der rehta hai taake wapsi foran ho, magar "online" nahi, aur notification push se jati hai.
@@ -2565,6 +2589,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     clearInterval(counter);
     clearInterval(knocker);
     calls.stop();
+    rooms.stop();
     monitor.stop();
     clearTimeout(stirring?.timer);
     safely(countDay);
@@ -2574,7 +2599,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, relay: relay.on, calls, messageDays: limits.now.messageDays, monitor, crashed: (e) => logs.server('error', 'server', `CRASHED: ${faultText(e)}`, 0), close };
+  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, relay: relay.on, calls, rooms, messageDays: limits.now.messageDays, monitor, crashed: (e) => logs.server('error', 'server', `CRASHED: ${faultText(e)}`, 0), close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
