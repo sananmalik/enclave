@@ -364,6 +364,7 @@ The first account is the owner of the server. On a computer, open **Settings > A
 
 ## Good to know
 
+- **What a new visitor sees.** Someone who opens your address for the first time sees a page about Enclave, and gets to the login page from there. Invite links and people who have used it before go straight to the app. The page is at `/welcome`, and there is nothing to set up.
 - **A forgotten password.** With [email](#email) set up, people set a new one themselves, and old messages open again on a device they have used before. Without email, or for an account without an address, the admin can only remove the account and send a new invite, and the old messages are lost. The admin cannot reset a password in either case.
 - **Verify your contacts.** Tap the name at the top of a chat, open "Verify security code" and compare the code in person or on a call. If it matches, tap "mark as verified". A lock appears next to their name, and it disappears if their key ever changes.
 - **See where you are logged in.** Settings > Security lists every login, and can log out one device or all the others. Logins made before this version show "Logged in earlier".

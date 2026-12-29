@@ -15,6 +15,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - [Privacy controls](#privacy-controls)
 - [Characters and looks](#characters-and-looks)
 - [On every device](#on-every-device)
+- [For someone new](#for-someone-new)
 - [Your account](#your-account)
 - [For whoever runs the server](#for-whoever-runs-the-server)
 - [What it does not do](#what-it-does-not-do)
@@ -33,7 +34,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 ## Voice calls
 
-<img src="images/call.webp" alt="Three phones: a call coming in, a call that is on, and the same call as a bar above the chat">
+<img src="images/calls.webp" alt="The Calls page: five friends who can talk now, a missed call with Later and Call, and the calls of this week">
 
 - Call a contact with the phone button at the top of the chat, or from **Calls** in the menu. End-to-end encrypted, and directly from one device to the other when their networks allow it
 - **Calls** shows who can talk now, the calls you missed, and how much you talked with each friend this week. Your device works this out from the messages in your chats
@@ -50,6 +51,8 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - With Enclave closed, a call arrives as a notification with **Open** and **Decline**. A web app cannot ring on the full screen like a phone call, and on an iPhone a call can stop when the screen locks. [A call does not connect](devices.md#a-call-does-not-connect) has help
 
 ### In a group
+
+<img src="images/group-call.webp" alt="A call with six people in a circle around a lantern, each with a can on a string, next to the list of chats">
 
 - Start a call with the phone button at the top of a group. Up to 8 people can talk at once, end-to-end encrypted like every other call
 - A group of up to 8 rings for everyone. In a larger group nobody is disturbed: the call shows in the chat, and you ring the people you want with **Ring someone**
@@ -160,6 +163,12 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - An About page with the installed version and whether a newer one is out
 - Report a problem from Settings: choose the part of the app, write what went wrong, and add a screenshot if you like. You can hide names and faces in it first, and you see exactly which device details are sent. The answer of the team appears under **My reports**
 - If the app itself stops working, its screen has **Send report**. It shows exactly what is sent, the error and the version, and nothing is sent unless you press it
+
+## For someone new
+
+- A visitor who has never used Enclave in that browser first sees a page that shows what it is, with real screens of the app, and buttons to start
+- It has a message to try out: write something, and see what the server would get. That happens only on the page, and nothing is sent
+- Whoever has used Enclave there before, has it installed, or follows an invite link goes straight to the app. The page stays at `/welcome` for everyone
 
 ## Your account
 

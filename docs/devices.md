@@ -2,7 +2,7 @@
 
 [Documentation](README.md) / Phones and computers
 
-<img src="images/tour-phone.webp" alt="Five phones with Stories, the Wall, the home screen with friends under an evening sky, a chat in dark mode and a photo story">
+<img src="images/tour-devices.webp" alt="The home screen on a computer, and on two phones in light and dark mode">
 
 - [Installing Enclave](#installing-enclave)
 - [Finding your way](#finding-your-way)
@@ -23,13 +23,15 @@ Enclave installs from the browser. There is no app store and no file to download
 | **iPhone and iPad** (iOS 16.4 or later) | Safari | Tap Share, then Add to Home Screen. Open Enclave from there |
 | **Windows, Mac, Linux** | Chrome or Edge | Choose Install, or simply use it in the browser |
 
+If a page about Enclave opens first, choose **Open Enclave** there to reach the login page. It is only for a browser that has never used Enclave.
+
 Then log in, and turn notifications on in **Settings > Notifications**.
 
 ## Finding your way
 
 | You want | On a computer | On a phone |
 |---|---|---|
-| Chats, Stories and Wall | The menu at the left | The menu at the bottom |
+| Chats, Stories, Calls and Wall | The menu at the left | The menu at the bottom |
 | A new contact, a new group, or a message to yourself | **+** in the menu | **+** in the menu |
 | Settings and your profile | Your own character, at the bottom of the menu | Your own character, at the top right |
 | Search | The search box, or `Ctrl K` from anywhere | The search button above your chats |
@@ -42,7 +44,7 @@ Then log in, and turn notifications on in **Settings > Notifications**.
 | To | Do this |
 |---|---|
 | Go back from a chat | Slide right from the left edge or from the bar at the top |
-| Switch between Chats, Stories and Wall | Slide left or right |
+| Switch between Chats, Stories, Calls and Wall | Slide left or right |
 | Go back one step in Settings | Slide right |
 | Close a sheet at the bottom | Flick it down |
 | Refresh the chat list | Pull it down |
