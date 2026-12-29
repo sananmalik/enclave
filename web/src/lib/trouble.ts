@@ -20,8 +20,6 @@ export function noteError(e: unknown) {
   if (e === null || e === undefined || harmless(e)) return;
   last = { line: plainError(e), at: Date.now() };
 }
-/** Pehle se saaf ki hui line (tooti hui app se). */
-export const noteLast = (line: string) => { if (line) last = { line: line.slice(0, 400), at: Date.now() }; };
 export const lastError = (now = Date.now()) => (last && now - last.at < KEEP ? last.line : '');
 export function watchErrors() {
   addEventListener('error', (e) => { if (e.error) noteError(e.error); });

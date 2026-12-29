@@ -1,6 +1,7 @@
-import { Component, type ReactNode } from 'react';
+import { Component, useState, type ReactNode } from 'react';
 import { noteError, plainError } from '../lib/trouble';
-import { reportCrash } from '../state/report';
+import { api } from '../lib/net';
+import { get } from '../state/store';
 
 interface Props {
   children: ReactNode;
@@ -10,21 +11,36 @@ interface Props {
   of?: unknown;
 }
 /** Code mein ghalti ho to khali safed screen ke bajaye bahar nikalne ka raasta. Messages server par mehfooz rehte hain. */
-export class Boundary extends Component<Props, { broken: boolean }> {
-  override state = { broken: false };
-  private line = '';
-  static getDerivedStateFromError() { return { broken: true }; }
-  override componentDidCatch(e: unknown) { this.line = plainError(e); noteError(e); }
+export class Boundary extends Component<Props, { broken: boolean; line: string }> {
+  override state = { broken: false, line: '' };
+  static getDerivedStateFromError(e: unknown) { return { broken: true, line: plainError(e) }; }
+  override componentDidCatch(e: unknown) { noteError(e); }
   override componentDidUpdate(was: Props) { if (this.state.broken && was.of !== this.props.of) this.setState({ broken: false }); }
   override render() {
     if (!this.state.broken) return this.props.children;
     if (this.props.instead !== undefined) return this.props.instead;
     return (
-      <div className="boot" role="alert">
+      <div className="boot crashed" role="alert">
         <p>Something went wrong. Your messages are safe.</p>
         <button className="primary" onClick={() => location.reload()}>Reload Enclave</button>
-        <button className="link" onClick={() => reportCrash(this.line)}>Reload and report it</button>
+        {get().me && <Tell line={this.state.line} />}
       </div>
     );
   }
+}
+
+/** Sirf dabane par jata hai, aur sirf woh jo yahan likha hai. */
+function Tell({ line }: { line: string }) {
+  const [state, setState] = useState<'' | 'going' | 'sent' | 'failed'>('');
+  const send = async () => {
+    setState('going');
+    try { await api('crash', { error: line.slice(0, 300), version: __VERSION__ }); setState('sent'); } catch { setState('failed'); }
+  };
+  if (state === 'sent') return <p className="crash-sent" role="status">Report sent. Thank you.</p>;
+  return (
+    <>
+      <button id="crash-send" className="crash-send" disabled={state === 'going'} onClick={() => void send()}>{state === 'going' ? 'Sending' : state === 'failed' ? 'Try again' : 'Send report'}</button>
+      <div className="crash-what">{state === 'failed' && <p role="status">The report could not be sent.</p>}<p>Only this is sent to the people who run this server, without your name:</p><code>{line}<br />Enclave {__VERSION__}</code></div>
+    </>
+  );
 }

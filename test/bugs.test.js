@@ -65,7 +65,7 @@ test('report jati hai: sirf likhne wala aur team dekhte hain, moderator aur doos
     const { rows, total, names } = await c.call('admin-bugs');
     assert.deepEqual([total, rows[0].username, rows[0].text, rows[0].picture, names.sara], [1, 'sara', mine.text, true, 'sara']);
     assert.equal((await c.call(`admin-bug-picture?id=${sent.id}`)).data, JPEG.toString('base64'));
-    assert.deepEqual((await c.call('admin')).bugs, { fresh: 1, doing: 0 });
+    assert.deepEqual((await c.call('admin')).bugs, { fresh: 1, doing: 0, crashes: 0 });
     assert.equal((await c.news()).waiting, 1);
   }
   assert.equal((await moin.call('admin')).bugs, null);
@@ -97,7 +97,7 @@ test('jawab: main dekh raha hoon, theek ho gayi, aur likhne wale ko khud pata ch
   assert.equal((await adam.call('bug-take', { id, on: true })).status, 200);
   assert.equal((await sara.mine())[0].state, 'doing');
   assert.equal((await sara.news()).news, 0); // sirf dekhna shuru kiya: ghanti nahi
-  assert.deepEqual((await boss.call('admin')).bugs, { fresh: 0, doing: 1 });
+  assert.deepEqual((await boss.call('admin')).bugs, { fresh: 0, doing: 1, crashes: 0 });
   assert.equal((await boss.call('admin-bugs')).rows[0].taken, 'adam');
   assert.equal((await boss.call('bug-take', { id, on: 1 })).status, 400);
 
@@ -169,6 +169,85 @@ test('role chala jaye to us ki pakri hui report phir sab ke liye nayi hai', asyn
   assert.equal(app.db.prepare("SELECT state FROM bugs WHERE username = 'sara'").get().state, 'fixed'); // jo khatam hui woh wohi rehti hai
 });
 
+test('aik hi masla: reports jurti hain, aik jawab sab ko, aur pehli mite to doosri us ki jagah', async () => {
+  app.attempts.clear();
+  assert.equal((await boss.call('role', { username: 'adam', role: 'admin' })).status, 200);
+  await adam.open();
+  await sara.call('bugs-seen', {});
+  const all = async (query = '') => (await boss.call(`admin-bugs${query}`)).rows;
+  const [one, two, three] = [(await omar.bug({ text: 'Zoom is broken' })).id, (await sara.bug({ text: 'Cannot zoom a photo', picture: JPEG.toString('base64') })).id, (await omar.bug({ text: 'ZOOM again' })).id];
+  for (const [id, to, status, error] of [[one, one, 400, 'same_bug'], [9999, one, 404, 'no_bug'], [one, 9999, 404, 'no_bug']]) { const r = await boss.call('bug-join', { id, to }); assert.deepEqual([r.status, r.error], [status, error]); }
+  for (const c of [sara, moin]) assert.equal((await c.call('bug-join', { id: two, to: one })).status, 403);
+  await adam.call('bug-take', { id: one, on: true });
+  assert.equal((await boss.call('bug-join', { id: two, to: one })).status, 200);
+  assert.equal((await boss.call('bug-join', { id: three, to: two })).status, 200); // juri hui se jora: asal pehli hi hai
+  assert.equal((await boss.call('bug-join', { id: three, to: two })).error, 'same_bug');
+  const [row] = await all('?q=zoom');
+  assert.deepEqual([(await all('?q=zoom')).length, row.id, row.more.map((m) => [m.id, m.username, m.picture])], [1, one, [[two, 'sara', true], [three, 'omar', false]]]);
+  assert.deepEqual((await all('?q=cannot')).map((r) => r.id), [one]); // juri hui ke lafz se bhi milti hai
+  assert.equal((await sara.mine()).find((m) => m.id === two).state, 'doing');
+  assert.equal((await sara.news()).news, 0); // abhi koi jawab nahi: ghanti nahi
+  assert.ok(!('same' in (await sara.mine())[0]) && !JSON.stringify(await sara.mine()).includes('omar')); // aur kis ne bheji, yeh likhne wale ko nahi
+
+  const { fresh } = (await boss.call('admin')).bugs;
+  assert.equal((await adam.call('bug-answer', { id: two, state: 'fixed', reply: 'Update the app' })).status, 200); // kisi aik par: sab par
+  for (const [c, id] of [[sara, two], [omar, one], [omar, three]]) { const m = (await c.mine()).find((x) => x.id === id); assert.deepEqual([m.state, m.reply, m.news], ['fixed', 'Update the app', true]); }
+  assert.equal((await boss.call('admin')).bugs.fresh, fresh);
+
+  const late = (await sara.bug({ text: 'Zoom does nothing' })).id; // theek ho chuki se jori: jawab foran
+  await sara.call('bugs-seen', {});
+  await boss.call('bug-join', { id: late, to: one });
+  assert.deepEqual([(await sara.mine())[0].reply, (await sara.news()).news], ['Update the app', 1]);
+  assert.equal((await boss.call('bug-join', { id: late, to: null })).status, 200);
+  assert.deepEqual((await all('?state=done&q=zoom')).map((r) => [r.id, r.more.length]), [[late, 0], [one, 2]]);
+
+  await omar.call('bug-delete', { id: one });
+  assert.deepEqual((await all('?state=done&q=again')).map((r) => [r.id, r.more.map((m) => m.id)]), [[two, [three]]]);
+  assert.equal((await boss.call('bug-join', { id: two, to: three })).error, 'same_bug'); // apni hi juri hui se nahi jurti
+  assert.deepEqual((await all('?state=all&q=again')).map((r) => r.id), [two]);
+  await omar.call('bug-delete', { id: three });
+  await sara.call('bug-delete', { id: two });
+  await sara.call('bug-delete', { id: late });
+
+  app.attempts.clear();
+  const zain = await join2('zain'); // account mita: us se juri doosron ki report bachi rahe
+  const [his, hers, his2] = [(await zain.bug()).id, (await sara.bug()).id, (await zain.bug()).id];
+  for (const id of [hers, his2]) assert.equal((await boss.call('bug-join', { id, to: his })).status, 200);
+  assert.equal((await boss.call('remove', { username: 'zain' })).status, 200);
+  const left = (await all()).filter((r) => [his, hers, his2].includes(r.id));
+  assert.deepEqual(left.map((r) => [r.id, r.more.length]), [[hers, 0]]);
+  await sara.call('bug-delete', { id: hers });
+});
+
+test('tooti hui app: aik ghalti aik qatar, bhejne wale ka naam kahin nahi', async () => {
+  app.attempts.clear();
+  const crash = (c, error, version = '7.1.0') => c.call('crash', { error, version, username: 'sara', text: 'x' });
+  const rows = async () => (await boss.call('admin-crashes')).rows;
+  for (const [error, version] of [['', '7'], ['  ', '7'], [7, '7'], ['x', ''], ['x', null], ['x'.repeat(301), '7'], ['x', '7'.repeat(21)]]) { app.attempts.clear(); assert.equal((await crash(sara, error, version)).error, 'bad_request'); }
+  app.attempts.clear();
+  assert.equal((await crash(new Client(), 'x')).status, 401);
+  for (let i = 0; i < 3; i++) for (const c of [sara, omar]) assert.equal((await crash(c, 'TypeError: a\nb (app.js:8:12)')).status, 200);
+  await crash(omar, 'RangeError: c (app.js:9:1)', '7.2.0');
+  const [range, type] = await rows();
+  assert.deepEqual([type.error, type.version, type.n, type.fixed, type.back, range.n], ['TypeError: a b (app.js:8:12)', '7.1.0', 6, null, false, 1]);
+  assert.ok(!/sara|omar/.test(JSON.stringify(app.db.prepare('SELECT * FROM crashes').all())));
+  assert.equal((await boss.call('admin')).bugs.crashes, 2);
+  for (const c of [sara, moin]) for (const [path, body] of [['admin-crashes'], ['crash-fixed', { id: type.id, on: true }], ['crash-delete', { id: type.id }]]) assert.equal((await c.call(path, body)).status, 403);
+  assert.equal((await boss.call('crash-fixed', { id: type.id, on: true })).status, 200);
+  assert.equal((await boss.call('crash-fixed', { id: 9999, on: true })).error, 'no_crash');
+  assert.equal((await boss.call('admin')).bugs.crashes, 1);
+  assert.equal((await rows()).at(-1).id, type.id); // theek wali neeche
+  await crash(omar, 'TypeError: a b (app.js:8:12)', '7.3.0'); // phir aayi
+  assert.deepEqual((await rows()).filter((r) => r.back).map((r) => [r.id, r.n, r.version, r.fixed]), [[type.id, 7, '7.3.0', null]]);
+  app.attempts.clear();
+  for (let i = 0; i < 10; i++) await crash(sara, 'x');
+  assert.equal((await crash(sara, 'x')).error, 'too_many');
+  for (let i = 0; i < 205; i++) { app.attempts.clear(); await crash(sara, `y${i}`); }
+  assert.equal((await rows()).length, 200);
+  await boss.call('crash-delete', { id: (await rows())[0].id });
+  assert.equal((await rows()).length, 199);
+});
+
 test('hadden: din ki 10, aur aik waqt mein 50', async () => {
   app.attempts.clear();
   for (let i = 0; i < 10; i++) assert.equal((await omar.bug()).status, 200);
@@ -189,6 +268,7 @@ test('sirf apni report mitti hai, tasveer samet; 90 din baad khatam shuda khud; 
   app.sweep();
   assert.equal(n("SELECT COUNT(*) n FROM bugs WHERE username = 'sara'"), 0);
   assert.equal(n('SELECT COUNT(*) n FROM bug_pictures'), 0);
+  assert.equal(n('SELECT COUNT(*) n FROM crashes'), 0);
   assert.equal(n("SELECT COUNT(*) n FROM bugs WHERE username = 'omar'"), 50); // jo khuli hain woh rehti hain
   app.db.prepare("DELETE FROM users WHERE username = 'omar'").run();
   assert.equal(n('SELECT COUNT(*) n FROM bugs'), 0);

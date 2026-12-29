@@ -171,7 +171,8 @@ export const FILES: Record<string, string> = { accounts: 'Accounts', account: 'O
 const DID: Record<string, (l: LogLine) => string> = {
   note: () => 'wrote a note about', 'note-gone': () => 'deleted a note about', 'cancel-invite': () => 'cancelled an invite link',
   suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about',
-  'bug-fixed': () => 'marked a problem as fixed, reported by', 'bug-closed': () => 'closed a problem, reported by', 'bug-again': () => 'opened a problem again, reported by', 'bug-reply': () => 'answered a problem, reported by', remove: () => 'deleted the account',
+  'bug-fixed': () => 'marked a problem as fixed, reported by', 'bug-closed': () => 'closed a problem, reported by', 'bug-again': () => 'opened a problem again, reported by', 'bug-reply': () => 'answered a problem, reported by', 'bug-join': () => 'put a problem together with another, reported by', 'bug-apart': () => 'separated a problem again, reported by',
+  'crash-fixed': () => 'marked a crash as fixed', 'crash-again': () => 'opened a crash again', 'crash-delete': () => 'deleted a crash', remove: () => 'deleted the account',
   'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
   announce: () => 'published an announcement', 'announce-end': () => 'removed the announcement', backup: () => 'started a backup', settings: () => 'changed a limit of the server', export: () => 'downloaded a file',
   'block-ip': () => 'blocked an internet address', 'unblock-ip': () => 'unblocked an internet address', seen: (l) => (l.target ? 'marked an alert as seen, about' : 'marked an alert as seen'), 'show-email': () => 'opened the email address of',

@@ -23,7 +23,6 @@ import { watchRooms } from './state/room';
 import { get, set } from './state/store';
 import type { FreshList } from './types';
 import { heardElsewhere, openFromOutside, setWanted, signOut, start, watchConnection, groupLink, watchLogin } from './state/sync';
-import { afterCrash } from './state/report';
 import { watchTheme } from './state/theme';
 import { Boundary } from './ui/Boundary';
 import { watchInstall } from './ui/Install';
@@ -120,7 +119,6 @@ async function enter(code = '') {
     await crypt.ready;
     await start(early);
     linkWhileSignedIn(code);
-    afterCrash();
   } catch (e) {
     if (codeOf(e) === 'signed_out') signOut();
     else {

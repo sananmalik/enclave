@@ -70,6 +70,10 @@ export function useDeeds() {
       });
       return ok;
     },
+    /** to: kis report wala masla hai. null: phir se alag. */
+    bugJoin: (id: number, to: number | null) => run(async () => { await api('bug-join', { id, to }); return to === null ? 'It is a report of its own again.' : 'Put together. One answer now goes to everyone who reported it.'; }),
+    crashFixed: (id: number, on: boolean) => run(async () => { await api('crash-fixed', { id, on }); return on ? 'Marked as fixed. If it happens again, it comes back here.' : 'It is open again.'; }),
+    crashDelete: (id: number) => run(async () => { await api('crash-delete', { id }); return 'The crash is deleted.'; }),
     dismiss: (id: number) => run(async () => { await api('dismiss', { id }); return 'The report is dismissed.'; }),
   };
 }

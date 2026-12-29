@@ -39,7 +39,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - **Calls** shows who can talk now, the calls you missed, and how much you talked with each friend this week. Your device works this out from the messages in your chats
 - Both of you are on the screen, with a string between two cans that moves with your voices. Press **Smile** and both characters laugh
 - No answer? Leave a **voice note** from the same screen
-- Press a friend in **Calls** to see all your calls with them: which day, how long, and who called
+- Press a friend in **Calls** to see all your calls with them: which day, how long, and who called. Delete one of them, or **Clear all**. They also disappear from your chat, on all your devices, and your friend keeps their own
 - When the sound breaks up, the call tells you whose internet is weak, yours or your friend's
 - Not now? **Later** declines the call, tells your friend when you will call back, and reminds you while Enclave is open
 - On a computer the call opens inside the app, where the chat is. The menu and the list stay in use. **Chat** puts the call above and the messages below it
@@ -159,6 +159,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - See how much space saved chats and files take on the device, and clear them. A list shows which chats use the most, and one chat can be cleared from the device on its own
 - An About page with the installed version and whether a newer one is out
 - Report a problem from Settings: choose the part of the app, write what went wrong, and add a screenshot if you like. You can hide names and faces in it first, and you see exactly which device details are sent. The answer of the team appears under **My reports**
+- If the app itself stops working, its screen has **Send report**. It shows exactly what is sent, the error and the version, and nothing is sent unless you press it
 
 ## Your account
 
@@ -182,7 +183,8 @@ These need [email to be set up](server.md#email) on the server.
 - Every account in a table to search, filter and sort, with your own columns and saved views, with the profile photos you can already see in your chats
 - Three roles: the owner, admins and moderators. Nobody can act on someone with the same role or a higher one
 - Reports, with the choices next to them and a mark that shows who is already looking at one
-- Problems with the app that people report, with their screenshot and device details. Answer them, mark them as fixed or close them, and the person is told in the app
+- Problems with the app that people report, with their screenshot and device details. Answer them, mark them as fixed or close them, and the person is told in the app. Put reports about the same problem together, and one answer goes to everyone who wrote one
+- Crashes that people sent, one entry for each error with how often it happened. One that comes back after it was fixed is marked
 - A page for each account, with its logins, reports, notes and history
 - Light and dark, and a sidebar that folds away
 - Notes about an account that only the team sees
