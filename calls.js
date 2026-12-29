@@ -1,7 +1,7 @@
 // Awaz ki call: ghanti, jawab, aur do logon ke darmiyan raste ki baat pohanchana. Awaz khud yahan se nahi guzarti.
 // Raste ki baat (signal) message ki tarah lock hoti hai: server na parh sakta hai, na beech mein apna rasta daal sakta hai.
 // Sab kuch sirf yaad mein: kis ne kis ko kab call ki, yeh kahin nahi likha jata.
-import { RENEW, STUN } from './relay.js';
+import { createRoads } from './relay.js';
 
 const RING = 45_000;      // itni der ghanti
 const NUDGE = [15_000, 30_000]; // phone band ho to notification dobara
@@ -12,8 +12,8 @@ const MAX_SIGNAL = 40_000;
 const ENDS = new Set(['ended', 'declined', 'cancelled', 'failed']);
 const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{22}$/.test(v);
 
-/** push: us shakhs ke khule apps ko. there: us ka koi app khula hai. friends: ab bhi baat kar sakte hain. seal: lock shuda dabba jaancho. */
-export function createCalls({ relay, push, there, wake, friends, seal, limit, fail, changed = () => {}, now = Date.now, wait = 2500 }) {
+/** push: us shakhs ke khule apps ko. there: us ka koi app khula hai. friends: ab bhi baat kar sakte hain. seal: lock shuda dabba jaancho. away: kisi group ki call mein hai. */
+export function createCalls({ relay, push, there, wake, friends, seal, limit, fail, away = () => false, changed = () => {}, now = Date.now, wait = 2500 }) {
   const calls = new Map(); // id -> call
   const at = new Map();    // username -> call: aik waqt mein aik
 
@@ -23,21 +23,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
   const seated = (me, { id, seat }) => { const c = mineOf(me, id); return c.on && c.seats[me] === seat ? c : fail(404, 'call_over'); };
   const ring = (c) => ({ type: 'call', what: 'ring', id: c.id, chat: c.chat, from: c.by, ...c.word, left: Math.max(0, c.at + RING - now()) });
 
-  /** Relay ki ijazat ghanti ke sath hi mangwa lete hain, taake jawab dete hi tayar ho. */
-  const openRoad = (c) => {
-    c.asked = now();
-    c.road = relay.open(c.by, c.to).then((road) => {
-      if (road) c.roads.push(road);
-      if (road && c.over) void relay.close(road);
-      return road;
-    });
-  };
-  const roadOf = async (c) => {
-    let timer;
-    const road = await Promise.race([c.road, new Promise((go) => { timer = setTimeout(go, wait, null); })]);
-    clearTimeout(timer);
-    return { servers: road?.servers ?? STUN, relay: !!road };
-  };
+  const roads = createRoads({ relay, now, wait }); // ijazat ghanti ke sath hi mangwa lete hain, taake jawab dete hi tayar ho
   /** Jitni der ijazat thi utni der gino. */
   const count = (c) => {
     if (!c.on || !c.roads.length) return;
@@ -48,10 +34,9 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
   const end = (c, why) => {
     if (c.over) return;
     count(c);
-    c.over = true;
     calls.delete(c.id);
     for (const u of [c.by, c.to]) if (at.get(u) === c) at.delete(u);
-    for (const road of c.roads) void relay.close(road);
+    roads.close(c);
     for (const u of [c.by, c.to]) push(u, { type: 'call', what: 'end', id: c.id, why });
     changed();
   };
@@ -70,7 +55,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
   timer.unref();
 
   return {
-    tick, count: () => calls.size,
+    tick, count: () => calls.size, has: (me) => at.has(me),
     ringing: (id) => { const c = calls.get(id); return !!c && !c.on; },
     /** Mujhe abhi kaun bula raha hai: notification banane wale hisse ko. */
     now(me) { const c = at.get(me); return c && c.to === me && !c.on ? { id: c.id, chat: c.chat, from: c.by, ts: c.at } : null; },
@@ -96,13 +81,13 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       const mine = at.get(me);
       const theirs = at.get(to);
       if (mine && mine === theirs && mine.by === to && !mine.on) fail(409, 'calling_you', { id: mine.id }); // dono ne aik sath dabaya
-      if (mine) fail(409, 'in_call');
-      if (theirs) fail(409, 'busy');
-      const c = { id, chat, by: me, to, at: now(), word, on: 0, seats: { [me]: seat }, heard: {}, mail: { [me]: [], [to]: [] }, n: 0, roads: [], nudged: 0 };
+      if (mine || away(me)) fail(409, 'in_call');
+      if (theirs || away(to)) fail(409, 'busy');
+      const c = { id, chat, by: me, to, at: now(), word, on: 0, seats: { [me]: seat }, heard: {}, mail: { [me]: [], [to]: [] }, n: 0, roads: [], over: false, nudged: 0 };
       calls.set(id, c);
       at.set(me, c);
       at.set(to, c);
-      openRoad(c);
+      roads.open(c, me, to);
       push(to, ring(c));
       wake(to, `call:${id}`);
       changed();
@@ -117,14 +102,14 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
         c.seats[me] = seat;
         c.heard = { [c.by]: c.on, [me]: c.on };
         push(me, { type: 'call', what: 'taken', id, seat });
-        const road = await roadOf(c);
+        const road = await roads.of(c);
         if (c.over) fail(404, 'call_over');
         const said = { type: 'call', what: 'answer', id, n: ++c.n, road };
         c.mail[c.by].push(said);
         push(c.by, said);
         changed();
       }
-      return { road: await roadOf(c) };
+      return { road: await roads.of(c) };
     },
     signal(me, body) {
       const c = seated(me, body);
@@ -143,8 +128,8 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
     /** Rasta dobara banana ho, ya ijazat purani ho gayi ho. */
     async road(me, body) {
       const c = seated(me, body);
-      if (now() - c.asked > RENEW) { count(c); openRoad(c); }
-      return { road: await roadOf(c) };
+      if (roads.old(c)) { count(c); roads.open(c, c.by, c.to); }
+      return { road: await roads.of(c) };
     },
     /** Ghanti ke dauran bulaya gaya shakhs kisi bhi device se mana kar sakta hai; warna sirf woh tab jo call mein hai. */
     end(me, { id, seat, why }) {

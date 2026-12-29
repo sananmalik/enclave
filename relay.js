@@ -92,11 +92,11 @@ export function createRelay({ key = '', token = '', account = '', usage = '', gb
     },
     /** Call khatam: ijazat foran wapas, muddat ka intezar nahi. */
     close: ({ name }) => post(`${API}/${encodeURIComponent(key)}/credentials/${encodeURIComponent(name)}/revoke`, token).then(() => {}, () => {}), // na ho to ghante mein khud khatam
-    /** Itne second in dono ne ijazat ke sath baat ki. */
-    spent(seconds, usernames) {
+    /** Itne second in logon ne ijazat ke sath baat ki. lines: kitne jore, har aik ki awaz alag jati hai. */
+    spent(seconds, usernames, lines = 1) {
       const day = dayOf(now());
-      kept.days[day] = (kept.days[day] ?? 0) + seconds * VOICE;
-      since += seconds * VOICE;
+      kept.days[day] = (kept.days[day] ?? 0) + seconds * VOICE * lines;
+      since += seconds * VOICE * lines;
       for (const u of usernames) people.set(u, { day, seconds: spoke(u) + seconds });
       if (people.size > 5000) for (const [u, p] of people) if (p.day !== day) people.delete(u);
       write(JSON.stringify(kept));
@@ -104,5 +104,28 @@ export function createRelay({ key = '', token = '', account = '', usage = '', gb
     /** busy: call chal rahi hai. Warna din mein chand dafa kaafi hai. */
     look: (busy) => (measured && now() - checked >= (busy ? EVERY : 36 * EVERY) ? check() : null),
     state: () => ({ on, used: used(), most, measured, checked: kept.real?.at ?? null, failed }),
+  };
+}
+
+/** Ijazat mangwana, us ka intezar, aur wapas karna. x: call, ya group call mein aik shakhs: { roads: [], over: false }. */
+export function createRoads({ relay, now, wait }) {
+  return {
+    open(x, ...usernames) {
+      x.asked = now();
+      x.road = relay.open(...usernames).then((road) => {
+        if (road) x.roads.push(road);
+        if (road && x.over) void relay.close(road);
+        return road;
+      });
+    },
+    /** Cloudflare der kare to us ke baghair chalo. */
+    async of(x) {
+      let timer;
+      const road = await Promise.race([x.road, new Promise((go) => { timer = setTimeout(go, wait, null); })]);
+      clearTimeout(timer);
+      return { servers: road?.servers ?? STUN, relay: !!road };
+    },
+    old: (x) => now() - x.asked > RENEW,
+    close(x) { x.over = true; for (const road of x.roads) void relay.close(road); },
   };
 }

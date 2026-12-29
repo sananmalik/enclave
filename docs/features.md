@@ -49,6 +49,16 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Every call leaves a line in the chat with how long it was. Tap it to call again
 - With Enclave closed, a call arrives as a notification with **Open** and **Decline**. A web app cannot ring on the full screen like a phone call, and on an iPhone a call can stop when the screen locks. [A call does not connect](devices.md#a-call-does-not-connect) has help
 
+### In a group
+
+- Start a call with the phone button at the top of a group. Up to 8 people can talk at once, end-to-end encrypted like every other call
+- A group of up to 8 rings for everyone. In a larger group nobody is disturbed: the call shows in the chat, and you ring the people you want with **Ring someone**
+- Not there when it rang? **Join** stays at the top of the chat for as long as the call goes on. The chat list and **Calls** show it too
+- Everyone sits in a circle around a lantern, each with a can on a string. The string of whoever speaks moves, and the lantern glows in their colour. People who are still being rung are asleep
+- You see who is muted and whose connection is weak
+- Come and go as you like. The call goes on without you, and ends when the last person leaves
+- A muted group does not ring. In a group where only admins can write, only admins can start a call, and everyone can join
+
 ## Photos, videos and files
 
 - Up to 25 MB each, with progress, time left and cancel
@@ -195,6 +205,6 @@ These need [email to be set up](server.md#email) on the server.
 
 ## What it does not do
 
-- **No video calls and no group calls.** Voice calls are between two people.
+- **No video calls.** Calls are voice only, with up to 8 people in a group.
 - **No way back to old messages without one of your devices.** With a code from your email you can always set a new password. The messages are locked with a key that only your devices have, so on a phone or browser you have never used before, the account starts with empty chats.
 - **No forward secrecy.** See the [known limits](security.md#known-limits).

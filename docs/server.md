@@ -252,7 +252,7 @@ Resend's free plan allows 100 a day and 3,000 a month. The server counts them an
 
 Voice calls work without any setup: the two devices connect directly. On some networks, often mobile internet, that is not possible, and the app says "Could not connect". A relay solves it. Enclave can use [Cloudflare's](https://developers.cloudflare.com/realtime/turn/). It passes on the locked sound and cannot listen.
 
-Cloudflare gives 1,000 GB a month free, then charges $0.05 for each GB, and it asks for a payment method before you can use it. **It has no fixed limit of its own, so Enclave has one:** at 800 GB in 31 days the server stops giving out the relay. Direct calls go on. A voice call through the relay uses well under 0.1 GB an hour.
+Cloudflare gives 1,000 GB a month free, then charges $0.05 for each GB, and it asks for a payment method before you can use it. **It has no fixed limit of its own, so Enclave has one:** at 800 GB in 31 days the server stops giving out the relay. Direct calls go on. A voice call through the relay uses well under 0.1 GB an hour. In a group call every two people have their own connection, so 4 people count as 6 calls and 8 people as 28. Two members who are not contacts always use the relay when there is one.
 
 1. In the Cloudflare dashboard, open **Realtime > TURN Server** and create a TURN key. Keep the page with its id and its API token open.
 2. So that the server can count with Cloudflare's own numbers, create an API token under **Manage Account > Account API Tokens** with only the permission **Account Analytics: Read**, and copy your account id. Without this the server uses its own estimate, which counts every call as if it used the relay.

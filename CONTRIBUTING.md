@@ -37,6 +37,7 @@ db.js            Database tables and upgrades from older versions
 backup.js        Daily backups
 push.js          Notifications
 calls.js         Ringing, answering and the locked signals of a call
+rooms.js         The same for a call in a group
 relay.js         Permission for Cloudflare's relay, and its limit
 mail.js          Emails with codes. Their pictures are in mail/
 portal.js        Lists and numbers for the admin portal

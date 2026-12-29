@@ -49,7 +49,9 @@ export function checked(c: unknown, from = ''): Content | null {
   } else if (kind === 'call') {
     const v = c.call;
     const how = isObject(v) ? HOWS.find((h) => h === v.how) : undefined;
-    return how ? { kind, text: '', call: { how, seconds: how === 'ended' ? Math.max(0, Math.min(86_400, Math.round(number((v as Loose).seconds)))) : 0 } } : null;
+    if (!how) return null;
+    const people = Math.round(number((v as Loose).people));
+    return { kind, text: '', call: { how, seconds: how === 'ended' ? Math.max(0, Math.min(86_400, Math.round(number((v as Loose).seconds)))) : 0, ...(people > 1 && people < 100 && { people }) } };
   } else if (kind === 'game') {
     game = readGame(c.game, from);
     if (!game) return null;

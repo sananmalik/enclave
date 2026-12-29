@@ -63,11 +63,11 @@ function pull(b: Spring, to: Body, dt: number) {
   for (const [p, v] of [['x', 'vx'], ['y', 'vy'], ['s', 'vs']] as const) { b[v] += ((to[p] - b[p]) * 150 - b[v] * 17) * dt; b[p] += b[v] * dt; }
   return Math.abs(b.vx) + Math.abs(b.vy) + Math.abs(to.x - b.x) + Math.abs(to.y - b.y);
 }
-type Point = [x: number, y: number];
+export type Point = [x: number, y: number];
 const N = 44;
 const slant = (p: Point, q: Point) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 57.3 - 90;
 /** Nuqton se guzarti narm lakeer. */
-function curve(pts: readonly Point[]) {
+export function curve(pts: readonly Point[]) {
   let d = `M${pts[0]![0].toFixed(1)} ${pts[0]![1].toFixed(1)}`;
   for (let i = 1; i < pts.length - 1; i++) {
     const [x, y] = pts[i]!, [nx, ny] = pts[i + 1]!;
@@ -76,7 +76,7 @@ function curve(pts: readonly Point[]) {
   const end = pts.at(-1)!;
   return `${d}L${end[0].toFixed(1)} ${end[1].toFixed(1)}`;
 }
-const Cup = ({ at, k }: { at: Ref<SVGGElement>; k: number }) => (
+export const Cup = ({ at, k }: { at?: Ref<SVGGElement>; k: number }) => (
   <g ref={at} className={`cup k${k}`}><path className="tin" d="M-15-19h30l-3.500 32q-.6 5-5.500 5h-12q-4.900 0-5.500-5z" /><path className="rib" d="M-12.500-5h25M-11.300 5h22.600" /><rect className="rim" x="-18" y="-24" width="36" height="8" rx="4" /></g>
 );
 

@@ -90,7 +90,7 @@ async function describe() {
   const missed = await lastCall();
   if (data.call) {
     await noteCall(data.call);
-    return [{ tag: 'call', title: known.get(data.call.chat)?.name ?? names.get(data.call.from) ?? 'Enclave', body: 'Incoming voice call', ring: true, call: data.call }];
+    return [{ tag: 'call', title: known.get(data.call.chat)?.name ?? names.get(data.call.from) ?? 'Enclave', body: data.call.group ? 'Incoming group call' : 'Incoming voice call', ring: true, call: data.call }];
   }
   await quietCall(); // ghanti ab nahi baj rahi
   const list = data.chats.filter((c) => c.unread && c.last && !known.get(c.id)?.muted).map((c) => {
@@ -128,7 +128,7 @@ async function announce() {
   const tested = await test().catch(() => null);
   const list = tested ? [tested] : await describe().catch(() => []) ?? [];
   if (!list.length) list.push({ tag: 'enclave', title: 'Enclave', body: 'New message', ring: true });
-  for (const n of list.reverse()) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: n.ring, icon: '/icon-192.png', data: n.call ? { call: n.call.id } : n.tag,
+  for (const n of list.reverse()) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: n.ring, icon: '/icon-192.png', data: n.call ? { call: n.call.id, group: !!n.call.group } : n.tag,
     ...(n.call && { requireInteraction: true, vibrate: [420, 180, 420, 900, 420, 180, 420], actions: [{ action: 'answer', title: 'Open' }, { action: 'decline', title: 'Decline' }] }) });
   return list.find((n) => n.call)?.call;
 }
@@ -150,7 +150,7 @@ self.addEventListener('pushsubscriptionchange', (e) => e.waitUntil((async () => 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const { data } = e.notification;
-  if (e.action === 'decline') return e.waitUntil(fetch('/api/call-end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: data.call, why: 'declined' }) }).catch(() => {}));
+  if (e.action === 'decline') return e.waitUntil(fetch(data.group ? '/api/room-hush' : '/api/call-end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: data.call, why: 'declined' }) }).catch(() => {}));
   const tag = typeof data === 'string' ? data : 'call';
   e.waitUntil((async () => {
     const [open] = await self.clients.matchAll({ type: 'window' });

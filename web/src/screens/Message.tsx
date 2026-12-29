@@ -7,6 +7,7 @@ import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { goToQuoted, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
 import { startCall } from '../state/call';
+import { startRoom } from '../state/room';
 import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, set, useApp, useMe } from '../state/store';
@@ -176,12 +177,14 @@ function Spoiler({ children }: { children: React.ReactNode }) {
 /** Call ka nishan. Dabane par wapas call. */
 const CALLED = { ended: ['Voice call', 'Voice call'], missed: ['No answer', 'Missed voice call'], declined: ['Declined', 'Declined'], failed: ['Could not connect', 'Could not connect'] } as const;
 function CallLine({ item, mine }: { item: Item; mine: boolean }) {
-  const { how, seconds } = item.content!.call!;
+  const { how, seconds, people } = item.content!.call!;
   const missed = how === 'missed' && !mine;
+  const group = item.chat.startsWith('g:');
+  const said = group && how === 'missed' && mine ? 'No one joined' : CALLED[how][mine ? 0 : 1];
   return (
-    <Button className={`call-said${missed ? ' missed' : ''}`} aria-label={`${CALLED[how][mine ? 0 : 1]}${seconds ? `, ${spokenFor(seconds)}` : ''}. Call ${mine ? 'again' : 'back'}`} onClick={() => void startCall(item.chat)}>
+    <Button className={`call-said${missed ? ' missed' : ''}`} aria-label={`${said}${seconds ? `, ${spokenFor(seconds)}` : ''}${people ? `, ${people} people` : ''}. ${group ? 'Start a new call' : `Call ${mine ? 'again' : 'back'}`}`} onClick={() => (group ? startRoom(item.chat) : void startCall(item.chat))}>
       <i><Icon name={how === 'ended' ? 'call' : 'hang'} /></i>
-      <span><strong>{CALLED[how][mine ? 0 : 1]}</strong><small>{seconds ? spokenFor(seconds) : mine ? 'Tap to call again' : 'Tap to call back'}</small></span>
+      <span><strong>{said}</strong><small>{seconds ? `${spokenFor(seconds)}${people ? `, ${people} people` : ''}` : group ? 'Tap to start a new call' : mine ? 'Tap to call again' : 'Tap to call back'}</small></span>
     </Button>
   );
 }

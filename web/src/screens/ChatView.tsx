@@ -8,6 +8,7 @@ import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { CallButton } from '../dialogs/Call';
+import { RoomBar } from './RoomBar';
 import { goBack, slideBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, faceOf, groupTints, isAsleep, isOwn, readTints, isLit, newKeyIn, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
@@ -64,6 +65,7 @@ export function ChatView({ chat }: { chat: Chat }) {
           <Button id="accept-key" className="quiet" onClick={() => acceptKey(doubt)}>I checked, accept the new key</Button>
         </div>
       )}
+      {chat.kind === 'group' && <RoomBar chat={chat.id} />}
       {chat.asking.length > 0 && <AskBar chat={chat} />}
       {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed || quiet} />}
       <Messages chat={chat} />

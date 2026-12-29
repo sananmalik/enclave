@@ -1,51 +1,33 @@
 // Call ka kamra: dono kirdaar apni apni pahari par, beech mein dabbe wala telephone (CallScene.tsx), aur neeche button. Chhota karo to upar aik patli patti.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { minutes, shortName, spokenFor } from '../lib/format';
+import { minutes, shortName } from '../lib/format';
 import { laugh } from '../lib/life';
 import { GLIDE, hasMouse, move, onPhone } from '../lib/motion';
-import { answer, hangUp, leaveCall, leaveNote, pickMic, pickSpeaker, putDown, sendLaugh, sendNote, shrink, startCall, toggleMute, useCall, type Call, type Gear } from '../state/call';
+import { answer, hangUp, leaveCall, leaveNote, putDown, sendLaugh, sendNote, shrink, startCall, toggleMute, useCall, type Call } from '../state/call';
 import { canWrite } from '../state/outbox';
 import { finishRecording, pauseRecording, record, resumeRecording, useMeter } from '../state/recorder';
 import { stepAside, type Place } from '../state/callplace';
-import { openChat } from '../state/open';
 import { markRead } from '../state/sync';
+import { startRoom, useRooms } from '../state/room';
 import { openReport } from '../state/report';
-import { blockedBy, isOwn, peer, personName, tintOf } from '../state/select';
+import { blockedBy, isOwn, onlyAdmins, peer, personName, tintOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import type { Chat } from '../types';
-import { Button, Face, Icon, IconButton, Trio, type IconName } from '../ui/basics';
+import { Button, Face, Avatar, Icon, IconButton, Trio } from '../ui/basics';
 import { CallStage, Strand, type Scene } from '../ui/CallScene';
 import { Dialog } from '../ui/Dialog';
+import { Clock, Gears, Key, toChat } from './callparts';
+import { GroupRoom, GroupStatus } from './GroupCall';
 
 const SAYS: Partial<Record<Call['stage'], string>> = { calling: 'Calling', ringing: 'Ringing', incoming: 'is calling you', joining: 'Connecting', again: 'Reconnecting' };
 
-/** Har second sirf yeh likhai badalti hai. */
-function Clock({ since }: { since: number }) {
-  const [, turn] = useState(0);
-  useEffect(() => { const t = setInterval(() => turn((n) => n + 1), 1000); return () => clearInterval(t); }, []);
-  return <time>{spokenFor(Math.max(0, Math.floor((Date.now() - since) / 1000)))}</time>;
-}
 function Status({ call }: { call: Call }) {
   if (call.stage === 'over') return <>{call.note}</>;
   if (call.stage === 'on') return <Clock since={call.since} />;
   return <>{SAYS[call.stage]}{call.stage !== 'incoming' && <Trio />}</>;
 }
 
-const Key = ({ icon, label, className = '', ...rest }: { id: string; icon: IconName; label: string; className?: string; disabled?: boolean; onClick(): void; 'aria-pressed'?: boolean; 'aria-expanded'?: boolean }) => (
-  <Button {...rest} className={`call-key ${className}`}><i><Icon name={icon} /></i><span>{label}</span></Button>
-);
-
-function Gears({ done }: { done(): void }) {
-  const { mics, speakers, mic, speaker } = useCall();
-  const list = (title: string, all: Gear[], now: string, pick: (id: string) => void) => all.length > 1 && (
-    <fieldset><legend>{title}</legend>{all.map((g) => <Button key={g.id} role="radio" aria-checked={g.id === now} onClick={() => { pick(g.id); done(); }}><span className="cut">{g.label}</span>{g.id === now && <Icon name="one" />}</Button>)}</fieldset>
-  );
-  return <div className="call-gears">{list('Speaker', speakers, speaker || (speakers.find((g) => g.id === 'default') ?? speakers[0])?.id || '', pickSpeaker)}{list('Microphone', mics, mic, pickMic)}</div>;
-}
-
 const sceneOf = (call: Call): Scene => (call.stage === 'over' ? (call.since ? 'over' : 'missed') : call.stage === 'incoming' ? 'incoming' : call.stage === 'again' ? 'weak' : call.stage === 'on' || call.stage === 'joining' ? 'talk' : 'calling');
-/** Us chat mein jao. Phone par call upar patti ban jati hai, computer par chat ke upar baith jati hai. Computer par tarteeb ulti: pehle chat aaye, warna beech mein ghar jhalakta hai. */
-const toChat = (call: Call) => { if (onPhone()) stepAside(); void openChat(call.chat); if (get().current === call.chat) stepAside(); };
 /** Nahi uthayi: awaz ka paigham. Chat neeche khuli ho to wahin ke khane mein, warna isi screen par. */
 const say = (strip: boolean) => { if (strip) { leaveCall(); void record(); } else void leaveNote(); };
 /** Kis ka internet kamzor hai. Pata na chale to ilzaam kisi par nahi. */
@@ -170,14 +152,15 @@ export function CallRoom({ place }: { place: Place }) {
       move(document.querySelector<HTMLElement>('.app > .chat'), [{ transform: 'translateY(90px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320 });
     } else move(el, [{ clipPath: `inset(0 0 calc(100% - ${STRIP}px) 0 round 28px)` }, { clipPath: 'inset(0 0 0 0 round 28px)' }], { duration: 340, easing: GLIDE });
   }, [open, strip]);
-  return <Dialog id="call" className={`call k${tint}${strip ? ' at-chat' : ''}`} labelledby="call-name" outside={false} modal={modal} open={open} onClose={putDown} onBack={strip ? undefined : putDown}>{call && <Room key={call.id} call={call} place={place} />}</Dialog>;
+  return <Dialog id="call" className={`call k${tint}${strip ? ' at-chat' : ''}`} labelledby="call-name" outside={false} modal={modal} open={open} onClose={putDown} onBack={strip ? undefined : putDown}>{call && (call.folk ? <GroupRoom key={call.id} call={call} folk={call.folk} place={place} /> : <Room key={call.id} call={call} place={place} />)}</Dialog>;
 }
 const STRIP = 216; // style.css mein --strip
 
 /** Chat ke sath sath call: upar patli patti. Dabane par poora kamra. */
 export function CallBar({ on }: { on: boolean }) {
   const call = useCall((s) => s.call);
-  const name = useApp((s) => (call ? personName(s, call.who) : ''));
+  const name = useApp((s) => (!call ? '' : call.folk ? s.chats.get(call.chat)?.title ?? 'Group' : personName(s, call.who)));
+  const photo = useApp((s) => (call?.folk ? s.chats.get(call.chat)?.photo : null));
   const tint = useApp((s) => (call ? tintOf(s, call.chat) : 0));
   const me = useApp((s) => s.me?.username);
   const shown = useApp((s) => !s.locked);
@@ -191,7 +174,7 @@ export function CallBar({ on }: { on: boolean }) {
   if (!on || !me || !call) return null;
   return (
     <div id="call-bar" className={`call-bar k${tint}`} role="region" aria-label="Call">
-      <Button id="call-open" className="call-line" aria-label={`Open the call with ${name}`} onClick={() => shrink(false)}><span className={`call-pair${call.muted ? ' muted' : ''}`}><Face username={me} className="" /><Strand live={shown} /><Face username={call.who} className="" asleep={call.stage === 'calling' || call.stage === 'ringing'} /></span><strong className="cut" dir="auto">{name}</strong>{call.weak && call.stage === 'on' && <i className="call-weak-dot" role="img" aria-label={WEAK[call.weak](shortName(name))} title={WEAK[call.weak](shortName(name))}><Icon name="weak" /></i>}<span><Status call={call} /></span></Button>
+      <Button id="call-open" className="call-line" aria-label={`Open the call with ${name}`} onClick={() => shrink(false)}><span className={`call-pair${call.muted ? ' muted' : ''}`}><Face username={me} className="" /><Strand live={shown} />{call.folk ? <Avatar photo={photo} seed={call.chat} group className="" /> : <Face username={call.who} className="" asleep={call.stage === 'calling' || call.stage === 'ringing'} />}</span><strong className="cut" dir="auto">{name}</strong>{call.weak && call.stage === 'on' && <i className="call-weak-dot" role="img" aria-label={WEAK[call.weak](shortName(name))} title={WEAK[call.weak](shortName(name))}><Icon name="weak" /></i>}<span>{call.folk && call.stage !== 'incoming' ? <GroupStatus call={call} folk={call.folk} /> : <Status call={call} />}</span></Button>
       {call.stage === 'incoming' ? <Button className="call-dot go" aria-label="Answer" title="Answer" onClick={() => { shrink(false); void answer(); }}><Icon name="call" /></Button>
         : call.stage !== 'over' && <Button className="call-dot" aria-label={call.muted ? 'Unmute' : 'Mute'} title={call.muted ? 'Unmute' : 'Mute'} aria-pressed={call.muted} onClick={toggleMute}><Icon name={call.muted ? 'mic-off' : 'mic'} /></Button>}
       {call.stage !== 'over' && <Button className="call-dot stop" aria-label={call.stage === 'incoming' ? 'Decline' : 'End call'} title={call.stage === 'incoming' ? 'Decline' : 'End call'} onClick={hangUp}><Icon name="hang" /></Button>}
@@ -213,6 +196,10 @@ export function CallAtLock() {
 }
 
 export function CallButton({ chat }: { chat: Chat }) {
-  const can = useApp((s) => chat.kind === 'direct' && !isOwn(chat.id) && !!peer(s, chat)?.friend && !blockedBy(s, chat));
-  return can ? <IconButton id="call-start" icon="call" label="Voice call" title="Voice call" onClick={() => void startCall(chat.id)} /> : null;
+  const can = useApp((s) => (chat.kind === 'group' ? chat.members.size > 1 : !isOwn(chat.id) && !!peer(s, chat)?.friend && !blockedBy(s, chat)));
+  const on = useRooms((s) => s.rooms.has(chat.id));
+  const quiet = useApp((s) => chat.kind === 'group' && onlyAdmins(s, chat));
+  if (!can || (quiet && !on)) return null;
+  const label = on ? 'Join the voice call' : chat.kind === 'group' ? 'Group voice call' : 'Voice call';
+  return <IconButton id="call-start" icon="call" label={label} title={label} onClick={() => (chat.kind === 'group' ? startRoom(chat.id) : void startCall(chat.id))} />;
 }

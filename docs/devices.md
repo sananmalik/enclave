@@ -34,7 +34,7 @@ Then log in, and turn notifications on in **Settings > Notifications**.
 | Settings and your profile | Your own character, at the bottom of the menu | Your own character, at the top right |
 | Search | The search box, or `Ctrl K` from anywhere | The search button above your chats |
 | A chat's options | **⋮** in the chat, or right-click the chat in the list | **⋮** in the chat, or hold the chat in the list |
-| To call a contact | The phone button at the top of the chat | The phone button at the top of the chat |
+| To call a contact or a group | The phone button at the top of the chat | The phone button at the top of the chat |
 | A chat's photos, files, wallpaper and nickname | The name at the top of the chat | The name at the top of the chat |
 
 ## Getting around on a phone
@@ -78,6 +78,8 @@ If **New version ready** appears on the home screen, tap **Update**.
 | It stays on "Connecting" | Chrome may ask whether Enclave can reach devices on your local network. Choose **Allow**. If you blocked it before, allow "Local network" in the site's settings and call again |
 | "Could not connect" | The two networks do not allow a direct call. Try another Wi-Fi or mobile data. If it happens often, ask whoever runs your server about [the relay](server.md#calls) |
 | It does not ring on the other phone | With Enclave closed, a call arrives only as a notification. Turn notifications on there, see [the steps above](#notifications-do-not-arrive) |
+| In a group call, one person is "not connected" | Your two networks do not allow a direct connection, or you have not accepted that person's new security key yet. The others are not affected |
+| A group did not ring | Groups with more than 8 people do not ring by themselves, and muted groups never do. Open the group and choose **Join** |
 
 ## Moving from the old Android app
 

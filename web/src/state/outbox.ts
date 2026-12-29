@@ -256,8 +256,8 @@ export function sendGame(chat: string, game: Game) {
   queue(chat, { kind: 'game', text: GAME_NAMES[game.type], game, reply: takeReply(chat) });
 }
 /** Call khatam hone par bulane wala likhta hai. Baat ho chuki ho to khamosh: us ki notification ki zaroorat nahi. */
-export function sendCall(chat: string, how: CallHow, seconds: number) {
-  if (get().chats.has(chat)) queue(chat, { kind: 'call', text: '', call: { how, seconds }, ...(how !== 'missed' && { silent: true }) });
+export function sendCall(chat: string, how: CallHow, seconds: number, people?: number) {
+  if (get().chats.has(chat)) queue(chat, { kind: 'call', text: '', call: { how, seconds, ...(people && { people }) }, ...(how !== 'missed' && { silent: true }) });
 }
 export function sendSticker(chat: string, sticker: StickerId) {
   queue(chat, { kind: 'sticker', text: '', sticker, reply: takeReply(chat) });

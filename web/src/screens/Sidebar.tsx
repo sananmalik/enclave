@@ -8,6 +8,7 @@ import { nextTab, rowAction, TABS } from '../lib/gesture';
 import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything, markUnread, MAX_FOLDERS, setCompact, toggleArchive } from '../state/actions';
 import { useBeside } from '../state/callplace';
+import { useRooms } from '../state/room';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { openSettings } from '../state/settings';
 import { resync, signedOut } from '../state/sync';
@@ -395,8 +396,10 @@ const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: 
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   const fresh = !!chat.unread || markedOn;
-  // Naya message na chhupe: us ke hote hue "typing" sirf bulbule mein.
-  const instead = chat.unread ? null : typing;
+  const talking = useRooms((s) => s.rooms.get(chat.id)?.folk.length ?? 0); // group ki call chal rahi hai
+  // Naya message na chhupe: us ke hote hue "typing" sirf bulbule mein. Chalti call phir bhi dikhti hai, woh intezar nahi karti.
+  const types = chat.unread ? null : typing;
+  const instead = types ?? (talking ? `Voice call, ${talking} ${talking === 1 ? 'person' : 'people'}` : null);
   return (
     <button type="button" className={`row-chat k${tint}${card ? ' card' : ''}${fresh ? ' unread' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
@@ -406,12 +409,13 @@ const ChatRow = memo(function ChatRow({ chat, open, card }: { chat: Chat; open: 
         <span className="row-line"><span className="row-name cut">{title}</span><MoodSign username={face} />{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
         {called && <span className="row-called">Mentioned you</span>}
         <span className="row-line">
+          {instead && !types && <Icon name="call" className="sign live" />}
           {!instead && !draft && tick && <Tick status={tick} />}
           {!instead && draft && <span className="unsent">Draft:</span>}
           {!instead && !draft && kind && SIGN[kind] && <Icon name={SIGN[kind]} className="sign" />}
           <span className={`row-last cut${instead ? ' live' : ''}`} dir="auto">
             {instead ?? (draft || (last ? sender + said : 'No messages yet'))}</span>
-          {typing && !instead && <span className="sr">{typing}</span>}
+          {typing && !types && <span className="sr">{typing}</span>}
           {muted && <Icon name="mute" />}
           {!chat.unread && markedOn && <span className="badge marked" aria-label="Marked as unread" />}
           {chat.unread > 0 && <span key={chat.unread} className="badge bump" aria-label={`${chat.unread} new messages${called ? ', you were mentioned' : ''}`}>{called ? '@' : ''}{chat.unread}</span>}

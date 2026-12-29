@@ -118,7 +118,7 @@ export function previewOf(c: Content | null | undefined) {
   if (c.deleted) return 'This message was deleted';
   if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
   if (c.kind === 'game') return `🎲 ${c.text}`;
-  if (c.kind === 'call') return CALLS[c.call?.how ?? 'ended'] + (c.call?.seconds ? `, ${spokenFor(c.call.seconds)}` : '');
+  if (c.kind === 'call') return CALLS[c.call?.how ?? 'ended'] + (c.call?.seconds ? `, ${spokenFor(c.call.seconds)}` : '') + (c.call?.people ? `, ${c.call.people} people` : '');
   if (c.kind === 'sticker') return `${c.sticker ? STICKERS[c.sticker] : ''} sticker`.trim();
   if (c.once) return 'View-once photo';
   if (c.text || c.kind === 'text') return plain(c.text);
