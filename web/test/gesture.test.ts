@@ -15,10 +15,12 @@ test('kheenchna ungli se peeche chalta hai aur hadd se aage nahi', () => {
   expect(drag(-50, 200)).toBe(0);
   expect(drag(1000, 90)).toBe(90);
 });
-test('tab: Chats, Stories, Wall ki tarteeb mein aage peeche, kinaron ke aage kuch nahi', () => {
+test('tab: Chats, Stories, Calls, Wall ki tarteeb mein aage peeche, kinaron ke aage kuch nahi', () => {
   expect(nextTab('chats', 'left')).toBe('stories');
-  expect(nextTab('stories', 'left')).toBe('wall');
-  expect(nextTab('wall', 'right')).toBe('stories');
+  expect(nextTab('stories', 'left')).toBe('calls');
+  expect(nextTab('calls', 'left')).toBe('wall');
+  expect(nextTab('wall', 'right')).toBe('calls');
+  expect(nextTab('calls', 'right')).toBe('stories');
   expect(nextTab('stories', 'right')).toBe('chats');
   expect(nextTab('chats', 'right')).toBeNull();
   expect(nextTab('wall', 'left')).toBeNull();

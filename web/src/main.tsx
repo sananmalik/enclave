@@ -32,7 +32,7 @@ window.baithak = {
   nudge: heardElsewhere,
   // Phone ka back button. false ka matlab: app khud peeche chali jaye.
   back() {
-    const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
+    const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]:not(.at-chat)')].at(-1);
     const s = get();
     if (s.locked) return false;
     if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true })); // Escape jaisa

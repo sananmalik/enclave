@@ -35,8 +35,15 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 
 <img src="images/call.webp" alt="Three phones: a call coming in, a call that is on, and the same call as a bar above the chat">
 
-- Call a contact with the phone button at the top of the chat. End-to-end encrypted, and directly from one device to the other when their networks allow it
-- Keep chatting during a call: make it small and it becomes a bar at the top
+- Call a contact with the phone button at the top of the chat, or from **Calls** in the menu. End-to-end encrypted, and directly from one device to the other when their networks allow it
+- **Calls** shows who can talk now, the calls you missed, and how much you talked with each friend this week. Your device works this out from the messages in your chats
+- Both of you are on the screen, with a string between two cans that moves with your voices. Press **Smile** and both characters laugh
+- No answer? Leave a **voice note** from the same screen
+- Press a friend in **Calls** to see all your calls with them: which day, how long, and who called
+- When the sound breaks up, the call tells you whose internet is weak, yours or your friend's
+- Not now? **Later** declines the call, tells your friend when you will call back, and reminds you while Enclave is open
+- On a computer the call opens inside the app, where the chat is. The menu and the list stay in use. **Chat** puts the call above and the messages below it
+- Go somewhere else in the app, or make the call small on a phone, and it becomes a bar at the top
 - Mute, and choose the microphone and, where the browser allows it, the speaker
 - When the internet changes, for example from Wi-Fi to mobile data, the call reconnects by itself
 - Every call leaves a line in the chat with how long it was. Tap it to call again

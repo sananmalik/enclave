@@ -17,6 +17,7 @@ import { Opt } from '../ui/Set';
 import { Box, Field, Head, Someone, Title } from '../ui/Win';
 import { whenText } from '../screens/Message';
 import { leaveLibrary } from '../state/library';
+import { CallHistory } from './Calls';
 import { ChatInfo } from './ChatInfo';
 import { Library } from './Library';
 import { Forward, Sample, Share } from './Pass';
@@ -32,9 +33,10 @@ export function Info() {
   const beside = wide && !!chat && chat === current && !settings; // chauri screen par kamre ke sath, us ke upar nahi
   // Band hote waqt bhi wahi shakal rahe, warna jane ki harkat bigar jati hai.
   const look = useRef({ className: '', beside });
-  const of = chat ?? (info?.view === 'message' || info?.view === 'edits' ? info.chat : info?.view === 'forward' ? info.item.chat : null); // kis kamre ka rang
+  const page = !!chat || info?.view === 'calls';
+  const of = chat ?? (info?.view === 'calls' || info?.view === 'message' || info?.view === 'edits' ? info.chat : info?.view === 'forward' ? info.item.chat : null); // kis kamre ka rang
   const tint = useApp((s) => (of ? tintOf(s, of) : null));
-  if (info) look.current = { className: chat ? `win page right k${tint}${beside ? ' beside' : ''}` : `win bottom${tint === null ? '' : ` k${tint}`}`, beside };
+  if (info) look.current = { className: page ? `win page right k${tint}${beside ? ' beside' : ''}` : `win bottom${tint === null ? '' : ` k${tint}`}`, beside };
   return (
     <Dialog id="info" open={!!info} modal={!look.current.beside} onClose={close} onBack={info?.view === 'library' ? leaveLibrary : undefined} labelledby="info-title" className={look.current.className}>
       {info && <View key={`${info.view} ${chat ?? ''}`} info={info} />}
@@ -44,6 +46,7 @@ export function Info() {
 function View({ info }: { info: InfoView }) {
   switch (info.view) {
     case 'chat': return <ChatInfo id={info.chat} />;
+    case 'calls': return <CallHistory id={info.chat} />;
     case 'library': return <Library id={info.chat} root={!!info.root} />;
     case 'person': return <GroupMember person={info.person} />;
     case 'report': return <Report person={info.person} />;

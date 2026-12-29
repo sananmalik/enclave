@@ -1,6 +1,7 @@
 // Dark mode mein home par raat ka aasman: thehre hue tare, chand timtimate hue, aur kabhi kabhi aik toot'ta tara.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { calm } from '../lib/motion';
+import { useBeside } from '../state/callplace';
 import { useApp } from '../state/store';
 
 const root = () => document.documentElement;
@@ -11,7 +12,8 @@ const watch = (f: () => void) => {
 };
 export function useNight() {
   const dark = useSyncExternalStore(watch, () => root().hasAttribute('data-dark'));
-  return useApp((s) => s.starry && !s.current) && dark;
+  const beside = useBeside();
+  return useApp((s) => s.starry && !s.current) && dark && !beside;
 }
 
 /** Har dafa wohi aasman: tare apni jagah nahi badalte. */

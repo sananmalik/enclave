@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { calm, move, SPRING } from '../lib/motion';
 import { isWinter, snow, type Snow } from '../lib/snow';
+import { useBeside } from '../state/callplace';
 import { get, useApp } from '../state/store';
 import { BODY } from './shape';
 import { buzz } from '../lib/haptic';
@@ -9,7 +10,8 @@ import { buzz } from '../lib/haptic';
 const LEAVE = 1100;
 /** Mausam ho aur koi chat khuli na ho: parhte waqt kuch nahi hilta. Button se band karne par manzar aahista rukhsat hota hai, foran ghayab nahi. */
 export function useWinter() {
-  const here = useApp((s) => !s.current && isWinter(s.today));
+  const beside = useBeside();
+  const here = useApp((s) => !s.current && isWinter(s.today)) && !beside;
   const on = useApp((s) => s.snow);
   const [stays, setStays] = useState(on);
   useEffect(() => {

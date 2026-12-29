@@ -26,7 +26,7 @@ let lastTyping = 0;
 export function sendTyping(typing: 'text' | 'voice') {
   if (get().me?.hideTyping || Date.now() - lastTyping < 2500) return;
   lastTyping = Date.now();
-  say({ typing, chat: get().current });
+  say({ typing, chat: get().recording ?? get().current }); // call ke baad wali awaz: chat khuli hona zaroori nahi
 }
 export const stoppedTyping = () => { lastTyping = 0; };
 
@@ -430,9 +430,10 @@ export const REMIND: [number, string][] = [[20 * 60_000, 'In 20 minutes'], [3_60
 export function remindMe(item: Item, after: number | 'tomorrow') {
   const at = after === 'tomorrow' ? new Date(new Date().setHours(33, 0, 0, 0)).getTime() : Date.now() + after; // kal subah 9 baje
   const text = previewOf(item.content).slice(0, 120);
-  set({ reminders: reminders.set(myself().username, item.cid, { chat: item.chat, at, text }) });
+  remindAt(item.cid, item.chat, at, text);
   toast(`Reminder set for ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Keep Enclave open to get it on time.`);
 }
+export const remindAt = (cid: string, chat: string, at: number, text: string) => set({ reminders: reminders.set(myself().username, cid, { chat, at, text }) });
 export const cancelReminder = (cid: string) => set({ reminders: reminders.set(myself().username, cid, undefined) });
 
 // ---------- purani likhai ----------

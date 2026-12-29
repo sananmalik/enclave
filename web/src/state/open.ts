@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { marked } from '../lib/local';
 import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 
+import { covering, stepAside } from './callplace';
 import { finishRecording } from './recorder';
 import { fresh, holdingEvents, loadChat, markRead, resyncSoon, showKept, signedOut } from './sync';
 import { chatList, sorted, tintOf, unreadCalls } from './select';
@@ -56,7 +57,8 @@ export async function openChat(id: string) {
   if (get().settings) set({ settings: null }); // Settings chat ko dhake hue hoti hai
   const { chats, recording, current: was } = get();
   const chat = chats.get(id);
-  if (going === id || !chat || recording) return;
+  const under = covering(); // call ke neeche se: chat seedhi aa jati hai, aur call patti ya chat ke upar
+  if (going === id || !chat || recording) { if (under && going === id) stepAside(); return; }
   if (get().marked[id]) set({ marked: marked.set(myself().username, id, undefined) }); // khol li to "na parha" ka nishan hata
   going = id;
   const state = { chat: id };
@@ -76,12 +78,14 @@ export async function openChat(id: string) {
   // Computer par aik kamre se doosre mein: naya fauran samne, purana apni khirki mein wapas.
   const swap = was && !onPhone();
   // Mehrab ke phailne tak ka waqt zaya nahi jata: tab tak chat us ke peeche ban chuki hoti hai.
-  if (!was) setTimeout(() => { if (going === id && !get().current) set({ next: id }); }, 50);
-  await passage(swap ? 'swap' : 'into', `k${tintOf(get(), swap ? was : id)}`, room(), door(swap ? was : id), () => {
+  if (!was && !under) setTimeout(() => { if (going === id && !get().current) set({ next: id }); }, 50);
+  const enter = () => {
     if (going !== id) return;
     line();
     set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1, ...(beside(s.info) ? { info: { ...s.info, chat: id } } : {}) }));
-  });
+  };
+  if (under) flushSync(() => { enter(); stepAside(); });
+  else await passage(swap ? 'swap' : 'into', `k${tintOf(get(), swap ? was : id)}`, room(), door(swap ? was : id), enter);
   if (get().current !== id) return;
   // Khulte waqt list bhi taaza hui ho to aaya hua safha purana gina jata hai (loaded: false): dobara mangwate hain, warna saaye hi rehte.
   const stale = () => get().current === id && get().chats.get(id)?.loaded === false;

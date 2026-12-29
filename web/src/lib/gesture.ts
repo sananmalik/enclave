@@ -16,9 +16,9 @@ export function wayOf(dx: number, dy: number): Way | null | undefined {
 /** Kheenchne par cheez ungli se thora peeche chalti hai, aur hadd se aage nahi jati. */
 export const drag = (d: number, max: number) => Math.min(max, Math.max(0, d) * 0.55);
 
-const TABS = ['chats', 'stories', 'wall'] as const;
-type Tab = (typeof TABS)[number];
-/** Baayein (left) khiskao to agla tab, daayein (right) to pichla: Chats, Stories, Wall. Kinaron ke aage kuch nahi. */
+export const TABS = ['chats', 'stories', 'calls', 'wall'] as const;
+export type Tab = (typeof TABS)[number];
+/** Baayein (left) khiskao to agla tab, daayein (right) to pichla: Chats, Stories, Calls, Wall. Kinaron ke aage kuch nahi. */
 export const nextTab = (tab: Tab, way: 'left' | 'right'): Tab | null => TABS[TABS.indexOf(tab) + (way === 'left' ? 1 : -1)] ?? null;
 
 /** Qatar ka kaam: daayein = parha/na parha, baayein = archive. */

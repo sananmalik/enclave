@@ -4,6 +4,8 @@ import { emptyDraft, endEdit, get, patchDraft, set, useApp } from './store';
 import { goBack, openChat } from './open';
 import { chatList } from './select';
 import { focusText } from './actions';
+import { putDown, useCall } from './call';
+import { covering } from './callplace';
 import { closeSettings } from './settings';
 
 const writing = (el: Element | null) => !!el?.matches('input, textarea, [contenteditable=true]');
@@ -27,6 +29,7 @@ function walk(from: HTMLElement, key: string) {
 /** Escape hamesha aik hi qadam peeche. false: karne ko kuch nahi tha. */
 function stepBack() {
   const s = get();
+  if (covering()) { putDown(); return true; }
   if (s.recording) return false; // awaz ghalti se zaya na ho
   if (s.settings) { closeSettings(); return true; }
   const draft = s.current ? s.drafts.get(s.current) ?? emptyDraft : emptyDraft;
@@ -50,6 +53,7 @@ export function watchBack() {
   const step = () => {
     const s = get();
     if (!s.me || s.phase !== 'app' || s.locked) return null;
+    if (covering()) return {};
     if (s.settings) return onPhone() ? null : { settings: null }; // phone par Settings asal dialog hai: us ka back browser khud karta hai
     if (s.current) return s.emoji ? { emoji: false } : s.picked ? { picked: null } : null;
     return s.finding ? { finding: false } : s.tab !== 'chats' ? { tab: 'chats' as const } : null;
@@ -58,10 +62,11 @@ export function watchBack() {
     const need = !!step();
     if (need && !on) {
       on = new Closer();
-      on.onclose = () => { on = null; const next = step(); if (next) set(next); look(); };
+      on.onclose = () => { on = null; const next = step(); if (covering()) putDown(); else if (next) set(next); look(); };
     } else if (!need && on) { on.destroy(); on = null; }
   };
   useApp.subscribe(look);
+  useCall.subscribe(look);
 }
 
 export function watchKeys() {
@@ -90,7 +95,7 @@ export function watchKeys() {
     } else if (e.key === 'ArrowDown' && (!s.current || at?.id === 'search') && (!writing(at) || at?.id === 'search')) {
       e.preventDefault();
       document.querySelector<HTMLElement>(at?.id === 'search' ? '#chats .rows .row-chat' : '#chats .row-chat')?.focus();
-    } else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && s.current && !writing(at) && at?.tagName !== 'BUTTON') {
+    } else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && s.current && !covering() && !writing(at) && at?.tagName !== 'BUTTON') {
       focusText(); // likhna shuru karo, khana khud mil jata hai
     }
   });

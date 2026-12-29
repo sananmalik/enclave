@@ -32,7 +32,7 @@ Then log in, and turn notifications on in **Settings > Notifications**.
 | Chats, Stories and Wall | The menu at the left | The menu at the bottom |
 | A new contact, a new group, or a message to yourself | **+** in the menu | **+** in the menu |
 | Settings and your profile | Your own character, at the bottom of the menu | Your own character, at the top right |
-| Search | The search box, or `Ctrl K` from anywhere | **Search** in the menu |
+| Search | The search box, or `Ctrl K` from anywhere | The search button above your chats |
 | A chat's options | **⋮** in the chat, or right-click the chat in the list | **⋮** in the chat, or hold the chat in the list |
 | To call a contact | The phone button at the top of the chat | The phone button at the top of the chat |
 | A chat's photos, files, wallpaper and nickname | The name at the top of the chat | The name at the top of the chat |

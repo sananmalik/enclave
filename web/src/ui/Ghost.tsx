@@ -48,7 +48,7 @@ export function HomeGhost() {
   const me = <span className="my-door ghosts"><span className="avatar small"><Face /></span></span>;
   return (
     <div className="app"><aside className="side">
-      {!phone && <div className="rail" aria-hidden="true"><span className="home-mark"><Logo /><b>Enclave</b></span>{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}{nav('board', 'Wall')}<span className="rail-gap" />{me}</div>}
+      {!phone && <div className="rail" aria-hidden="true"><span className="home-mark"><Logo /><b>Enclave</b></span>{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}{nav('call', 'Calls')}{nav('board', 'Wall')}<span className="rail-gap" />{me}</div>}
       <div className="floor"><div className={`chats calm${compact ? ' compact' : ''}${cards ? '' : ' calm'}`}>
         <header className="salam">{phone
           ? <div className="yard"><YardSky /><div className="salam-words"><h1><span className="head-mark"><Logo /><Wordmark /></span></h1><p className="yard-hello">{hello}</p><p className="tally">Opening your chats</p></div>{me}<div className="yard-folk" /><i className="yard-hill" /></div>
@@ -59,7 +59,7 @@ export function HomeGhost() {
           {NAMES.map((wide, i) => <div key={i} className="row-chat" style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide={wide} /><Bar wide="84%" /></span></div>)}
         </Ghosts>
       </div></div>
-      {phone && <div className="dock" aria-hidden="true">{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}<span className="plus-spot"><span className="send" /></span>{nav('board', 'Wall')}{nav('search', 'Search')}</div>}
+      {phone && <div className="dock" aria-hidden="true">{nav('chats', 'Chats', true)}{nav('ring', 'Stories')}<span className="plus-spot"><span className="send" /></span>{nav('call', 'Calls')}{nav('board', 'Wall')}</div>}
     </aside></div>
   );
 }
