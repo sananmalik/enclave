@@ -100,6 +100,13 @@ export async function api<T = unknown>(path: string, body?: object): Promise<T> 
 type Road = (path: string, body?: object) => Promise<{ status: number; data: unknown }> | null;
 let road: Road = () => null;
 export const useRoad = (r: Road) => { road = r; };
+/** Aam raaste se jawab aa gaya: internet aur server dono theek hain, live connection ho ya na ho. */
+let reached = () => {};
+export const onReached = (f: () => void) => { reached = f; };
+/** Aam raaste ki requests jo abhi raste mein hain, aur dobara bhejna mehfooz hai: mangwane wali, aur message (do dafa jaye to bhi aik hi rehta hai). */
+const going = new Set<{ at: number; stop: () => void }>();
+/** Live connection wapas: purane raaste par atki hui requests chhoro. api() unhein dobara bhejta hai, is dafa live connection se. */
+export function freeStuck() { for (const g of going) if (Date.now() - g.at > 3000) g.stop(); }
 
 async function ask<T>(path: string, body?: object): Promise<T> {
   const live = await road(path, body);
@@ -109,16 +116,22 @@ async function ask<T>(path: string, body?: object): Promise<T> {
   }
   let res: Response;
   let data;
+  const over = new AbortController();
+  const stop = () => over.abort();
+  const timer = setTimeout(stop, body ? 40_000 : 20_000);
+  const mine = { at: Date.now(), stop };
+  if (!body || path === 'send') going.add(mine);
   try {
     res = await fetch(`/api/${path}`, {
-      signal: AbortSignal.timeout(body ? 40_000 : 20_000),
+      signal: over.signal,
       ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
     data = await res.json().catch((e: unknown) => { if (e instanceof SyntaxError) return { error: 'server' }; throw e; });
   } catch {
     throw failure('offline');
-  }
+  } finally { clearTimeout(timer); going.delete(mine); }
   if (restarting(res.status)) throw failure('offline');
+  if (data?.error !== 'server') reached(); // 'server': kisi aur ka safha (jaise hotel ka Wi-Fi login), ya server mein kharabi
   if (!res.ok) throw refused(data);
   return data;
 }

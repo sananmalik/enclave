@@ -11,7 +11,8 @@ import { mine } from '../lib/mine';
 import { putAway, takeBack, throwAway } from '../lib/putaway';
 import { isLogin, session } from '../lib/session';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
-import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
+import { api, codeOf, errorText, failure, freeStuck, onReached, useRoad } from '../lib/net';
+import { standIn } from '../lib/standin';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
 import { clearNotice, forgetPush, keepPush, lookForNew, notifyBrowser, pushOn } from './notify';
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, WHOLE, wholeList } from './keep';
@@ -445,12 +446,14 @@ function connect() {
   ws = socket;
   let open = false;
   let begun = false;
-  setTimeout(() => { if (!open && ws === socket && get().me) set({ offline: true }); }, 3000);
+  setTimeout(() => { if (!open && ws === socket) byHand.soon(0); }, 3000);
   setTimeout(() => { if (!open) lost(socket); }, 12_000);
   // Naya server khulte hi "hello" kehta hai; purana chup rehta hai, us ka zyada intezar nahi.
   const begin = () => {
     if (begun || ws !== socket) return;
     begun = true;
+    freeStuck();
+    retry = shut = 0; // khulte hi band ho jaye (jaise bohat zyada tabs) to yeh asli connection nahi: warna bina ruke dobara koshish hoti rehti
     say({ ping: 1 });
     pinged = Date.now();
     if (line.busy) say({ calls: true });
@@ -458,12 +461,9 @@ function connect() {
   };
   socket.onopen = () => {
     open = true;
-    retry = shut = 0;
     heard = Date.now();
     calls = new Set();
-    clearTimeout(telling);
-    telling = 0;
-    set({ offline: false });
+    byHand.rest();
     lookForNew();
     setTimeout(begin, 300);
   };
@@ -477,14 +477,23 @@ function connect() {
     heard = Date.now();
     if (typeof data === 'string') take(JSON.parse(data) as Signal); else unzip(data).then((text) => take(JSON.parse(text) as Signal), () => lost(socket));
   };
-  socket.onclose = () => { if (!open) shut++; lost(socket); };
+  socket.onclose = () => { if (!begun) shut++; lost(socket); };
 }
+/** Live connection ki jagah. Patti ("Connection lost") bhi isi ki: phone jaga, Wi-Fi badla, server naya hua to aksar aik do second mein wapas, tab kuch nahi dikhta. */
+const byHand = standIn({
+  needed: () => !!get().me && !asleep && ws?.readyState !== WebSocket.OPEN,
+  fetchAll: () => resync(),
+  failed: (e) => {
+    if (codeOf(e) === 'signed_out') { signOut(); return false; }
+    if (!codeOf(e)) console.error(e);
+    return true;
+  },
+  tell: (offline) => { if (get().offline !== offline) set({ offline }); },
+  hidden: () => document.hidden,
+  online: () => navigator.onLine,
+});
+onReached(byHand.reached);
 /** Band hone ki khabar ka intezar nahi: mara hua connection kabhi kabhar kayi minute tak "khula" dikhta hai. */
-/** Phone jaga, Wi-Fi badla, server naya hua: aksar aik do second mein wapas. Patti sirf tab jab waqai der ho, warna har dafa poori screen hilti hai. */
-let telling = 0;
-function sayLost() {
-  telling ||= window.setTimeout(() => { telling = 0; if (get().me && !asleep && ws?.readyState !== WebSocket.OPEN) set({ offline: true }); }, navigator.onLine ? 2500 : 600);
-}
 function lost(socket: WebSocket) {
   if (ws !== socket) return;
   ws = null;
@@ -493,7 +502,7 @@ function lost(socket: WebSocket) {
   for (const w of [...waiting.values()]) w.fail();
   if (!get().me || asleep) return;
   if (document.hidden && !line.busy && (native || pushOn())) { asleep = true; return; } // peeche: wapsi par naya banega
-  sayLost();
+  byHand.soon();
   again();
 }
 let pinged = 0;
@@ -512,9 +521,9 @@ function again() {
 }
 function reconnect() {
   if (ws) return;
-  // Kuch networks WebSocket rok dete hain: tab naye messages aam raste se aate rehte hain. Login khatam hone ka pata bhi wahin chalta hai.
+  // Kuch networks WebSocket rok dete hain: tab naye messages byHand lata hai, aur login khatam hone ka pata bhi wahin chalta hai. Pehli nakami par yahin pooch lete hain.
   if (!shut) return connect();
-  (shut > 1 ? resync() : api('me?brief=1')).then(connect, (e) => (codeOf(e) === 'signed_out' ? signOut() : again()));
+  (shut > 1 ? Promise.resolve() : api('me?brief=1')).then(connect, (e) => (codeOf(e) === 'signed_out' ? signOut() : again()));
 }
 function onSyncError(e: unknown) {
   if (codeOf(e) === 'signed_out') return signOut();
@@ -539,7 +548,7 @@ export function heardElsewhere(moved: boolean) {
 }
 
 export function watchConnection() {
-  const now = () => { clearTimeout(retryTimer); retry = 0; reconnect(); };
+  const now = () => { clearTimeout(retryTimer); retry = 0; byHand.hurry(); reconnect(); };
   const hurry = () => {
     if (!get().me || document.hidden) return;
     // Device soya raha ho: connection zinda hai? Acha connection aik chakkar mein jawab deta hai.
