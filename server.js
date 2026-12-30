@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { createBugs } from './bugs.js';
+import { createNews, faultKey } from './news.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
 import { createMonitor } from './monitor.js';
 import { createLimits, isShorter } from './settings.js';
@@ -60,6 +61,8 @@ const sha256 = (s) => createHash('sha256').update(s).digest();
 const token = (bytes) => randomBytes(bytes).toString('base64url');
 /** Server ki ghari ke hisaab se din: 2026-12-27. */
 const dayOf = (ts) => { const d = new Date(ts); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
+/** 2026-12-30T21: din jaisa hi, sath mein server ka ghanta. */
+const hourOf = (ts) => `${dayOf(ts)}T${String(new Date(ts).getHours()).padStart(2, '0')}`;
 
 /** Resend apni ginti UTC ke din se karta hai. */
 const utcDay = (ts) => new Date(ts).toISOString().slice(0, 10);
@@ -110,7 +113,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     stirring = { at: performance.now() + wait, timer: setTimeout(() => { stirring = null; for (const w of watchers) w.res.write('data: 1\n\n'); }, wait) };
     stirring.timer.unref();
   };
-  const logs = createLogs(q, () => stir());
+  let newsTimer = null;
+  /** Shayad team ke liye kuch naya hai (news.js). Hamla ho to log second mein kayi dafa likha jata hai: dekhna second mein aik dafa. */
+  const newsSoon = () => {
+    newsTimer ??= setTimeout(() => { newsTimer = null; if (!closing) safely(() => news.look()); }, 1000);
+    newsTimer.unref();
+  };
+  const logs = createLogs(q, () => { stir(); newsSoon(); });
   const portal = createPortal(q);
   const bugs = createBugs(q, { fail, room: (bytes) => { if (bytes > diskFree() || written() + bytes > limits.now.storageMb * MB) fail(507, 'storage_full'); } });
   /** Portal ki Settings se badalti hain, is liye har dafa yahin se parhein. */
@@ -213,7 +222,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM invites WHERE expires < ?').run(now);
     q('DELETE FROM group_links WHERE expires < ?').run(now);
     q('DELETE FROM admin_log WHERE ts < ?').run(now - LOG_DAYS * DAY);
+    q('DELETE FROM reports WHERE done < ?').run(now - LOG_DAYS * DAY);
     q('DELETE FROM days WHERE day < ?').run(dayOf(now - GRAPH_DAYS * DAY));
+    q('DELETE FROM call_days WHERE day < ?').run(dayOf(now - GRAPH_DAYS * DAY));
+    q('DELETE FROM hours WHERE hour < ?').run(hourOf(now - 3 * DAY));
     q('DELETE FROM codes WHERE ts < ?').run(now - DAY); // din bhar rehte hain: usi se ginte hain ke aik account ko kitne gaye
     q('DELETE FROM mails WHERE day < ?').run(utcDay(now - 40 * DAY));
     logs.tidy();
@@ -343,7 +355,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   let closing = false;
   let shut = false; // database band: is ke baad aane wali koi khabar use na chhuye
   backupIfDue();
-  const sweeper = setInterval(() => { safely(sweep); backupIfDue(); }, SWEEP_MS);
+  const sweeper = setInterval(() => { safely(sweep); backupIfDue(); newsSoon(); }, SWEEP_MS);
   sweeper.unref();
   const releaser = setInterval(() => safely(releaseDue), 15_000); // scheduled messages zyada se zyada 15 second der se
   releaser.unref();
@@ -423,14 +435,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   // ---------- portal ke graphs ----------
   let sent = 0; // pichhli ginti ke baad kitne messages gaye
-  /** Aaj ki ginti: kitne log aaye, kitne messages gaye, kitni jagah lagi. Kaun aaya ya kis ne bheja, yeh nahi likhte. */
+  /** Aaj ki aur is ghante ki ginti: kitne log aaye, kitne messages gaye, kitni jagah lagi. Kaun aaya ya kis ne bheja, yeh nahi likhte. */
   const countDay = () => {
     const now = Date.now();
     const online = [...sockets.keys()].filter(isOnline);
-    const { active } = q('SELECT COUNT(*) active FROM users WHERE last_seen >= ? OR username IN (SELECT value FROM json_each(?))').get(new Date(now).setHours(0, 0, 0, 0), JSON.stringify(online));
+    const since = (ts) => q('SELECT COUNT(*) active FROM users WHERE last_seen >= ? OR username IN (SELECT value FROM json_each(?))').get(ts, JSON.stringify(online)).active;
     const space = q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n + written();
     q(`INSERT INTO days (day, active, messages, space) VALUES (?, ?, ?, ?)
-       ON CONFLICT (day) DO UPDATE SET active = MAX(active, excluded.active), messages = messages + excluded.messages, space = excluded.space`).run(dayOf(now), active, sent, space);
+       ON CONFLICT (day) DO UPDATE SET active = MAX(active, excluded.active), messages = messages + excluded.messages, space = excluded.space`).run(dayOf(now), since(new Date(now).setHours(0, 0, 0, 0)), sent, space);
+    q(`INSERT INTO hours (hour, active, messages, space) VALUES (?, ?, ?, ?)
+       ON CONFLICT (hour) DO UPDATE SET active = MAX(active, excluded.active), messages = messages + excluded.messages, space = excluded.space`).run(hourOf(now), since(new Date(now).setMinutes(0, 0, 0)), sent, space);
+    q("INSERT OR IGNORE INTO call_days (day, kind) VALUES (?, 'two')").run(dayOf(now)); // bina call wala din bhi: sifar aur "gina nahi" mein farq rahe
     sent = 0;
   };
 
@@ -445,8 +460,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const retrying = new Set(); // aik device ke liye aik hi silsila, chahe is dauran das message aayein
   const dead = new Set(); // push service ne yeh pate band kar diye: browser inhein dobara laye to naya mangein
   let refusedAt = 0;
-  /** Jis baat ki khabar deni hai woh ab bhi baqi hai? why: chat, 'requests', 'join:<chat>', ya 'call:<id>'. */
-  const waiting = (username, why) => why === 'requests' || (why.startsWith('call:') && (calls.ringing(why.slice(5)) || rooms.ringing(why.slice(5), username))) || !!(why.startsWith('join:')
+  /** Jis baat ki khabar deni hai woh ab bhi baqi hai? why: chat, 'requests', 'team', 'join:<chat>', ya 'call:<id>'. */
+  const waiting = (username, why) => why === 'requests' || (why === 'team' && news.waiting(username)) || (why.startsWith('call:') && (calls.ringing(why.slice(5)) || rooms.ringing(why.slice(5), username))) || !!(why.startsWith('join:')
     ? q('SELECT 1 FROM group_requests WHERE chat = ? LIMIT 1').get(why.slice(5))
     : q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent AND NOT gone LIMIT 1').get(why, username, username));
   /** why na ho to yeh Settings ka test hai. Jawab: 'ok', 'gone', inkaar ka number, ya 'later' (dobara koshish hogi). */
@@ -505,17 +520,22 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     log: (text) => report('warning', 'calls', text),
   });
   const sealTo = (body, to) => { const { cid, box } = checkSealed(body); return { cid, box, key: keyFor(body.keys, to) ?? fail(400, 'bad_request') }; };
+  /** Aik call khatam: aaj ki ginti mein aik aur. how khaali: wohi call jo server dobara chalne se pehle gini ja chuki, sirf us ka baqi waqt. */
+  const counted = ({ kind, how, seconds, relayed }) => safely(() => q(`INSERT INTO call_days (day, kind, answered, missed, declined, failed, seconds, relayed, direct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (day, kind) DO UPDATE SET answered = answered + excluded.answered, missed = missed + excluded.missed, declined = declined + excluded.declined, failed = failed + excluded.failed,
+      seconds = seconds + excluded.seconds, relayed = relayed + excluded.relayed, direct = direct + excluded.direct`)
+    .run(dayOf(Date.now()), kind, ...['answered', 'missed', 'declined', 'failed'].map((x) => Number(x === how)), seconds, Number(relayed === true), Number(relayed === false)));
   const calls = createCalls({
     relay, limit, fail, wait: turn.wait, now: turn.now,
     push: (username, data) => push(username, data), there: (username) => sockets.has(username), friends: (x, y) => areFriends(x, y),
     wake: (username, why) => wake(username, 'call', why), // chat khamosh (mute) ho to bhi call aati hai
-    seal: sealTo,
+    seal: sealTo, counted,
     changed: () => stir(), away: (username) => rooms.has(username),
   });
   const rooms = createRooms({
     relay, limit, fail, wait: turn.wait, now: turn.now, seal: sealTo, push: (username, data) => push(username, data), members: (chat) => usersIn(chat), busy: (username) => calls.has(username),
     wake: (username, chat, why) => wake(username, chat, why), // group ki ghanti: chat khamosh (mute) ho to nahi
-    changed: () => stir(),
+    changed: () => stir(), counted,
   });
 
   // ---------- helpers ----------
@@ -785,10 +805,45 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const noteDown = (me, what, target = null, more = null) => { q('INSERT INTO admin_log (ts, who, what, target, more) VALUES (?, ?, ?, ?, ?)').run(Date.now(), me.username, what, target, more); stir(); };
   /** Apni (ya apne barabar wale ki) shikayat khud dekh kar hatayi na ja sake: woh sirf owner ko jati hai. */
   const mayJudge = (me, u) => me.role === 'owner' || rankOf(me) > rankOf(u);
-  const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role, u.suspended, u.suspended_until AS until FROM reports r JOIN users u USING (username) ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  const reportsFor = (me) => (rankOf(me) ? q('SELECT r.*, u.name, u.role, u.suspended, u.suspended_until AS until FROM reports r JOIN users u USING (username) WHERE r.done IS NULL ORDER BY r.id DESC').all().filter((r) => mayJudge(me, r)) : []);
+  /** Report band: mitti nahi, "Done" mein jati hai. Kab, kis ne, aur kya kiya. */
+  const finish = (me, id, how, days, why) => q('UPDATE reports SET done = ?, done_by = ?, how = ?, days = ?, why = ?, taken = NULL WHERE id = ? AND done IS NULL').run(Date.now(), me.username, how, days, why, id);
+  /** Team ki likhi hui wajah: aik satar, ya null. */
+  const whyOf = (v) => { const why = (typeof v === 'string' && v.replace(/\s+/g, ' ').trim()) || null; return why && why.length > MAX_WHY ? fail(400, 'too_long') : why; };
+  // ---------- team ki khabar (news.js) ----------
+  let space = { at: -Infinity, part: 0 };
+  /** Kitni jagah bhar chuki. Sab files ka jor bhaari hai: minute mein aik dafa. */
+  const fullness = () => {
+    if (performance.now() - space.at > 60_000) space = { at: performance.now(), part: Math.max(q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n, written()) / (limits.now.storageMb * MB) };
+    return space.part;
+  };
+  const news = createNews(q, {
+    together,
+    may: (me, i) => (i.kind === 'reports' ? mayJudge(me, i) : rankOf(me) >= RANK.admin),
+    staff: () => q('SELECT username, role FROM users WHERE role IS NOT NULL AND suspended IS NULL').all(),
+    // Report, bug aur crash par khuli hui app ko pehle hi bataya ja chuka hota hai. Khatre aur server ki baat ka use yahin se pata chalta hai.
+    ring: (username, kind) => { if (kind === 'security' || kind === 'server') push(username, { type: 'members' }); wake(username, 'team'); },
+    open: (had) => {
+      const now = Date.now();
+      const free = diskFree() + minFreeMb * MB;
+      return [
+        ...q('SELECT r.id, r.username, r.reporter, r.reason, r.ts, r.how, u.role FROM reports r JOIN users u USING (username) WHERE r.done IS NULL').all().map((r) => ({ key: `report ${r.id}`, kind: 'reports', at: r.ts, by: r.reporter, quiet: r.how === 'again', username: r.username, role: r.role, text: r.reason.slice(0, 120) })),
+        ...bugs.fresh().map((b) => ({ key: `bug ${b.id}`, kind: 'bugs', at: b.ts, by: b.username, username: b.username, text: b.text })),
+        ...bugs.broken().map((c) => ({ key: `crash ${c.id}`, kind: 'crashes', at: c.ts, back: !!c.back, text: c.text })),
+        ...logs.alerts(50).map((alert) => ({ key: alert.key, kind: 'security', at: alert.last, username: alert.username, alert })),
+        // Backup dobara theek ban gaya ho to us ki purani ghalti khabar nahi rahi.
+        ...logs.faultList().filter((f) => f.area !== 'backup' || backupFailed).map((f) => ({ key: faultKey(f.area, f.text), kind: 'server', at: f.last, area: f.area, text: f.text.slice(0, 120) })),
+        // Hadd par aage peeche hoti jagah baar baar ghanti na bajaye: jab tak saaf farq na aaye, wohi khabar.
+        ...(free < (had('disk') ? 1200 : 1000) * MB ? [{ key: 'disk', kind: 'server', at: now }] : []),
+        ...(fullness() > (had('space') ? 0.88 : 0.9) ? [{ key: 'space', kind: 'server', at: now }] : []),
+      ];
+    },
+  });
   const toFix = () => { const { fresh, crashes } = bugs.counts(); return fresh + crashes; };
   /** Nayi ya badli hui kharabi: khula hua portal, aur owner aur admins ki app mein ginti. */
-  const tellTeam = () => { stir(); pushAll(q("SELECT username FROM users WHERE role IN ('owner', 'admin')").all().map((u) => u.username), { type: 'members' }); };
+  /** Team wale ki apni app: har qisam mein kitni nayi baatein. Naam, pata ya text yahan kabhi nahi. */
+  const teamFor = (me, brief) => { safely(() => news.look()); return { news: news.groupsFor(me.username), ...(!brief && { kinds: news.kindsFor(me), off: news.offOf(me.username) }) }; };
+  const tellTeam = () => { stir(); pushAll(q("SELECT username FROM users WHERE role IN ('owner', 'admin')").all().map((u) => u.username), { type: 'members' }); safely(() => news.look()); };
   const onlineNow = () => JSON.stringify([...sockets.keys()].filter(isOnline));
   /** Portal ko account ki sirf yeh baatein. Email chhupi hui; moderator ko sirf hai ya nahi. noted: team ke notes hain jo main parh sakta hoon. */
   const accountsFor = (me, list) => {
@@ -1184,6 +1239,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         ttlDays: limits.now.messageDays, maxFile: MAX_FILE, vapid: pusher.publicKey, ...(!brief && { things: thingsAt(me.username) }),
         canInvite: rankOf(me) >= RANK.admin || setting('join') === 'open',
         reports: reportsFor(me).length, bugs: { ...bugs.newsOf(me.username), waiting: rankOf(me) < RANK.admin ? 0 : toFix() }, announcement: brief ? null : announcement(),
+        ...(me.role && { team: teamFor(me, brief) }),
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
           username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
           ...(same(`user ${u.username}`) ? { same: true } : { profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)) }),
@@ -1898,6 +1954,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q('INSERT INTO reports (reporter, username, reason, ts) VALUES (?, ?, ?, ?)').run(me.username, username, reason, Date.now());
       stir();
       pushAll(q('SELECT username, role FROM users WHERE role IS NOT NULL').all().filter((u) => mayJudge(u, about)).map((u) => u.username), { type: 'members' });
+      safely(() => news.look());
       return { ok: true };
     },
 
@@ -1969,7 +2026,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
     // Sirf jo server chalane ke liye chahiye. Kis ke kaun dost hain, kis group mein hai: yeh yahan jaan boojh kar nahi.
-    // Chaar tukre: jo safhe ke paas pehle se hai (?have) woh dobara nahi jata. Baray bohat se khane (accounts, logs) apne apne safhon se aate hain.
+    // Kai tukre: jo safhe ke paas pehle se hai (?have) woh dobara nahi jata. Baray bohat se khane (accounts, logs) apne apne safhon se aate hain.
     'GET /api/admin'({ me, req, url }) {
       requireStaff(me, req);
       safely(countDay); // taake graph mein aaj abhi tak ka ho
@@ -1980,6 +2037,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (backupPath && backupDays) try { last = lastBackup(backupPath); } catch { last = 0; }
       const { files, ...counts } = portal.counts(online);
       const reports = reportsFor(me);
+      safely(() => news.look()); // ghanti isi jawab jitni taaza ho
+      const bell = news.listFor(me);
       const [team, newest, heaviest] = [portal.team(online), portal.newest(online), portal.heaviest(online)].map((list) => accountsFor(me, list));
       // Server ki baatein aur kis ne kya kiya: moderator ko nahi.
       const server = rankOf(me) < RANK.admin ? null : {
@@ -1994,14 +2053,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         oneAddress: !trustProxy && !!req.headers['x-forwarded-for'], // aage proxy hai magar server ko bataya nahi: sab log aik hi pate se aate dikhte hain
       };
       const days = q('SELECT * FROM days ORDER BY day').all();
+      const callDays = q('SELECT * FROM call_days ORDER BY day, kind').all();
+      const hour = hourOf(Date.now());
+      const hours = q('SELECT hour AS day, active, messages, space FROM hours WHERE hour >= ? ORDER BY hour').all(hourOf(Date.now() - 2 * DAY));
       return changed([
-        { today, day: days.find((d) => d.day === today) ?? null, online: JSON.parse(online).length, here: inPortal(), files, text: written(), free: Number.isFinite(free) ? Math.round(free / (10 * MB)) * 10 * MB : null,
+        { today, day: days.find((d) => d.day === today) ?? null, hour, hourNow: hours.find((h) => h.day === hour) ?? null, online: JSON.parse(online).length, here: inPortal(), files, text: written(), free: Number.isFinite(free) ? Math.round(free / (10 * MB)) * 10 * MB : null,
           memory: server && Math.round(process.memoryUsage().rss / (5 * MB)) * 5 * MB }, // har waqt hilne wale number isi chhote tukre mein
         { role: me.role, maxUsers: limits.now.accounts, version, most: limits.now.storageMb * MB, mostEach: limits.now.userMb * MB, counts, team, newest, heaviest, waiting: reports.length,
           reports: reports.slice(0, 100).map(({ suspended, ...r }) => ({ ...r, suspended: !!suspended })) },
-        { days: days.filter((d) => d.day < today), joins: portal.joins(Date.now() - GRAPH_DAYS * DAY) },
+        { callsNow: callDays.filter((d) => d.day === today) },
+        { days: days.filter((d) => d.day < today), callDays: callDays.filter((d) => d.day < today), joins: portal.joins(Date.now() - GRAPH_DAYS * DAY) },
+        { hours: hours.filter((h) => h.day < hour), joinHours: portal.joinHours(Date.now() - 2 * DAY) },
         { server, bugs: server && bugs.counts() },
-        { names: portal.names([me.username, ...reports.flatMap((r) => [r.username, r.reporter, r.taken]), ...(server ? [...server.log.flatMap((l) => [l.who, l.target]), ...server.logins.map((l) => l.username), ...server.invites.map((i) => i.by), ...server.blocks.map((x) => x.who), ...server.alerts.map((a) => a.username)] : [])]) },
+        { bell, bellKinds: news.kindsFor(me), bellOff: news.offOf(me.username) },
+        { names: portal.names([me.username, ...reports.flatMap((r) => [r.username, r.reporter, r.taken]), ...bell.map((i) => i.username), ...(server ? [...server.log.flatMap((l) => [l.who, l.target]), ...server.logins.map((l) => l.username), ...server.invites.map((i) => i.by), ...server.blocks.map((x) => x.who), ...server.alerts.map((a) => a.username)] : [])]) },
       ], url.searchParams.get('have'));
     },
     /** Accounts ka aik safha: ?page ?size ?q ?show ?sort ?down. */
@@ -2019,7 +2084,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const [account] = accountsFor(me, [found]);
       const reports = q('SELECT r.*, u.name, u.role FROM reports r JOIN users u USING (username) WHERE r.username = ? ORDER BY r.id DESC').all(username).filter((r) => mayJudge(me, r)).map(({ role, name, ...r }) => r);
       const notes = q('SELECT id, username, who, text, ts FROM staff_notes WHERE username = ? ORDER BY id DESC').all(username).filter((n) => mayRead(me, { ...n, role: found.role }));
-      return changed([{ account, reports, notes, files: portal.filesOf(username), logins: rankOf(me) < RANK.admin ? null : portal.loginsOf(username), names: portal.names([username, ...reports.map((r) => r.reporter), ...notes.map((n) => n.who)]) }], url.searchParams.get('have'));
+      return changed([{ account, reports, notes, files: portal.filesOf(username), logins: rankOf(me) < RANK.admin ? null : portal.loginsOf(username), names: portal.names([username, ...reports.flatMap((r) => [r.reporter, r.done_by]), ...notes.map((n) => n.who)]) }], url.searchParams.get('have'));
     },
     'GET /api/admin-activity'({ me, req, url }) {
       requireStaff(me, req, 'admin');
@@ -2114,6 +2179,21 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       noteDown(me, 'seen', alert.username ?? null, JSON.stringify({ kind: alert.kind, ip: alert.kind === 'ip' ? alert.ip : null }));
       return { ok: true };
     },
+    /** Portal ki ghanti: yeh maine dekh li. Sirf mere liye, baqi team ki ghanti waisi hi rehti hai. */
+    'POST /api/news-seen'({ me, req, body }) {
+      requireStaff(me, req);
+      if (!Array.isArray(body.keys) || body.keys.length > 200) fail(400, 'bad_request');
+      if (news.markSeen(me, body.keys)) push(me.username, { type: 'members' });
+      return { ok: true };
+    },
+    /** Phone par kaunsi khabar aaye. App ki Settings se bhi, is liye portal khula hona zaroori nahi: yeh sirf apni pasand hai. */
+    'POST /api/news-choice'({ me, body }) {
+      mustBe(me, 'moderator');
+      if (!news.kindsFor(me).includes(body.kind) || typeof body.on !== 'boolean') fail(400, 'bad_request');
+      news.choose(me, body.kind, body.on);
+      push(me.username, { type: 'members' });
+      return { off: news.offOf(me.username) };
+    },
     /** Poora email pata sirf owner ko, aik aik kar ke, aur har dafa log mein. */
     'POST /api/show-email'({ me, req, body }) {
       requireStaff(me, req, 'owner');
@@ -2130,16 +2210,18 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (typeof body.on !== 'boolean') fail(400, 'bad_request');
       const days = body.days ?? null; // null: jab tak wapas ijazat na mile
       if (days !== null && ![1, 3, 7, 30].includes(days)) fail(400, 'bad_request');
-      const why = (typeof body.why === 'string' && body.why.replace(/\s+/g, ' ').trim()) || null; // woh khud bhi login karte waqt parhega
-      if (why && why.length > MAX_WHY) fail(400, 'too_long');
+      const why = whyOf(body.why); // woh khud bhi login karte waqt parhega
       if (body.on === !!u.suspended && !(body.on && (body.days !== undefined || why))) return { ok: true };
       if (body.on) q('UPDATE users SET suspended = ?, suspended_until = ?, suspended_why = ? WHERE username = ?').run(Date.now(), days && Date.now() + days * DAY, why, u.username);
       else q('UPDATE users SET suspended = NULL, suspended_until = NULL, suspended_why = NULL WHERE username = ?').run(u.username);
       if (body.on) {
+        // Reports ke safhe se roka: faisla ho gaya, is ke baare mein jitni khuli hain sab "Done" mein.
+        if (body.reports === true) for (const r of q('SELECT id FROM reports WHERE username = ? AND done IS NULL').all(u.username)) finish(me, r.id, 'suspended', days, why);
         q('DELETE FROM invites WHERE inviter = ?').run(u.username);
         endAll(u.username);
       }
       noteDown(me, body.on ? 'suspend' : 'allow', u.username, body.on && (days || why) ? JSON.stringify({ days, why }) : null);
+      if (body.reports === true) push(me.username, { type: 'members' });
       return { ok: true };
     },
     'POST /api/log-out-user'({ me, req, body }) {
@@ -2151,19 +2233,38 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
     'POST /api/dismiss'({ me, req, body }) {
       requireStaff(me, req);
-      const r = q('SELECT r.id, r.username, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ?').get(Number(body.id) || 0);
+      const why = whyOf(body.why);
+      const r = q('SELECT r.id, r.username, r.done, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ?').get(Number(body.id) || 0);
       if (!r) return { ok: true };
       if (!mayJudge(me, r)) fail(403, 'higher_role');
-      q('DELETE FROM reports WHERE id = ?').run(r.id);
+      if (r.done) return { ok: true }; // koi aur pehle hi band kar chuka: us ka likha hua nahi badalta
+      finish(me, r.id, 'dismissed', null, why);
       noteDown(me, 'dismiss', r.username);
       push(me.username, { type: 'members' }); // khuli hui app ko bhi pata chale
+      return { ok: true };
+    },
+    /** Band ki hui reports: ?page, ?q. */
+    'GET /api/admin-reports-done'({ me, req, url }) {
+      requireStaff(me, req);
+      const page = portal.doneReports(url, me.role === 'owner' ? Infinity : rankOf(me));
+      return changed([{ ...page, names: portal.names(page.rows.flatMap((r) => [r.username, r.reporter, r.done_by])) }], url.searchParams.get('have'));
+    },
+    /** Ghalti se band hui, ya baat phir uthi: wapas khuli hui mein. Rok (suspend) is se nahi hatti. */
+    'POST /api/report-again'({ me, req, body }) {
+      requireStaff(me, req);
+      const r = q('SELECT r.id, r.username, r.done, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ?').get(Number(body.id) || 0) ?? fail(404, 'no_report');
+      if (!mayJudge(me, r)) fail(403, 'higher_role');
+      if (!r.done) return { ok: true };
+      q("UPDATE reports SET done = NULL, done_by = NULL, how = 'again', days = NULL, why = NULL WHERE id = ?").run(r.id);
+      noteDown(me, 'report-again', r.username);
+      push(me.username, { type: 'members' });
       return { ok: true };
     },
     /** "Main dekh raha hoon": taake do log aik hi shikayat par kaam na karein. */
     'POST /api/take-report'({ me, req, body }) {
       requireStaff(me, req);
       if (typeof body.on !== 'boolean') fail(400, 'bad_request');
-      const r = q('SELECT r.id, r.username, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ?').get(Number(body.id) || 0) ?? fail(404, 'no_report');
+      const r = q('SELECT r.id, r.username, u.role FROM reports r JOIN users u USING (username) WHERE r.id = ? AND r.done IS NULL').get(Number(body.id) || 0) ?? fail(404, 'no_report');
       if (!mayJudge(me, r)) fail(403, 'higher_role');
       q('UPDATE reports SET taken = ? WHERE id = ?').run(body.on ? me.username : null, r.id);
       stir();
@@ -2614,12 +2715,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   if (kept('running') === 'yes') logs.server('error', 'server', 'The server did not close properly last time: a crash, a power cut, a forced restart, or a restored backup.', 0);
   logs.server('info', 'server', before && before !== version ? `Started, updated from version ${before} to ${version}.` : `Started, version ${version}.`, 0);
   q("INSERT OR REPLACE INTO meta VALUES ('running', 'yes'), ('last_version', ?)").run(version);
+  newsSoon();
   const close = () => new Promise((resolve) => {
     if (!closing) safely(() => { logs.server('info', 'server', 'Stopped.', 0); q("UPDATE meta SET value = 'no' WHERE key = 'running'").run(); });
     closing = true;
     const stopped = backup?.stop();
     clearInterval(sweeper);
     clearTimeout(expiring);
+    clearTimeout(newsTimer);
+    news.stop();
     clearInterval(releaser);
     clearInterval(counter);
     clearInterval(knocker);
@@ -2634,7 +2738,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, relay: relay.on, calls, rooms, messageDays: limits.now.messageDays, monitor, crashed: (e) => logs.server('error', 'server', `CRASHED: ${faultText(e)}`, 0), close };
+  return { server, db, sockets, attempts, sweep, releaseDue, backupIfDue, firstInvite, mail: mailer.on, relay: relay.on, calls, rooms, messageDays: limits.now.messageDays, monitor, news, crashed: (e) => logs.server('error', 'server', `CRASHED: ${faultText(e)}`, 0), close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

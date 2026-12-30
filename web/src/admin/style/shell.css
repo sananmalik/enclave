@@ -1,0 +1,139 @@
+/* darwaza */
+.gate { display: grid; place-items: center; min-height: 100%; padding: 24px; }
+.gate-card { width: 380px; max-width: 100%; padding: 34px 34px 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--lift); text-align: center; }
+.gate-card h1 { margin: 12px 0 6px; font-size: 24px; }
+.gate-card > p { margin-top: 10px; color: var(--soft); }
+.gate-card form { margin-top: 14px; text-align: left; }
+.gate-card form > p:first-child { margin-bottom: 20px; color: var(--soft); text-align: center; }
+.gate-card form strong { color: var(--ink); }
+.gate-card label { display: block; margin-bottom: 5px; font-weight: 600; }
+.gate-card form input { width: 100%; min-height: 42px; }
+.gate-card .error { min-height: 21px; margin: 5px 0 9px; }
+.gate-card .button { width: 100%; min-height: 42px; }
+.small { display: none; }
+.logo { width: 60px; height: 57px; fill: #1e2547; }
+.logo .wall { fill: var(--blue); }
+.logo .word { fill: var(--lamp); }
+.logo .grin { fill: none; stroke: #1e2547; stroke-width: 14; stroke-linecap: round; }
+
+/* dhancha: bayen menu, dayen aik khana jis mein upar ki patti, tabs aur safha */
+.portal { display: grid; grid-template-columns: 228px minmax(0, 1fr); height: 100%; transition: grid-template-columns .22s var(--smooth); }
+.portal[aria-busy=true] { cursor: progress; }
+.portal.slim { grid-template-columns: 60px minmax(0, 1fr); }
+aside { display: flex; flex-direction: column; overflow: hidden auto; padding: 14px 10px 12px; }
+.brand { display: flex; align-items: center; gap: 10px; height: 32px; margin-bottom: 18px; padding: 0 5px; color: var(--ink); white-space: nowrap; }
+.brand:hover { text-decoration: none; }
+.brand .logo { flex: none; width: 29px; height: 28px; }
+.brand span { padding-top: 3px; font: 700 19px/1 "Baloo Bhaijaan 2", var(--font); }
+aside nav, .side-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.side-foot { margin-top: auto; padding-top: 16px; }
+:is(aside nav, .side-foot) > * { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; height: 34px; padding: 0 11px; border: 0; border-radius: var(--round-small); background: none; color: var(--soft); text-align: left; white-space: nowrap; cursor: pointer; transition: background-color .12s, color .12s; }
+:is(aside nav, .side-foot) > :hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+aside nav a[aria-current] { background: var(--on); color: var(--ink); font-weight: 500; }
+aside .icon { width: 17px; height: 17px; }
+aside nav b, .beside b { min-width: 19px; padding: 0 5px; border-radius: 6px; background: var(--warn-wash); color: var(--warn); font-size: 11.5px; font-weight: 600; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
+aside nav b { margin-left: auto; }
+aside span { transition: opacity .15s; }
+.slim aside span { opacity: 0; }
+.slim aside nav b { position: absolute; right: 6px; top: 7px; width: 7px; min-width: 7px; height: 7px; padding: 0; border-radius: 50%; background: var(--warn-dot); font-size: 0; }
+
+.panel { position: relative; display: flex; flex-direction: column; min-width: 0; margin: 8px 8px 8px 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--round); background: var(--panel); }
+.top { position: relative; z-index: 6; display: flex; flex: none; align-items: center; gap: 10px; height: 54px; padding: 0 16px 0 12px; border-bottom: 1px solid var(--line); }
+.top h1 { margin-right: auto; font-size: 15px; white-space: nowrap; }
+.find-all { display: flex; align-items: center; gap: 8px; width: 230px; height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: var(--round-small); background: var(--card); color: var(--faint); cursor: pointer; transition: border-color .12s; }
+.find-all:hover { border-color: var(--edge); }
+.find-all span { margin-right: auto; }
+.find-all .icon { width: 16px; height: 16px; }
+kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--soft); font: 500 11px/16px var(--font); }
+.pulse { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--round-small); color: var(--soft); font-size: 13px; white-space: nowrap; transition: background-color .12s; }
+.pulse:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+.menu-face { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--round-small); background: none; cursor: pointer; }
+.menu-face:hover, .menu-face[aria-expanded=true] { background: var(--hover); }
+.menu-face .face { width: 28px; height: 26.5px; }
+.menu-face .face b { font-size: 10.5px; }
+#mine .menu-box, #mine + .menu-box { display: grid; gap: 12px; }
+.top .menu-box .tabs button { flex: 1; }
+/* ghanti */
+#bell { position: relative; }
+#bell .new { position: absolute; right: 6px; top: 6px; width: 8px; height: 8px; border: 1.5px solid var(--panel); border-radius: 50%; background: var(--warn-dot); box-sizing: content-box; margin: -1.5px; }
+#bell + .menu-box { display: flex; flex-direction: column; width: 380px; max-height: min(560px, calc(100vh - 80px)); padding: 0; overflow: hidden; }
+#bell + .menu-box > header { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 16px; }
+#bell-list { flex: 1; min-height: 0; overflow-y: auto; }
+#bell-list a { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 14px 8px 16px; border-top: 1px solid var(--line); color: var(--ink); transition: background-color .12s; }
+#bell-list a:hover { background: var(--hover); text-decoration: none; }
+#bell-list .who { flex: 1; }
+#bell-list .seen strong { color: var(--soft); font-weight: 400; }
+#bell-list time { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+#bell-list .icon { width: 15px; height: 15px; color: var(--faint); }
+#bell + .menu-box .calm { padding: 26px 24px 30px; border-top: 1px solid var(--line); }
+#bell + .menu-box footer { flex: none; border-top: 1px solid var(--line); }
+#bell-phone { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px 0 16px; border: 0; background: none; color: var(--soft); cursor: pointer; }
+#bell-phone:hover { background: var(--hover); color: var(--ink); }
+#bell-phone small { margin-left: auto; color: var(--faint); font-size: 12.5px; }
+#bell-phone .icon { width: 16px; height: 16px; }
+#bell-phone .icon:last-child { transition: transform .15s; }
+#bell-phone[aria-expanded=true] .icon:last-child { transform: rotate(90deg); }
+#bell + .menu-box footer .menu-checks { padding: 0 8px; }
+#bell + .menu-box footer p { padding: 8px 16px 14px; font-size: 12.5px; }
+.beside { display: flex; flex: none; gap: 22px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.beside a { position: relative; display: flex; align-items: center; gap: 7px; height: 44px; color: var(--soft); }
+.beside a:hover { color: var(--ink); text-decoration: none; }
+.beside a[aria-current] { color: var(--ink); font-weight: 500; }
+.beside a[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; border-radius: 2px; background: var(--ink); }
+#main { flex: 1; min-height: 0; overflow: auto; padding: 20px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+#view { max-width: 1500px; margin: 0 auto; animation: page .2s var(--smooth); }
+@keyframes page {
+  from { opacity: 0; transform: translateY(5px); }
+}
+@keyframes come {
+  from { opacity: 0; }
+}
+
+/* haal ka nuqta: theek, dekho, kharab. Rang ke sath hamesha lafz bhi hota hai. */
+.dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.dot.good { background: var(--good-dot); box-shadow: 0 0 0 3px var(--good-wash); }
+.dot.warn { background: var(--warn-dot); box-shadow: 0 0 0 3px var(--warn-wash); }
+.dot.bad { background: var(--bad-dot); box-shadow: 0 0 0 3px var(--bad-wash); }
+.live { display: inline-flex; align-items: center; gap: 8px; color: var(--soft); font-size: 12.5px; white-space: nowrap; }
+.live i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.live.on i { background: var(--good-dot); }
+.live.on i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: ping 2s ease-out infinite; }
+@keyframes ping {
+  from { opacity: .6; }
+  to { opacity: 0; transform: scale(2.8); }
+}
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+
+/* upar aane wali cheezein */
+dialog { border: 0; background: var(--pop); color: var(--ink); box-shadow: var(--lift); }
+dialog::backdrop { background: var(--shade); animation: come .15s; }
+.ask { width: 430px; padding: 22px 24px; border-radius: 14px; animation: come .15s; }
+.ask h2 { margin-bottom: 8px; font-size: 17px; overflow-wrap: anywhere; }
+.ask p { color: var(--soft); }
+.ask label { display: block; margin-top: 16px; }
+.ask :is(input, select, textarea) { display: block; width: 100%; margin-top: 5px; }
+.ask label small { color: var(--soft); font-size: 13px; }
+.buttons { display: flex; justify-content: end; gap: 8px; margin-top: 22px; }
+.finder { width: 560px; max-width: calc(100% - 40px); margin: 12vh auto auto; padding: 0; overflow: hidden; border-radius: 14px; animation: come .12s; }
+.finder > div { padding: 12px; }
+.finder .search input { width: 100%; min-height: 46px; padding-left: 42px !important; border-color: transparent; background: none; font-size: 15px; }
+.finder .search input:focus { outline: 0; }
+.finder input::-webkit-search-cancel-button { display: none; }
+.finder .search .icon { left: 13px; top: 14px; }
+.finder ul { max-height: 392px; margin-top: 8px; overflow: auto; }
+.finder li { display: flex; align-items: center; min-height: 42px; padding: 4px 11px; border-radius: 8px; cursor: pointer; }
+.finder li[aria-selected=true] { background: var(--on); }
+.finder p { padding: 14px 12px 8px; }
+.place { display: flex; align-items: center; gap: 13px; font-weight: 500; }
+.place .icon { margin: 0 9px; color: var(--soft); }
+.notices { position: fixed; right: 28px; bottom: 24px; z-index: 5; }
+#notice { display: flex; align-items: center; gap: 10px; max-width: 460px; padding: 7px 7px 7px 16px; border-radius: 12px; background: var(--pop); color: var(--ink); font-weight: 500; box-shadow: var(--lift); animation: up .2s ease-out; }
+#notice > .icon { color: var(--good); }
+#notice.bad { background: var(--stop); color: #fff; }
+#notice.bad > .icon { color: #fff; }
+#notice span { overflow-wrap: anywhere; }
+#notice .button { color: inherit; opacity: .8; }
+#notice .button:hover { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; opacity: 1; }
+@keyframes up {
+  from { opacity: 0; transform: translateY(10px); }
+}

@@ -5,7 +5,7 @@ import { clockText, csvOf, dateText, sizeText, timeText, WEEK, hourText, type Sl
 export type Cell = string | number | null;
 /** time: waqt (ms), day: sirf tareekh, size: bytes. */
 export interface Column { label: string; kind?: 'text' | 'time' | 'day' | Unit }
-export interface Series { name: string; values: (number | null)[]; look: 'main' | 'bad' | 'before' }
+export interface Series { name: string; values: (number | null)[]; look: 'main' | 'pale' | 'bad' | 'before' }
 export type Unit = 'number' | 'size' | 'percent' | 'ms'; // percent: 0 se 1
 export interface TableBlock { kind: 'table'; title: string; note?: string; columns: Column[]; rows: Cell[][] }
 export interface GraphBlock { kind: 'graph'; title: string; note: string; bars: boolean; slots: Slot[]; series: Series[]; unit: Unit; /** Aakhri khana abhi chal raha hai (aaj): halka dikhe, taake girawat na lage. */ open?: boolean; /** Paimana hamesha yahan tak. */ top?: number; /** Neeche ke naam itne khanon ke pahare par: har poora minute. */ beat?: number; /** Doosri qism pehli ka hissa hai: usi khambe ke andar, sath nahi. */ within?: boolean; /** Khaali khane ka lafz. */ none?: string }
@@ -22,6 +22,9 @@ export function cellText(v: Cell, kind: Column['kind']): string {
   if (typeof v === 'string') return v;
   return kind === 'time' ? timeText(v) : kind === 'day' ? dateText(v) : unitText(v, kind === 'text' || !kind ? 'number' : kind);
 }
+/** Table khare (portrait) safhe par na sama-e to kaghaz leta (landscape). Harf gin kar andaza: naapne ko DOM chahiye. Pehli chand qatarein, taake preview aur file aik jaise hon. */
+const ROOM = 515, LETTER = 4.4, GAP = 12;
+export const isWide = (paper: Paper) => paper.blocks.some((b) => b.kind === 'table' && b.columns.reduce((sum, c, i) => sum + GAP + LETTER * Math.min(38, Math.max(c.label.length, ...b.rows.slice(0, 20).map((r) => cellText(r[i] ?? null, c.kind).length))), 0) > ROOM);
 /** Heat map ka gehra pan: 0 khaali, 1 se 4. */
 export const levelOf = (n: number, most: number) => (n && most ? Math.max(1, Math.ceil((n / most) * 4)) : 0);
 

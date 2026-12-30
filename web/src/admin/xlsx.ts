@@ -2,7 +2,7 @@
 import writeXlsx, { type Row, type Sheet } from 'write-excel-file/universal-single-thread';
 import { cellText, tableOf, type Cell, type Column, type Paper } from './paper';
 
-const HEAD = { fontWeight: 'bold', textColor: '#ffffff', backgroundColor: '#1b2245', height: 22, alignVertical: 'center' } as const;
+const HEAD = { fontWeight: 'bold', backgroundColor: '#f1f1f4', bottomBorderStyle: 'thin', bottomBorderColor: '#b2b2ba', height: 22, alignVertical: 'center' } as const;
 const MB = 1_048_576;
 /** Excel waqt ko ilaqe ke baghair rakhta hai: jo yahan ki ghari par likha hai wohi wahan dikhe. */
 const local = (ts: number) => new Date(ts - new Date(ts).getTimezoneOffset() * 60_000);
@@ -28,7 +28,7 @@ export async function xlsxOf(paper: Paper): Promise<Blob> {
   const tiles = paper.blocks.flatMap((b) => (b.kind === 'tiles' ? b.tiles : []));
   if (tiles.length) {
     sheets.push({ sheet: named('Summary'), columns: [{ width: 30 }, { width: 22 }, { width: 44 }], data: [
-      [{ value: paper.title, fontWeight: 'bold', fontSize: 16, height: 28 }], ...paper.lines.map((line) => [{ value: line, textColor: '#59637f' }] as Row), [],
+      [{ value: paper.title, fontWeight: 'bold', fontSize: 16, height: 28 }], ...paper.lines.map((line) => [{ value: line, textColor: '#60606a' }] as Row), [],
       ['Name', 'Value', 'Note'].map((value) => ({ value, ...HEAD })), ...tiles.map((t) => [t.name, { value: t.value, fontWeight: 'bold' as const }, t.note]),
     ] });
   }

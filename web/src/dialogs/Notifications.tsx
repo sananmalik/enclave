@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react';
 import { native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
+import { newsText } from '../lib/news';
+import { chooseNews } from '../state/team';
 import { health, keepPush, markTest, pushReady, useNew, type Health } from '../state/notify';
 import { set, useApp } from '../state/store';
-import { Button, Doing, IconButton, Toned } from '../ui/basics';
+import { Button, Doing, IconButton, Toned, type IconName } from '../ui/basics';
+import { Fact, Group, Toggle } from '../ui/Set';
+import type { NewsKind } from '../types';
 
 /** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
 export function useHealth(often = false) {
@@ -75,7 +79,30 @@ export function Notifications() {
       </ul></div>
       <Button id="test-notification" className="set-main" disabled={busy || !now.allowed} onClick={() => void test()}>{busy ? <Doing>Sending</Doing> : 'Send a test notification'}</Button>
       <p className="hint">The test comes from your server, the same way a real message does.</p>
+      <ForTeam />
     </div>
+  );
+}
+
+const NEWS: Record<NewsKind, [IconName, number, string]> = {
+  reports: ['flag', 25, 'Reports about people'], bugs: ['info', 220, 'Bug reports'], crashes: ['bolt', 80, 'App crashes'], security: ['shield', 155, 'Security alerts'], server: ['laptop', 262, 'Server problems'],
+};
+/** Sirf owner, admin aur moderator ko: kya aaya hai, aur kaunsi khabar chahiye. Kis ke baare mein hai, yeh yahan nahi likha: phone koi aur bhi dekh sakta hai. */
+function ForTeam() {
+  const team = useApp((s) => (s.me?.role ? s.server.team : undefined));
+  const [busy, setBusy] = useState(false);
+  if (!team?.kinds) return null;
+  const choose = async (kind: NewsKind, on: boolean) => {
+    setBusy(true);
+    try { await chooseNews(kind, on); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      {team.news.length > 0 && <Group id="team-news" title="New for the team" note="Open the admin page on a computer to see and answer them.">
+        {team.news.map((g) => <Fact key={g.kind} icon={NEWS[g.kind][0]} tone={NEWS[g.kind][1]}>{newsText(g)}</Fact>)}</Group>}
+      <Group id="team-choices" title="Tell me about" note="Only the team sees this. The notification says what kind of news it is, never a name.">
+        {team.kinds.map((kind) => <Toggle key={kind} id={`news-${kind}`} icon={NEWS[kind][0]} tone={NEWS[kind][1]} on={!team.off.includes(kind)} disabled={busy} onClick={() => void choose(kind, team.off.includes(kind))}>{NEWS[kind][2]}</Toggle>)}</Group>
+    </>
   );
 }
 

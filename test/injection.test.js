@@ -13,6 +13,7 @@ const LOGS = readFileSync(new URL('../logs.js', import.meta.url), 'utf8');
 const SETTINGS = readFileSync(new URL('../settings.js', import.meta.url), 'utf8');
 const PORTAL = readFileSync(new URL('../portal.js', import.meta.url), 'utf8');
 const BUGS = readFileSync(new URL('../bugs.js', import.meta.url), 'utf8');
+const NEWS = readFileSync(new URL('../news.js', import.meta.url), 'utf8');
 const b = (n) => randomBytes(n).toString('base64url');
 const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntries(users.map((u) => [u, b(104)])) });
 
@@ -149,6 +150,8 @@ const VALID = {
   'bugs-seen': null,
   'bug-delete': () => ({ id: 1 }),
   'bug-take': () => ({ id: 1, on: true }),
+  'news-seen': () => ({ keys: ['bug 1'] }),
+  'news-choice': () => ({ kind: 'bugs', on: false }),
   'bug-answer': () => ({ id: 1, reply: 'x', state: 'fixed' }),
   'bug-join': () => ({ id: 1, to: null }),
   crash: () => ({ error: 'TypeError: x (app.js:1:2)', version: '7.1.0' }),
@@ -157,7 +160,8 @@ const VALID = {
   push: () => ({ endpoint: 'https://fcm.googleapis.com/x', muted: [] }),
   'delete-account': () => ({ authKey: people.sara.authKey }),
   'join-mode': () => ({ join: 'open' }),
-  dismiss: () => ({ id: 1 }),
+  dismiss: () => ({ id: 1, why: 'x' }),
+  'report-again': () => ({ id: 1 }),
   'admin-open': () => ({ authKey: people.ali.authKey }),
   'admin-close': () => ({ x: 1 }),
   remove: () => ({ username: 'omar' }),
@@ -179,7 +183,7 @@ const VALID = {
   'admin-settings': () => ({ changes: { accounts: 1500 }, authKey: 'x' }),
   'admin-export': () => ({ what: 'accounts', format: 'pdf', rows: 3 }),
 };
-const ADMIN = new Set(['admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'bug-take', 'bug-answer', 'bug-join', 'crash-fixed', 'crash-delete', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export', 'admin-settings']);
+const ADMIN = new Set(['report-again', 'news-seen', 'news-choice', 'admin-open', 'admin-close', 'join-mode', 'dismiss', 'remove', 'suspend', 'log-out-user', 'cancel-invites', 'announce', 'backup-now', 'role', 'hand-over', 'take-report', 'bug-take', 'bug-answer', 'bug-join', 'crash-fixed', 'crash-delete', 'staff-note', 'staff-note-delete', 'cancel-invite', 'block-ip', 'unblock-ip', 'alert-seen', 'show-email', 'admin-export', 'admin-settings']);
 const QUERIES = { messages: ['chat', 'before', 'gone'], files: ['chat', 'before', 'size', 'sort'], scheduled: ['chat'], edits: ['id'], wall: ['chat'], file: ['id', 'once'], me: ['since', 'brief', 'gone'], bugs: ['x'], 'bug-picture': ['id'] };
 
 /** Server khara hai, tables wohi hain, accounts wohi, aur jawab mein kisi ka raaz nahi. */
@@ -219,7 +223,7 @@ test('address, cookie aur headers par hamla', async () => {
       }
     }
   }
-  for (const path of ['admin', 'admin-security', 'admin-server-log', 'admin-mails', 'admin-accounts', 'admin-activity', 'admin-insights', 'admin-bugs', 'admin-crashes']) {
+  for (const path of ['admin', 'admin-security', 'admin-server-log', 'admin-mails', 'admin-accounts', 'admin-activity', 'admin-insights', 'admin-bugs', 'admin-crashes', 'admin-reports-done']) {
     for (const field of ['page', 'q', 'kind', 'size', 'ip', 'who', 'show', 'sort', 'down', 'target', 'have', 'state', 'place']) {
       for (const attack of words) {
         const r = await call('ali', `${path}?${new URLSearchParams({ [field]: attack })}`);
@@ -297,6 +301,7 @@ test('server.js, logs.js, portal.js aur settings.js mein koi query user ki likha
   assert.deepEqual(rawQueries(LOGS), []);
   assert.deepEqual(rawQueries(PORTAL), []);
   assert.deepEqual(rawQueries(BUGS), []);
+  assert.deepEqual(rawQueries(NEWS), []);
   assert.deepEqual(rawQueries(SETTINGS), []);
   // Jo cheezein jurne ki ijazat hai woh khud bhi pakki likhai hain.
   assert.match(PORTAL, /const PEOPLE = `[^`$]*`;/);

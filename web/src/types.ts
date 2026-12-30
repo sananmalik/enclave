@@ -155,6 +155,9 @@ export interface RawChat {
 export interface Announcement { id: string; text: string; ts: number; until: number | null }
 /** Server par kaam: owner aik hi hota hai. null: aam user. */
 export type Role = 'owner' | 'admin' | 'moderator';
+/** Team ki khabar: qisam, kitni nayi, aur sab se nayi kab aayi (0: purani). Kis ke baare mein hai, yeh app ko nahi aata. */
+export type NewsKind = 'reports' | 'bugs' | 'crashes' | 'security' | 'server';
+export interface NewsGroup { kind: NewsKind; n: number; at: number }
 export interface Settings {
   ttlDays: number;
   maxFile: number;
@@ -162,6 +165,7 @@ export interface Settings {
   canInvite: boolean;
   reports: number;
   bugs?: { news: number; at: number; waiting: number }; // apni reports ke naye jawab, aakhri tabdeeli, aur (owner, admin) kitni nayi. Purana server nahi deta
+  team?: { news: NewsGroup[]; kinds: NewsKind[]; off: NewsKind[] }; // sirf team ko milta hai
   announcement?: Announcement | null; // purana server nahi deta
   relay?: boolean; // calls ke liye relay laga hua hai
   requests: Stub[];

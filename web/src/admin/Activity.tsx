@@ -34,11 +34,12 @@ export function Activity() {
   const clear = () => { setKind('all'); setWho(''); setNow(''); setPage(0); };
   return (
     <>
-      <div className="bar"><Tabs id="kind" label="Kind" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={Object.entries(KINDS) as [Kind, string][]} /></div>
+      <div className="bar"><SearchBox word={word} setWord={setWord} hint="Search the activity log" />
+        <Tabs id="kind" label="Kind" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={Object.entries(KINDS) as [Kind, string][]} />
+        <select id="who" aria-label="Done by" value={who} onChange={(e) => { setWho(e.target.value); setPage(0); }}><option value="">Done by anyone</option>{got?.people?.map((p) => <option key={p} value={p}>{nameOf(p)}</option>)}</select>
+        <span className="total" role="status">{got && entries(got.total)}</span>
+        <span className="bar-end"><SaveButton what="activity" name="activity" title="Activity log" about={[KINDS[kind], who && `by ${nameOf(who)}`, q && `search: ${q}`].filter(Boolean).join(', ')} fields={FIELDS} path="admin-activity" query={query} first={got} /></span></div>
       <Card className={`flush${old ? ' old' : ''}`}>
-        <div className="picked"><SearchBox word={word} setWord={setWord} hint="Search the activity log" /><select id="who" aria-label="Done by" value={who} onChange={(e) => { setWho(e.target.value); setPage(0); }}><option value="">Done by anyone</option>{got?.people?.map((p) => <option key={p} value={p}>{nameOf(p)}</option>)}</select>
-          <span className="total" role="status">{got && entries(got.total)}</span>
-          <SaveButton what="activity" name="activity" title="Activity log" about={[KINDS[kind], who && `by ${nameOf(who)}`, q && `search: ${q}`].filter(Boolean).join(', ')} fields={FIELDS} path="admin-activity" query={query} first={got} /></div>
         {[...days].map(([day, lines]) => lines.length > 0 && <section key={day} className="day"><h3>{day}</h3><ul className="rows log">{lines.map((l) => <li key={l.id}><Line line={l} /><time className="soft" dateTime={new Date(l.ts).toISOString()}>{clockText(l.ts)}</time></li>)}</ul></section>)}
         <Nothing got={got} icon="activity" asked={!!q || !!who || kind !== 'all'} clear={clear}>Everything done on this page is listed here, with who did it and when.</Nothing>
         {got && <Pager got={got} page={page} setPage={setPage} near={(n) => prefetch(at(n))} newest />}

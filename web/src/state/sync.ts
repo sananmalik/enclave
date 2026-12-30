@@ -32,6 +32,7 @@ import { covering } from './callplace';
 import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
 import { forgetThings, thingsAt } from './things';
+import { hearTeam } from './team';
 import { forgetDrafts, restoreDrafts } from './drafts';
 import { openReport } from './report';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
@@ -95,6 +96,7 @@ function apply(data: MeResponse, mineNewer = false, fromDevice = false) {
   const newRequest = data.requests.find((r) => !s.server.requests.some((k) => k.username === r.username));
   if (newRequest && !first) void notifyBrowser('requests', 'Enclave', `${newRequest.name} wants to add you as a contact`).then((shown) => { if (shown) say({ got: 'requests' }); });
   first = false;
+  if (!fromDevice && data.team) hearTeam(data.me.username, data.team.news, () => say({ got: 'team' }));
 
   // Keys nikalna mehnga hai: jis ki key wohi hai us ki pehle se bani hui istemal hoti hai.
   const same = s.me?.secretKey === saved.secretKey;
@@ -324,6 +326,11 @@ function openWanted() {
   const ask = !!wanted?.startsWith('join:');
   const s = get();
   if (!s.me || !wanted) return;
+  if (wanted.startsWith('team')) { // team ki khabar: yahan sirf kitni aur kis qisam ki, kaam portal mein
+    wanted = null;
+    if (s.me.role) set({ settings: 'notify', info: null, finding: false });
+    return;
+  }
   const id = ask ? wanted.slice(5) : wanted;
   if (id === 'requests' ? !s.server.requests.length : !s.chats.has(id)) return;
   const message = ask || id === 'requests' ? null : wantedMessage;

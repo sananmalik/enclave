@@ -24,7 +24,7 @@ export function Roles() {
   return (
     <>
       <div className="two uneven">
-        <Card title="Your team" note={count(staff.length, 'person').replace('persons', 'people')}>
+        <Card title="Your team" note={count(staff.length, 'person', 'people')}>
           <ul id="staff" className="rows">{staff.map((a) => <li key={a.username} data-staff={a.username}><Person username={a.username} open />{data.here.includes(a.username) && <Here />}
             {owner && a.role !== 'owner' ? <select aria-label={`Role of ${a.username}`} value={a.role!} onChange={(e) => void deeds.setRole(a.username, (e.target.value || null) as Role | null)}><option value="admin">Admin</option><option value="moderator">Moderator</option><option value="">No role</option></select> : <RoleTag role={a.role} />}</li>)}</ul>
         </Card>

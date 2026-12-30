@@ -1,7 +1,7 @@
 // Ginti, tareekh aur graph ke khane. Koi DOM nahi: test/admin.test.ts isay seedha jaanchta hai.
 import type { Role } from '../types';
 import { ipText, placeText } from '../lib/watch';
-import type { Account, Alert, Day, Insights, LogLine } from './server';
+import type { Account, Alert, Insights, LogLine, DoneReport } from './server';
 
 export const DAY = 86_400_000;
 const MB = 1_048_576;
@@ -10,7 +10,7 @@ export const dateText = (ts: number) => new Date(ts).toLocaleDateString('en-GB',
 export const clockText = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 export const timeText = (ts: number) => `${dateText(ts)}, ${clockText(ts)}`;
 export const number = (n: number) => n.toLocaleString('en');
-export const count = (n: number, one: string) => `${number(n)} ${one}${n === 1 ? '' : 's'}`;
+export const count = (n: number, one: string, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
 export function sizeText(n: number) {
   if (!n) return '0 MB';
   if (n < MB) return `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -23,6 +23,11 @@ export function agoText(ts: number, now = Date.now()) {
   if (min < 24 * 60) return `${count(Math.floor(min / 60), 'hour')} ago`;
   return min < 7 * 24 * 60 ? `${count(Math.floor(min / 1440), 'day')} ago` : dateText(ts);
 }
+/** Tang jagah ke liye: now, 5 min, 3 h, 2 d, phir tareekh. */
+export function shortAgo(ts: number, now = Date.now()) {
+  const min = Math.floor((now - ts) / 60_000);
+  return min < 1 ? 'now' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : min < 7 * 1440 ? `${Math.floor(min / 1440)} d` : dateText(ts);
+}
 
 export { greeting } from '../lib/format';
 /** Kitni der se: 3 days, 5 hours. */
@@ -32,6 +37,14 @@ export const csvOf = (rows: (string | number | null)[][]) => `\uFEFF${rows.map((
   const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v ?? '');
   return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 }).join(',')).join('\r\n')}\r\n`;
+
+/** Baat kitni lambi: 45 s, 4 min 20 s, 12 min, 1 h 5 min. */
+export function lengthText(seconds: number) {
+  const s = Math.round(seconds), m = Math.round(s / 60);
+  if (s < 60) return `${s} s`;
+  if (s < 600) return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
+  return m < 60 ? `${m} min` : m === 60 ? '1 h' : m % 60 && m < 6000 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${number(Math.round(m / 60))} h`;
+}
 
 // ---------- roles ----------
 export const RANK: Record<Role, number> = { moderator: 1, admin: 2, owner: 3 };
@@ -47,15 +60,26 @@ export const FILTERS = { all: 'All', staff: 'With a role', fresh: 'New', quiet: 
 export type Filter = keyof typeof FILTERS;
 
 // ---------- graphs ----------
-export const RANGES = { week: '7 days', month: '30 days', quarter: '3 months', year: '12 months' };
+export const RANGES = { day: '24 hours', week: '7 days', month: '30 days', quarter: '3 months', year: '12 months' };
 export type Range = keyof typeof RANGES;
+/** Kisi din ki koi ginti. */
+type Counted<K extends string> = { day: string } & Record<K, number>;
 export interface Slot { from: string; to: string; label: string; short: string }
 // Din likhai ki shakal mein (2026-12-27), aur hisaab UTC mein: ghari aage peeche hone se koi din na chhoote na dohraye.
-const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
+// Ghanta bhi isi tarah: 2026-12-27T21.
+const HOUR = 3_600_000;
+const at = (day: string) => Date.parse(day.length > 10 ? `${day}:00:00Z` : `${day}T00:00:00Z`);
 const dayAt = (ts: number) => new Date(ts).toISOString().slice(0, 10);
+const hourAt = (ts: number) => new Date(ts).toISOString().slice(0, 13);
 const say = (day: string, how: Intl.DateTimeFormatOptions) => new Date(at(day)).toLocaleDateString('en-GB', { timeZone: 'UTC', ...how });
 const dm = (day: string) => say(day, { day: 'numeric', month: 'short' });
+/** today: aaj ka din. "day" ke liye abhi ka ghanta. */
 export function slotsFor(range: Range, today: string): Slot[] {
+  if (range === 'day') return Array.from({ length: 24 }, (_, i) => {
+    const from = hourAt(at(today) - (23 - i) * HOUR);
+    const short = hourText(Number(from.slice(11)));
+    return { from, to: from, label: from === today ? 'This hour so far' : `${from.slice(0, 10) === today.slice(0, 10) ? 'Today' : say(from.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'short' })}, ${short}`, short };
+  });
   if (range === 'year') {
     const [y, m] = today.split('-').map(Number) as [number, number];
     return Array.from({ length: 12 }, (_, i) => {
@@ -72,7 +96,7 @@ export function slotsFor(range: Range, today: string): Slot[] {
 }
 export type How = 'sum' | 'average' | 'last';
 /** Har khane ka number. null: tab ginti hoti hi nahi thi. Beech ke jin dinon ka kuch nahi likha, server band tha: sifar. */
-export function valuesFor(slots: Slot[], days: Day[], key: 'active' | 'messages' | 'space', how: How, today: string): (number | null)[] {
+export function valuesFor<K extends string>(slots: Slot[], days: Counted<K>[], key: K, how: How, today: string): (number | null)[] {
   const first = days[0]?.day;
   return slots.map(({ from, to }) => {
     if (!first || to < first) return null;
@@ -84,9 +108,9 @@ export function valuesFor(slots: Slot[], days: Day[], key: 'active' | 'messages'
   });
 }
 /** Aakhri n poore din un se pehle ke n dinon ke muqable mein, feesad. Aaj adhoora hai, is liye ginti mein nahi. null: muqable ka data nahi. */
-export function changeOf(days: Day[], key: 'active' | 'messages', range: Range, today: string): number | null {
-  const n = { week: 7, month: 30, quarter: 91, year: 365 }[range];
-  const from = (back: number) => dayAt(at(today) - back * DAY);
+export function changeOf<K extends string>(days: Counted<K>[], key: K, range: Range, today: string): number | null {
+  const n = { day: 24, week: 7, month: 30, quarter: 91, year: 365 }[range];
+  const from = (back: number) => (range === 'day' ? hourAt(at(today) - back * HOUR) : dayAt(at(today) - back * DAY));
   if (!days[0] || days[0].day > from(2 * n)) return null;
   const sum = (a: string, z: string) => days.reduce((t, d) => (d.day >= a && d.day < z ? t + d[key] : t), 0);
   const before = sum(from(2 * n), from(n));
@@ -97,6 +121,7 @@ export const sumIn = (slots: Slot[], list: { day: string; n: number }[], since =
   slots.map(({ from, to }) => (to < since ? null : list.reduce((t, d) => (d.day >= from && d.day <= to ? t + d.n : t), 0)));
 /** Theek itne hi khane, un se pehle ke: "pehle ke muqable mein" wali lakeer. */
 export function slotsBefore(range: Range, today: string): Slot[] {
+  if (range === 'day') return slotsFor('day', hourAt(at(today) - DAY));
   if (range === 'year') return slotsFor('year', dayAt(Date.UTC(Number(today.slice(0, 4)) - 1, Number(today.slice(5, 7)) - 1, 1)));
   return slotsFor(range, dayAt(at(today) - { week: 7, month: 30, quarter: 91 }[range] * DAY)).map((s) => (s.label === 'Today so far' ? { ...s, label: say(s.to, { weekday: 'short', day: 'numeric', month: 'short' }) } : s));
 }
@@ -170,7 +195,7 @@ export const hoursText = (h: number) => (h < 24 ? count(h, 'hour') : count(Math.
 export const FILES: Record<string, string> = { accounts: 'Accounts', account: 'One account', activity: 'Activity log', security: 'Security log', 'server-log': 'Server log', emails: 'Emails', report: 'Server report', chart: 'Chart' };
 const DID: Record<string, (l: LogLine) => string> = {
   note: () => 'wrote a note about', 'note-gone': () => 'deleted a note about', 'cancel-invite': () => 'cancelled an invite link',
-  suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about',
+  suspend: () => 'suspended', allow: () => 'allowed again', 'log-out': () => 'logged out', dismiss: () => 'dismissed a report about', 'report-again': () => 'opened a report again, about',
   'bug-fixed': () => 'marked a problem as fixed, reported by', 'bug-closed': () => 'closed a problem, reported by', 'bug-again': () => 'opened a problem again, reported by', 'bug-reply': () => 'answered a problem, reported by', 'bug-join': () => 'put a problem together with another, reported by', 'bug-apart': () => 'separated a problem again, reported by',
   'crash-fixed': () => 'marked a crash as fixed', 'crash-again': () => 'opened a crash again', 'crash-delete': () => 'deleted a crash', remove: () => 'deleted the account',
   'cancel-invites': () => 'cancelled the unused invite links', 'join-mode': (l) => (l.more === 'open' ? 'let anyone create an account' : 'limited new accounts to invite links'),
@@ -178,6 +203,13 @@ const DID: Record<string, (l: LogLine) => string> = {
   'block-ip': () => 'blocked an internet address', 'unblock-ip': () => 'unblocked an internet address', seen: (l) => (l.target ? 'marked an alert as seen, about' : 'marked an alert as seen'), 'show-email': () => 'opened the email address of',
   role: (l) => (l.more === 'admin' || l.more === 'moderator' ? `gave the ${ROLES[l.more]} role to` : 'took away the role of'), 'hand-over': () => 'handed the server over to',
 };
+/** Report ka anjaam. */
+export const endText = ({ how, days }: Pick<DoneReport, 'how' | 'days'>) => (how === 'suspended' ? (days ? `Suspended for ${count(days, 'day')}` : 'Suspended until allowed again') : 'Dismissed');
+/** Is account ki pehle ki reports aik nazar mein: None. 1, dismissed. 3, 1 suspended. */
+export function earlierText(list: Pick<DoneReport, 'how'>[]) {
+  const held = list.filter((r) => r.how === 'suspended').length;
+  return !list.length ? 'None' : `${number(list.length)}, ${!held ? 'dismissed' : held === list.length ? 'suspended' : `${number(held)} suspended`}`;
+}
 export const didText = (l: LogLine) => (Object.hasOwn(DID, l.what) ? DID[l.what]!(l) : l.what);
 /** Khane; kaunsa kaam kis mein aata hai, yeh server jaanta hai (portal.js). */
 export const KINDS = { all: 'Everything', accounts: 'Accounts', reports: 'Reports', bugs: 'Bugs', roles: 'Roles', security: 'Security', server: 'Server', exports: 'Downloads' };

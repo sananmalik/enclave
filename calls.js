@@ -1,6 +1,6 @@
 // Awaz ki call: ghanti, jawab, aur do logon ke darmiyan raste ki baat pohanchana. Awaz khud yahan se nahi guzarti.
 // Raste ki baat (signal) message ki tarah lock hoti hai: server na parh sakta hai, na beech mein apna rasta daal sakta hai.
-// Sab kuch sirf yaad mein: kis ne kis ko kab call ki, yeh kahin nahi likha jata.
+// Sab kuch sirf yaad mein: kis ne kis ko kab call ki, yeh kahin nahi likha jata. Bahar sirf aik ginti jati hai (counted), naam ke baghair.
 import { createRoads } from './relay.js';
 
 const RING = 45_000;      // itni der ghanti
@@ -13,9 +13,10 @@ const ENDS = new Set(['ended', 'declined', 'cancelled', 'failed']);
 const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{22}$/.test(v);
 
 /** push: us shakhs ke khule apps ko. there: us ka koi app khula hai. friends: ab bhi baat kar sakte hain. seal: lock shuda dabba jaancho. away: kisi group ki call mein hai. */
-export function createCalls({ relay, push, there, wake, friends, seal, limit, fail, away = () => false, changed = () => {}, now = Date.now, wait = 2500 }) {
+export function createCalls({ relay, push, there, wake, friends, seal, limit, fail, away = () => false, changed = () => {}, counted = () => {}, now = Date.now, wait = 2500 }) {
   const calls = new Map(); // id -> call
   const at = new Map();    // username -> call: aik waqt mein aik
+  let stopping = false;
 
   const other = (c, me) => (c.by === me ? c.to : c.by);
   const mineOf = (me, id) => { const c = isId(id) ? calls.get(id) : null; return c && (c.by === me || c.to === me) ? c : fail(404, 'call_over'); };
@@ -31,9 +32,19 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
     relay.spent((t - (c.counted ?? c.on)) / 1000, [c.by, c.to]);
     c.counted = t;
   };
+  /** App batati hai ke awaz relay se gayi ya seedhi. Aik dafa bhi relay lagi to relay wali call. */
+  const heardWay = (c, { relayed }) => { if (typeof relayed === 'boolean') c.relayed = c.relayed || relayed; };
+  /** Portal ke liye: aik call kaise khatam hui aur kitni lambi thi. Kis ki thi, yeh yahin reh jata hai. */
+  const sum = (c, why) => {
+    if (!c.on) { if (!stopping) counted({ kind: 'two', how: why === 'declined' ? 'declined' : 'missed', seconds: 0, relayed: null }); return; }
+    if (why === 'failed' && c.relayed === null) return counted({ kind: 'two', how: 'failed', seconds: 0, relayed: null });
+    const till = why === 'lost' ? Math.min(...Object.values(c.heard)) : now(); // aik gum ho gaya: baat usi waqt tak thi
+    counted({ kind: 'two', how: 'answered', seconds: Math.round((till - c.on) / 1000), relayed: c.relayed });
+  };
   const end = (c, why) => {
     if (c.over) return;
     count(c);
+    sum(c, why);
     calls.delete(c.id);
     for (const u of [c.by, c.to]) if (at.get(u) === c) at.delete(u);
     roads.close(c);
@@ -83,7 +94,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       if (mine && mine === theirs && mine.by === to && !mine.on) fail(409, 'calling_you', { id: mine.id }); // dono ne aik sath dabaya
       if (mine || away(me)) fail(409, 'in_call');
       if (theirs || away(to)) fail(409, 'busy');
-      const c = { id, chat, by: me, to, at: now(), word, on: 0, seats: { [me]: seat }, heard: {}, mail: { [me]: [], [to]: [] }, n: 0, roads: [], over: false, nudged: 0 };
+      const c = { id, chat, by: me, to, at: now(), word, on: 0, seats: { [me]: seat }, heard: {}, mail: { [me]: [], [to]: [] }, n: 0, roads: [], over: false, nudged: 0, relayed: null };
       calls.set(id, c);
       at.set(me, c);
       at.set(to, c);
@@ -124,7 +135,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       push(to, said);
       return { ok: true };
     },
-    beat(me, body) { const c = seated(me, body); c.heard[me] = now(); return { ok: true }; },
+    beat(me, body) { const c = seated(me, body); c.heard[me] = now(); heardWay(c, body); return { ok: true }; },
     /** Rasta dobara banana ho, ya ijazat purani ho gayi ho. */
     async road(me, body) {
       const c = seated(me, body);
@@ -132,13 +143,14 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       return { road: await roads.of(c) };
     },
     /** Ghanti ke dauran bulaya gaya shakhs kisi bhi device se mana kar sakta hai; warna sirf woh tab jo call mein hai. */
-    end(me, { id, seat, why }) {
+    end(me, body) {
+      const { id, seat, why } = body;
       const c = isId(id) ? calls.get(id) : null;
       if (!c || (c.by !== me && c.to !== me)) return { ok: true };
       const mayEnd = c.seats[me] === seat || (!c.on && c.to === me);
-      if (mayEnd) end(c, ENDS.has(why) ? why : 'ended');
+      if (mayEnd) { if (c.on) heardWay(c, body); end(c, ENDS.has(why) ? why : 'ended'); }
       return { ok: true };
     },
-    stop() { clearInterval(timer); for (const c of [...calls.values()]) end(c, 'ended'); },
+    stop() { stopping = true; clearInterval(timer); for (const c of [...calls.values()]) end(c, 'ended'); },
   };
 }

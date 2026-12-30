@@ -47,10 +47,10 @@ export async function statsOf(pc: RTCPeerConnection | null) {
   all.forEach((r: { id: string }) => by.set(r.id, r as unknown as Stat));
   return by;
 }
-/** Awaz Cloudflare ke relay se ja rahi hai? */
+/** Awaz Cloudflare ke relay se ja rahi hai? null: abhi koi rasta chuna hi nahi gaya. */
 export function isRelayed(by: ReadonlyMap<string, Stat>) {
   const pair = [...by.values()].find((r) => r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded');
-  return [pair?.localCandidateId, pair?.remoteCandidateId].some((id) => by.get(String(id))?.candidateType === 'relay');
+  return !pair ? null : [pair.localCandidateId, pair.remoteCandidateId].some((id) => by.get(String(id))?.candidateType === 'relay');
 }
 
 export const ringTone = () => tune('ring', () => { if (buzzing.get() && canBuzz()) navigator.vibrate([420, 180, 420]); });

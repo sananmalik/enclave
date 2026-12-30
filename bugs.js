@@ -101,6 +101,9 @@ export function createBugs(q, { fail, room, now = Date.now }) {
     crashDrop: (id) => q('DELETE FROM crashes WHERE id = ?').run(idOf(id)).changes > 0,
 
     // ---------- team ----------
+    /** Jo abhi kisi ne nahi li. Chhota sa hissa: portal ki ghanti ke liye. */
+    fresh: () => q("SELECT id, username, substr(text, 1, 120) AS text, ts FROM bugs WHERE state = 'new' AND same IS NULL ORDER BY id DESC LIMIT 100").all(),
+    broken: () => q('SELECT id, substr(error, 1, 120) AS text, back, CASE WHEN back THEN last ELSE first END AS ts FROM crashes WHERE fixed IS NULL ORDER BY last DESC LIMIT 100').all(),
     /** username null: team. Warna sirf apni. */
     picture(id, username = null) {
       const row = q('SELECT p.data FROM bug_pictures p JOIN bugs b ON b.id = p.bug WHERE b.id = ?1 AND (?2 IS NULL OR b.username = ?2)').get(idOf(id), username) ?? fail(404, 'no_picture');

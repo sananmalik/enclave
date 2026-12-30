@@ -26,7 +26,7 @@ export function ServerPage() {
   const newer = about?.update ? about.releases[0] : undefined;
   const facts: [string, string][] = [['Running for', spanText(Date.now() - started)], ['Started', timeText(started)], ['Memory in use', sizeText(data.memory ?? 0)], ['Node.js', node]];
   return (
-    <div className="two">
+    <div className="trio">
       <Card title="Backups" note={backup === null ? undefined : `A full copy every day. The last ${count(backupDays, 'day')} ${backupDays === 1 ? 'is' : 'are'} kept.`}>
         {backup === null ? <p className="soft">Backups are turned off. Set BACKUP_PATH on the server to turn them on.</p> : <>
           <p id="last-backup" className={`big-line${wrong ? ' bad' : ''}`}>{!backingUp && <Icon name={wrong ? 'warn' : backup ? 'check' : 'activity'} />}{backingUp ? 'Making a backup…' : backup ? timeText(backup) : 'No backup yet'}</p>

@@ -41,7 +41,9 @@ const ICONS = {
   announce: 'M4 10v4h3l9 4.500v-13L7 10zM19 9.500a3.500 3.500 0 010 5M8 14.500l1 5h2.500l-1-3.700',
   server: 'M5 4h14v6.500H5zM5 13.500h14V20H5zM8.500 7.300h.01M8.500 16.800h.01',
   bars: 'M5 20V11M12 20V4M19 20v-6', table: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 10v9', columns: 'M4 5h16v14H4zM9.300 5v14M14.700 5v14', star: 'M12 4l2.500 5.200 5.500.8-4 4 1 5.600-5-2.700-5 2.700 1-5.600-4-4 5.500-.8z', file: 'M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 13h6M9 16.500h6',
+  bell: 'M6 16.500V11a6 6 0 0112 0v5.500l1.500 1.500h-15zM10 20.500h4',
   sun: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M18.400 5.600l-1.100 1.100M6.700 17.300l-1.100 1.100', moon: 'M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z', screen: 'M4 5h16v11H4zM9 20h6M12 16v4', side: 'M4 5h16v14H4zM9.500 5v14', globe: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM3.500 12h17M12 3.500c4.500 5 4.500 12 0 17M12 3.500c-4.500 5-4.500 12 0 17', phone: 'M7 3.500h10v17H7zM11 17.500h2',
+  calls: 'M5 4.500h3.500L10.200 9 8 10.600a11 11 0 005.400 5.400L15 13.800l4.500 1.700V19a1.500 1.500 0 01-1.500 1.500C10.500 20.500 3.500 13.500 3.500 6A1.500 1.500 0 015 4.500z',
   chip: 'M7 7h10v10H7zM10 3.500V7M14 3.500V7M10 17v3.500M14 17v3.500M3.500 10H7M3.500 14H7M17 10h3.500M17 14h3.500', pulse: 'M3 12h4l3-7 4 14 3-7h4', sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400zM9 19.200a2.200 2.200 0 100-4.400 2.200 2.200 0 000 4.400z',
   lock: 'M5 10.500h14V20H5zM8 10.500V8a4 4 0 018 0v2.500', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', refresh: 'M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 3.500v4h-4',
   search: 'M11 17.500a6.500 6.500 0 100-13 6.500 6.500 0 000 13zM16 16l4.500 4.500', close: 'M6 6l12 12M18 6L6 18', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7',
@@ -62,8 +64,8 @@ export const Logo = ({ calm = true }: { calm?: boolean }) => (
 );
 
 type ButtonProps = ComponentProps<'button'>;
-export const Button = ({ kind = '', icon, children, ...rest }: ButtonProps & { kind?: 'main' | 'danger' | 'link' | 'icon' | 'main danger' | ''; icon?: IconName }) => (
-  <button type="button" {...rest} className={`button ${kind}`}>{icon && <Icon name={icon} />}{children}</button>
+export const Button = ({ kind = '', icon, className = '', children, ...rest }: ButtonProps & { kind?: 'main' | 'danger' | 'link' | 'icon' | 'main danger' | ''; icon?: IconName }) => (
+  <button type="button" {...rest} className={`button ${kind} ${className}`.trimEnd()}>{icon && <Icon name={icon} />}{children}</button>
 );
 /** Chat app wala paanch-kona: khul saki to tasveer, warna naam ke harf. */
 export function Face({ username, big }: { username: string; big?: boolean }) {
@@ -79,11 +81,15 @@ export function Person({ username, open }: { username: string; open?: boolean })
   return open && !gone ? <a className="person" href={`#account/${username}`} onPointerEnter={() => prefetch(accountPath(username))}>{inside}</a> : <span className="person">{inside}</span>;
 }
 export const RoleTag = ({ role }: { role: Role | null }) => (role ? <span className={`tag ${role}`}>{ROLES[role]}</span> : <span className="soft">Member</span>);
-export const Status = ({ suspended, until }: { suspended: boolean; until?: number | null }) => <span className={`status${suspended ? ' bad' : ''}`} title={suspended ? (until ? `Until ${timeText(until)}` : 'Until someone allows it again') : undefined}><Icon name={suspended ? 'stop' : 'check'} />{suspended ? 'Suspended' : 'Active'}</span>;
+export type DotTone = 'good' | 'warn' | 'bad' | '';
+/** Haal: rang wala nuqta aur lafz. */
+export const State = ({ tone, title, children }: { tone: DotTone; title?: string; children: ReactNode }) => <span className="status" title={title}><i className={`dot ${tone}`} />{children}</span>;
+export const Status = ({ suspended, until }: { suspended: boolean; until?: number | null }) => <State tone={suspended ? 'bad' : 'good'} title={suspended ? (until ? `Until ${timeText(until)}` : 'Until someone allows it again') : undefined}>{suspended ? 'Suspended' : 'Active'}</State>;
+export const Held = ({ until, why }: { until: number | null; why: string | null }) => <div className="held"><Icon name="stop" /><div><strong>{until ? `Suspended until ${timeText(until)}` : 'Suspended until someone allows it again'}</strong>{why && <p dir="auto">{why}</p>}</div></div>;
 /** Is waqt portal khola hua hai. */
 export const Here = () => <span className="here" title="In the portal at this moment"><i />Here now</span>;
 /** Dabane par khulne wali chhoti fehrist. Bahar dabane ya Escape se band. */
-export function Menu({ icon, label, children, id, badge }: { icon: IconName; label: string; children: ReactNode; id: string; badge?: ReactNode }) {
+export function Menu({ icon, face, label, children, id, badge, bare }: { icon?: IconName; /** Sirf nishan, likhai nahi. */ bare?: boolean; /** Button ki jagah is account ki tasveer. */ face?: string; label: string; children: ReactNode; id: string; badge?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -93,9 +99,12 @@ export function Menu({ icon, label, children, id, badge }: { icon: IconName; lab
     document.addEventListener('pointerdown', out);
     document.addEventListener('focusin', out);
     document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('focusin', out); document.removeEventListener('keydown', key); };
+    const away = () => setOpen(false); // andar ke link se doosre safhe par gaye
+    addEventListener('hashchange', away);
+    return () => { removeEventListener('hashchange', away); document.removeEventListener('pointerdown', out); document.removeEventListener('focusin', out); document.removeEventListener('keydown', key); };
   }, [open]);
-  return <div ref={box} className="menu"><Button id={id} icon={icon} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}>{label}{badge}</Button>{open && <div className="menu-box">{children}</div>}</div>;
+  const how = { id, 'aria-expanded': open, 'aria-haspopup': 'true' as const, onClick: () => setOpen(!open) };
+  return <div ref={box} className="menu">{face ? <button type="button" className="menu-face" aria-label={label} title={label} {...how}><Face username={face} /></button> : bare ? <Button kind="icon" icon={icon} aria-label={label} title={label} {...how}>{badge}</Button> : <Button icon={icon} {...how}>{label}{badge}</Button>}{open && <div className="menu-box">{children}</div>}</div>;
 }
 
 export const Card = ({ title, note, side, className = '', children }: { title?: ReactNode; note?: ReactNode; side?: ReactNode; className?: string; children: ReactNode }) => (

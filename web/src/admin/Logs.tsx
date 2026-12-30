@@ -9,14 +9,14 @@ import { api, type MailLine, type Page, type ServerLine } from './server';
 import { Used } from './ServerPage';
 import { isGone, nameOf, prefetch, urlOf, useData } from './store';
 import { entries, Nothing, Pager, SearchBox, useSearch, When } from './table';
-import { Button, Card, Face, Icon, Tabs, useDesk, type IconName } from './ui';
+import { Button, Card, Face, Icon, State, Tabs, useDesk, type DotTone, type IconName } from './ui';
 
-const SIGN: Record<Tone, IconName> = { good: 'check', note: 'info', bad: 'warn' };
-const Mark = ({ tone, icon = SIGN[tone] }: { tone: Tone; icon?: IconName }) => <span className={`mark ${tone}`}><Icon name={icon} /></span>;
+const DOT: Record<Tone, DotTone> = { good: 'good', note: '', bad: 'bad' };
+const Mark = ({ tone, icon }: { tone: Tone; icon: IconName }) => <span className={`mark ${tone}`}><Icon name={icon} /></span>;
 // ---------- security ----------
 type Kind = 'all' | 'logins' | 'wrong' | 'changes' | 'portal' | 'blocked';
 const KINDS: [Kind, string][] = [['all', 'Everything'], ['logins', 'Logins'], ['wrong', 'Wrong passwords'], ['changes', 'Password and email'], ['portal', 'Admin portal'], ['blocked', 'Refused']];
-const Address = ({ ip, place }: { ip: string; place: string | null }) => <span className="who"><a href={`#security?ip=${encodeURIComponent(ip)}`} title="Show only this address">{ipText(ip)}</a>{place && <small>{placeText(place)}</small>}</span>;
+const Address = ({ ip, place }: { ip: string; place: string | null }) => <span className="who"><a className="mono" href={`#security?ip=${encodeURIComponent(ip)}`} title="Show only this address">{ipText(ip)}</a>{place && <small>{placeText(place)}</small>}</span>;
 
 const FIELDS: Field<Watched>[] = [
   { id: 'ts', label: 'When', kind: 'time', value: (r) => r.ts }, { id: 'what', label: 'What', value: (r) => whatOf(r)[0] }, { id: 'name', label: 'Account', value: (r) => r.username ?? null }, { id: 'ip', label: 'Address', value: (r) => ipText(r.ip!) },
@@ -34,10 +34,10 @@ export function Security() {
   return (
     <>
       {oneAddress && <p id="one-address" className="callout"><Icon name="warn" /><span>Every visitor seems to come from the same address, because a proxy stands in front of the server. Set TRUST_PROXY=1 on the server to see the real ones.</span></p>}
-      {(ip || who) && <div className="focus"><Mark tone={held ? 'bad' : 'note'} icon={ip ? 'server' : 'accounts'} /><span className="who"><strong>{ip ? ipText(ip) : nameOf(who!)}</strong><small>{!ip ? 'Only this account is shown' : held ? `Blocked until ${timeText(held.until)}` : ip === myIp ? 'This is your own address' : 'Only this address is shown'}</small></span>
+      {(ip || who) && <div className="focus"><Mark tone={held ? 'bad' : 'note'} icon={ip ? 'server' : 'accounts'} /><span className="who"><strong className={ip ? 'mono' : ''}>{ip ? ipText(ip) : nameOf(who!)}</strong><small>{!ip ? 'Only this account is shown' : held ? `Blocked until ${timeText(held.until)}` : ip === myIp ? 'This is your own address' : 'Only this address is shown'}</small></span>
         <span className="acts">{ip && mayBlockWith(blocks, myIp)(ip) && <Button id="block-this" icon="stop" kind="danger" onClick={() => void deeds.block(ip)}>Block</Button>}{held && <Button icon="check" onClick={() => void deeds.unblock(held.ip)}>Unblock</Button>}{who && <Button icon="accounts" onClick={() => open(who)}>Open account</Button>}<a className="button" id="show-all" href="#security">Show everything</a></span></div>}
       {!ip && !who && <Alerts />}
-      {!ip && !who && blocks.length > 0 && <Card title="Blocked addresses" note="Each one opens by itself when its time ends."><ul id="blocks" className="rows">{blocks.map((b) => <li key={b.ip}><span className="who"><a href={`#security?ip=${encodeURIComponent(b.ip)}`}>{ipText(b.ip)}</a><small dir="auto">{[`By ${nameOf(b.who)}`, b.why].filter(Boolean).join('. ')}</small></span><span className="soft end">Until {timeText(b.until)}</span><Button onClick={() => void deeds.unblock(b.ip)}>Unblock</Button></li>)}</ul></Card>}
+      {!ip && !who && blocks.length > 0 && <Card title="Blocked addresses" note="Each one opens by itself when its time ends."><ul id="blocks" className="rows">{blocks.map((b) => <li key={b.ip}><span className="who"><a className="mono" href={`#security?ip=${encodeURIComponent(b.ip)}`}>{ipText(b.ip)}</a><small dir="auto">{[`By ${nameOf(b.who)}`, b.why].filter(Boolean).join('. ')}</small></span><span className="soft end">Until {timeText(b.until)}</span><Button onClick={() => void deeds.unblock(b.ip)}>Unblock</Button></li>)}</ul></Card>}
       <SecurityTable ip={ip} who={who} main />
       <p className="soft foot">Entries are deleted by themselves after {keepDays} days. Only the owner and admins see this page. When someone types a username that does not exist, it is not saved, because people sometimes type their password there.</p>
     </>
@@ -57,16 +57,17 @@ export function SecurityTable({ ip = null, who = null, main = false }: { ip?: st
   const { got, old } = useData<Page<Watched>>(at(page));
   return (
     <>
-      <div className="bar logs-bar"><Tabs id="kind" label="Kind" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={KINDS} /></div>
-      <Card className={`flush${old ? ' old' : ''}`}>
-        <div className="picked"><SearchBox word={word} setWord={setWord} hint={who ? 'Search address or browser' : 'Search account, address or browser'} /><span className="total" role="status">{got && entries(got.total)}</span>
+      <div className="bar"><SearchBox word={word} setWord={setWord} hint={who ? 'Search address or browser' : 'Search account, address or browser'} />
+        <Tabs id="kind" label="Kind" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={KINDS} />{(q || kind !== 'all') && <span className="total" role="status">{got && entries(got.total)}</span>}
+        <span className="bar-end">
           <SaveButton what="security" name="security" title="Security log" about={[KINDS.find(([k]) => k === kind)![1], ip && ipText(ip), who && nameOf(who), q && `search: ${q}`].filter(Boolean).join(', ')} fields={FIELDS} path="admin-security" query={{ ...query, size: null }} first={got} />
-          {main && <Button id="block-new" icon="stop" onClick={() => void deeds.block()}>Block an address</Button>}</div>
+          {main && <Button id="block-new" icon="stop" onClick={() => void deeds.block()}>Block an address</Button>}</span></div>
+      <Card className={`flush${old ? ' old' : ''}`}>
         {got && got.rows.length > 0 && <table id="security" className="log-table"><thead><tr><th scope="col">What happened</th>{!who && <th scope="col">Account</th>}<th scope="col">Address</th><th scope="col">Browser</th><th scope="col">When</th><th><span className="hidden">Block</span></th></tr></thead>
           <tbody>{got.rows.map((r) => {
             const [text, tone] = whatOf(r);
             return <tr key={r.id} data-what={r.what}>
-              <td><span className={`what${tone === 'bad' ? ' bad' : ''}`}><Mark tone={tone} />{text}</span></td>
+              <td><State tone={DOT[tone]}>{text}</State></td>
               {!who && <td>{r.username ? <button type="button" className="person small-face" disabled={isGone(r.username)} onClick={() => open(r.username!)}><Face username={r.username} /><strong dir="auto">{nameOf(r.username)}</strong></button> : <span className="soft">{r.what === 'refused' ? 'Not checked' : 'No such account'}</span>}</td>}
               <td><Address ip={r.ip!} place={r.place} /></td>
               <td>{deviceName(r.device)}</td><td><When ts={r.ts} /></td>
@@ -80,7 +81,7 @@ export function SecurityTable({ ip = null, who = null, main = false }: { ip?: st
 }
 
 // ---------- server ----------
-const LEVELS = { error: ['Error', 'bad', 'warn'], warning: ['Warning', 'note', 'warn'], info: ['Info', 'good', 'info'] } as const;
+const LEVELS = { error: ['Error', 'bad'], warning: ['Warning', 'warn'], info: ['Info', ''] } as const;
 const AREAS: Record<string, string> = { server: 'Server', backup: 'Backup', email: 'Email', disk: 'Disk', notifications: 'Notifications', calls: 'Calls' };
 const SERVER_FIELDS: Field<ServerLine>[] = [
   { id: 'last', label: 'When', kind: 'time', value: (r) => r.last }, { id: 'level', label: 'Level', value: (r) => LEVELS[r.level][0] }, { id: 'area', label: 'Where', value: (r) => AREAS[r.area] ?? r.area },
@@ -96,13 +97,13 @@ export function ServerLog() {
   const { got, old } = useData<Page<ServerLine>>(at(page));
   return (
     <>
-      <div className="bar"><Tabs id="kind" label="Level" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={[['all', 'Everything'], ['error', 'Errors'], ['warning', 'Warnings'], ['info', 'Info']]} /></div>
+      <div className="bar"><SearchBox word={word} setWord={setWord} hint="Search the server log" />
+        <Tabs id="kind" label="Level" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={[['all', 'Everything'], ['error', 'Errors'], ['warning', 'Warnings'], ['info', 'Info']]} /><span className="total" role="status">{got && entries(got.total)}</span>
+        <span className="bar-end"><SaveButton what="server-log" name="server-log" title="Server log" about={[kind === 'all' ? 'Everything' : LEVELS[kind][0], q && `search: ${q}`].filter(Boolean).join(', ')} fields={SERVER_FIELDS} path="admin-server-log" query={query} first={got} /></span></div>
       <Card className={`flush${old ? ' old' : ''}`}>
-        <div className="picked"><SearchBox word={word} setWord={setWord} hint="Search the server log" /><span className="total" role="status">{got && entries(got.total)}</span>
-          <SaveButton what="server-log" name="server-log" title="Server log" about={[kind === 'all' ? 'Everything' : LEVELS[kind][0], q && `search: ${q}`].filter(Boolean).join(', ')} fields={SERVER_FIELDS} path="admin-server-log" query={query} first={got} /></div>
         {got && got.rows.length > 0 && <table id="server-log" className="log-table"><thead><tr><th scope="col">Level</th><th scope="col">What happened</th><th scope="col">Where</th><th scope="col">When</th></tr></thead>
-          <tbody>{got.rows.map((r) => <tr key={r.id} data-level={r.level}><td><span className={`level ${LEVELS[r.level][1]}`}><Icon name={LEVELS[r.level][2]} />{LEVELS[r.level][0]}</span></td>
-            <td className="text">{r.text}{r.n > 1 && <small>{number(r.n)} times since {timeText(r.ts)}</small>}</td><td>{AREAS[r.area] ?? <code>{r.area}</code>}</td><td><When ts={r.last} /></td></tr>)}</tbody></table>}
+          <tbody>{got.rows.map((r) => <tr key={r.id} data-level={r.level}><td><State tone={LEVELS[r.level][1]}>{LEVELS[r.level][0]}</State></td>
+            <td className="text"><span className={r.level === 'error' ? 'mono' : ''}>{r.text}</span>{r.n > 1 && <small>{number(r.n)} times since {timeText(r.ts)}</small>}</td><td>{AREAS[r.area] ?? <code>{r.area}</code>}</td><td><When ts={r.last} /></td></tr>)}</tbody></table>}
         <Nothing got={got} icon="lines" asked={!!q || kind !== 'all'} clear={() => { setKind('all'); setNow(''); setPage(0); }}>Restarts, backups and errors are listed here.</Nothing>
         {got && <Pager got={got} page={page} setPage={setPage} near={(n) => prefetch(at(n))} newest />}
       </Card>
@@ -129,14 +130,14 @@ export function Mails() {
     <>
       <div className="two">{mail ? <><Card>{<Used name="Sent today" n={mail.today} most={mail.daily} />}</Card><Card><Used name="Sent this month" n={mail.month} most={mail.monthly} /></Card></>
         : <Card title="Email is turned off"><p className="soft">Set RESEND_API_KEY and MAIL_FROM on the server to turn it on.</p></Card>}</div>
-      <div className="bar after"><Tabs id="kind" label="Which emails" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={[['all', 'Everything'], ['sent', 'Sent'], ['failed', 'Not sent']]} /></div>
+      <div className="bar after"><SearchBox word={word} setWord={setWord} hint="Search account or reason" />
+        <Tabs id="kind" label="Which emails" value={kind} onChange={(k) => { setKind(k); setPage(0); }} options={[['all', 'Everything'], ['sent', 'Sent'], ['failed', 'Not sent']]} /><span className="total" role="status">{got && count(got.total, 'email')}</span>
+        <span className="bar-end"><SaveButton what="emails" name="emails" title="Emails" about={[kind === 'all' ? 'Everything' : kind === 'sent' ? 'Sent' : 'Not sent', q && `search: ${q}`].filter(Boolean).join(', ')} fields={MAIL_FIELDS} path="admin-mails" query={query} first={got} /></span></div>
       <Card className={`flush${old ? ' old' : ''}`}>
-        <div className="picked"><SearchBox word={word} setWord={setWord} hint="Search account or reason" /><span className="total" role="status">{got && count(got.total, 'email')}</span>
-          <SaveButton what="emails" name="emails" title="Emails" about={[kind === 'all' ? 'Everything' : kind === 'sent' ? 'Sent' : 'Not sent', q && `search: ${q}`].filter(Boolean).join(', ')} fields={MAIL_FIELDS} path="admin-mails" query={query} first={got} /></div>
         {got && got.rows.length > 0 && <table id="emails" className="log-table"><thead><tr><th scope="col">Email</th><th scope="col">Account</th><th scope="col">Address</th><th scope="col">Result</th><th scope="col">When</th></tr></thead>
           <tbody>{got.rows.map((r) => <tr key={r.id} data-sent={!r.why}><td>{letterText(r.kind)}</td>
             <td>{r.username ? <button type="button" className="button link" disabled={isGone(r.username)} onClick={() => open(r.username!)}>{nameOf(r.username)}</button> : <span className="soft">Not created yet</span>}</td><td>{r.address}</td>
-            <td><span className="result"><span className={`level ${r.why ? 'bad' : 'good'}`}><Icon name={r.why ? 'warn' : 'check'} />{r.why ? 'Not sent' : 'Sent'}</span>{r.why && <small>{whyText(r.why)} <span className="soft">({r.why})</span></small>}</span></td><td><When ts={r.ts} /></td></tr>)}</tbody></table>}
+            <td><span className="result"><State tone={r.why ? 'bad' : 'good'}>{r.why ? 'Not sent' : 'Sent'}</State>{r.why && <small>{whyText(r.why)} <span className="soft">({r.why})</span></small>}</span></td><td><When ts={r.ts} /></td></tr>)}</tbody></table>}
         <Nothing got={got} icon="mail" asked={!!q || kind !== 'all'} clear={() => { setKind('all'); setNow(''); setPage(0); }}>Every email the server sends is listed here.</Nothing>
         {got && <Pager got={got} page={page} setPage={setPage} near={(n) => prefetch(at(n))} newest />}
       </Card>

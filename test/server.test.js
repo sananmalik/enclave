@@ -247,7 +247,7 @@ test('admin ka portal: har login ko apna password, muddat, aur band karna', asyn
   const html = await page.text();
   assert.match(page.headers.get('content-type'), /^text\/html/);
   for (const f of ['admin.css', 'admin.js', 'sodium.js']) assert.match(html, new RegExp(`"/${f}\\?v=`), f);
-  assert.doesNotMatch(await (await fetch(`${base}/sw.js`)).text(), /\/admin/);
+  assert.doesNotMatch((await (await fetch(`${base}/sw.js`)).text()).match(/const SHELL = (.*);/)[1], /\/admin/);
 });
 const befriended = async (x, xn, y, yn) => {
   assert.equal((await x.call('request', { username: yn })).status, 200);
@@ -448,9 +448,11 @@ test('graphs: har din ki sirf ginti, kisi ka naam nahi', async () => {
   for (const username of ['ginti_x', 'ginti_y']) await ali.call('remove', { username });
   // Purane din aur purana log khud mitte hain
   app.db.prepare("INSERT INTO days VALUES ('2020-01-01', 1, 1, 1)").run();
+  app.db.prepare("INSERT INTO hours VALUES ('2020-01-01T09', 1, 1, 1)").run();
   app.db.prepare("INSERT INTO admin_log (ts, who, what) VALUES (1, 'ali', 'backup')").run();
   app.sweep();
   assert.equal(app.db.prepare("SELECT COUNT(*) n FROM days WHERE day = '2020-01-01'").get().n + app.db.prepare('SELECT COUNT(*) n FROM admin_log WHERE ts = 1').get().n, 0);
+  assert.equal(app.db.prepare("SELECT COUNT(*) n FROM hours WHERE hour = '2020-01-01T09'").get().n, 0);
 });
 test('Back up now: band ho to saaf jawab; na ban sake to portal ko pata chalta hai', async () => {
   assert.equal((await ali.call('backup-now', {})).error, 'no_backup');
@@ -788,7 +790,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 25);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 29);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -1228,7 +1230,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 25);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 29);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -1243,7 +1245,7 @@ test('version 12 ya 13 ki har shakal version 15 par poori hoti hai', () => {
     db.exec(`${drop}; PRAGMA user_version = ${from}`);
     db.close();
     const again = openDb(path);
-    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 25);
+    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 29);
     assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'gone'), name);
     assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('stories', 'story_views')").get().n, 2, name);
     again.close();
@@ -1437,7 +1439,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', notWindows
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 25);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 29);
   await b2.close();
 });
 

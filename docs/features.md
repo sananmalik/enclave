@@ -185,21 +185,22 @@ These need [email to be set up](server.md#email) on the server.
 ## For whoever runs the server
 
 - A separate admin portal for computers at `/admin`, which asks for the password again and locks itself when it is not used
-- An overview that updates by itself: what needs attention, what is happening right now, and the health of the server
-- Graphs of active people, messages, new accounts and space, for the last 7 days up to 12 months, compared with the days before. Also logins and wrong passwords, busy hours, browsers and countries
+- An overview that updates by itself: what needs you, what is happening right now, and the health of the server
+- Graphs of active people, messages, new accounts and space, for the last 24 hours up to 12 months, compared with the time before. Also logins and wrong passwords, busy hours, browsers and countries
 - Every graph with a sentence that says what it means, and a table of its numbers
 - Reports and lists as PDF, Excel or CSV, with a preview while you choose what goes in
 - Every account in a table to search, filter and sort, with your own columns and saved views, with the profile photos you can already see in your chats
 - Three roles: the owner, admins and moderators. Nobody can act on someone with the same role or a higher one
-- Reports, with the choices next to them and a mark that shows who is already looking at one
+- Reports, with the choices next to them and a mark that shows who is already looking at one. Closed reports stay for 180 days, with who closed them, when and why, and can be opened again
 - Problems with the app that people report, with their screenshot and device details. Answer them, mark them as fixed or close them, and the person is told in the app. Put reports about the same problem together, and one answer goes to everyone who wrote one
 - Crashes that people sent, one entry for each error with how often it happened. One that comes back after it was fixed is marked
 - A page for each account, with its logins, reports, notes and history
-- Light and dark, and a sidebar that folds away
+- Dark and light, and a menu that gets narrow
 - Notes about an account that only the team sees
 - One search for every account and page, with Ctrl K
 - An announcement above everyone's chats, for a few hours or until you remove it
 - Alerts when someone is guessing passwords, or when a team member logs in on a new device
+- A bell with what is new, and a notification in the Enclave app on the phones of the team. It says what kind of news it is, never a name, and everyone chooses what they want to be told about
 - A security log of logins and wrong passwords, with the address, the country and the browser, and a button to block an address for a while
 - A server log of restarts, backups and errors, and a list of every email with the reason when one was not sent
 - An activity log of who did what in the portal
@@ -208,6 +209,7 @@ These need [email to be set up](server.md#email) on the server.
 - Suspend accounts for a day up to 30 days, or until you allow them again, with a reason they can read. Log accounts out everywhere, or delete one
 - Open or invite-only sign-up, and a list of unused invite links to cancel one or all
 - How many emails were sent today and this month, out of what the email service allows
+- A page about calls: how many, how many were answered, how long they lasted and how many needed the relay. Only counts for each day, never who called whom
 - How much of the call relay was used, and a limit where it stops by itself
 - Daily backups with restore, a button to back up now, and automatic message deletion
 - One command to install and update, or automatic updates from GitHub

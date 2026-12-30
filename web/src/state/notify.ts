@@ -30,6 +30,9 @@ function rememberSeen() {
   if (last) window.caches?.open('enclave').then((c) => c.put('/local/shown', new Response(String(last)))).catch(() => {});
 }
 
+/** Team ki yeh khabar is device ne dekh li: agli push ise dobara nahi batati. */
+export const toldTeam = (at: object) => void window.caches?.open('enclave').then((c) => c.put('/local/team', new Response(JSON.stringify(at)))).catch(() => {});
+
 let on = false;   // phone: app peeche ho to push khabar deti hai
 let kept = false; // server ke paas is device ka pata hai
 let told = '';

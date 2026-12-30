@@ -1,9 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, test } from 'vitest';
-import { agoText, alertText, canTouch, changeOf, csvOf, didText, greeting, hoursText, initials, letterText, busiest, gridOf, hourText, partText, ranksOf, sizeText, slotsBefore, slotsFor, spanText, sumIn, termsOf, ticksFor, valuesFor, whyText } from '../src/admin/facts';
+import { count, lengthText, shortAgo, agoText, alertText, canTouch, changeOf, csvOf, didText, earlierText, endText, greeting, hoursText, initials, letterText, busiest, gridOf, hourText, partText, ranksOf, sizeText, slotsBefore, slotsFor, spanText, sumIn, termsOf, ticksFor, valuesFor, whyText } from '../src/admin/facts';
 import { ipText, placeText, whatOf } from '../src/lib/watch';
-import { cellText, csvText, levelOf, tableOf, type Paper } from '../src/admin/paper';
+import { cellText, csvText, isWide, levelOf, tableOf, type Paper } from '../src/admin/paper';
 import { askText, graphsOf, healthOf, joined, msText, partOf, ramText, type Live, type Point } from '../src/admin/live';
-import type { Account, Alert, Day } from '../src/admin/server';
+import { curveOf } from '../src/admin/Chart';
+import { callsOf, bellOf, measure, needsOf, phonesOf, signsOf } from '../src/admin/numbers';
+import type { CallDay, Account, Alert, BellItem, Data, Day, Insights } from '../src/admin/server';
+import { freshNews, newsText } from '../src/lib/news';
+import type { NewsKind } from '../src/types';
 
 const DAY = 86_400_000;
 const account = (username: string, more: Partial<Account> = {}): Account => ({ username, name: username, role: null, joined: null, activity: 'week', bytes: 0, suspended: false, until: null, why: null, noted: false, ...more });
@@ -187,4 +192,101 @@ test('settings ki tabdeeli log mein saaf lafzon mein', () => {
   expect(termsOf(line({ key: 'storageMb', from: 5000, to: 500 }))).toBe('Space for everyone: from 5 GB to 500 MB');
   expect(termsOf(line(null))).toBe(null);
   expect(didText(line(null))).toBe('changed a limit of the server');
+});
+
+describe('24 ghante', () => {
+  const key = (h: number) => new Date(Date.UTC(2026, 11, 30, 21) + h * 3_600_000).toISOString().slice(0, 13);
+  it('chaubees khane, raat ke paar bhi, aur pehle wale theek un se pehle', () => {
+    const [now, old] = [slotsFor('day', key(0)), slotsBefore('day', key(0))];
+    expect([now.length, now[0]!.from, now.at(-1)!.from]).toEqual([24, key(-23), key(0)]);
+    expect([old.length, old.at(-1)!.from]).toEqual([24, key(-24)]);
+    expect(new Set([...old, ...now].map((x) => x.from)).size).toBe(48);
+  });
+  it('muqabla poore ghanton ka, aur poora pehla din na ho to kuch nahi', () => {
+    const days: Day[] = Array.from({ length: 49 }, (_, i) => ({ day: key(i - 48), active: 1, messages: i < 24 ? 10 : i < 48 ? 20 : 999, space: 0 }));
+    expect(changeOf(days, 'messages', 'day', key(0))).toBe(100);
+    expect(changeOf(days.slice(3), 'messages', 'day', key(0))).toBe(null);
+  });
+});
+test('naram lakeer kisi do nuqton ki hadd se bahar nahi jati', () => {
+  const ys = [50, 50, 3, 90, 90, 12, 60, 0, 0, 40];
+  const d = curveOf(ys.map((y, i) => [i * 10, y]));
+  const parts = d.split('C').slice(1).map((c) => c.split(' ').map(Number));
+  expect(parts).toHaveLength(ys.length - 1);
+  parts.forEach((p, i) => {
+    const [low, high] = [Math.min(ys[i]!, ys[i + 1]!), Math.max(ys[i]!, ys[i + 1]!)];
+    for (const y of [p[1]!, p[3]!, p[5]!]) expect(y >= low - 0.05 && y <= high + 0.05).toBe(true);
+  });
+  expect([curveOf([]), curveOf([[5, 5]])]).toEqual(['', 'M5.0 5.0']);
+});
+describe('overview', () => {
+  const data = (more: Partial<Data> = {}): Data => ({ role: 'moderator', maxUsers: 10, version: '1', reports: [], waiting: 0, counts: { all: 1, staff: 1, fresh: 0, quiet: 0, suspended: 0 }, team: [], newest: [], heaviest: [], days: [], day: null, joins: [], today: '2026-12-30',
+    hours: [], hourNow: null, joinHours: [], hour: '2026-12-30T21', callDays: [], callsNow: [], files: 0, text: 0, most: 1e9, mostEach: 1e8, free: 5e10, memory: null, online: 1, here: [], server: null, bugs: null, bell: [], bellKinds: ['reports'], bellOff: [], ...more });
+  it('jo kaam baqi hai: kharab pehle, phir naya, aur khaali ho to khaali', () => {
+    const named = (u: string) => u.toUpperCase();
+    expect(needsOf(data(), signsOf(data(), null), 'me', named)).toEqual([]);
+    const busy = data({ files: 9.5e8, waiting: 2, bugs: { fresh: 3, doing: 0, crashes: 1 }, reports: [{ id: 1, username: 'ali', reporter: 'x', reason: 'Spam', ts: 5, taken: 'me', suspended: false }, { id: 2, username: 'sara', reporter: 'x', reason: 'Rude', ts: 9, taken: null, suspended: false }] as unknown as Data['reports'] });
+    const list = needsOf(busy, signsOf(busy, null), 'me', named);
+    expect(list[0]!.title).toBe('Space limit');
+    expect(list.filter((x) => x.key.startsWith('report')).map((x) => [x.title, x.note])).toEqual([['SARA was reported', 'Rude'], ['ALI was reported', 'You are on it']]);
+    expect(list.reduce((n, x) => n + x.n, 0)).toBe(1 + 2 + 3 + 1);
+  });
+  it('calls: sirf ginti. Hisse, ausat, relay, aur jis din call na ho woh sifar hai', () => {
+    const day = (d: string, kind: CallDay['kind'], more: Partial<CallDay> = {}): CallDay => ({ day: d, kind, answered: 0, missed: 0, declined: 0, failed: 0, seconds: 0, relayed: 0, direct: 0, ...more });
+    const busy = data({ callDays: [day('2026-12-15', 'two', { answered: 5, seconds: 500 }), day('2026-12-26', 'two', { answered: 2, missed: 3, seconds: 240, direct: 1, relayed: 1 }), day('2026-12-28', 'group', { answered: 1, failed: 1, seconds: 600, direct: 1 })], callsNow: [day('2026-12-30', 'two', { declined: 1 })] });
+    const c = callsOf(busy, 'week');
+    expect([c.all, c.answered, c.seconds, c.usual, c.relayed, c.known, c.since]).toEqual([8, 3, 840, 280, 1, 3, '2026-12-15']);
+    expect(c.kinds).toEqual({ two: { all: 6, answered: 2, seconds: 240 }, group: { all: 2, answered: 1, seconds: 600 } });
+    expect(c.block.series.map((s) => s.values)).toEqual([[0, 0, 5, 0, 2, 0, 1], [0, 0, 2, 0, 1, 0, 0]]);
+    expect(c.lengths.series[0]!.values).toEqual([null, null, 2, null, 10, null, null]);
+    expect(c.ended.rows).toEqual([{ name: 'Answered', n: 3 }, { name: 'Nobody answered', n: 3 }, { name: 'Declined', n: 1 }, { name: 'Did not connect', n: 1 }]);
+    expect(c.say).toBe('8 calls in the last 7 days. 3 of them were answered.');
+    // Ghante ki ginti hai hi nahi: 24 ghante par bhi hafta
+    expect(callsOf(busy, 'day').block).toEqual(c.block);
+    expect([measure(busy, 'day').calls.n, measure(busy, 'day').calls.small]).toEqual([8, 'in the last 7 days']);
+    const empty = callsOf(data(), 'month');
+    expect([empty.all, empty.usual, empty.known, empty.say, empty.block.series[0]!.values.every((v) => v === null)]).toEqual([0, null, 0, 'No calls in the last 30 days.', true]);
+    expect([0, 45, 59.6, 60, 260, 599.7, 720, 3570, 3900, 7200, 1e6].map(lengthText)).toEqual(['0 s', '45 s', '1 min', '1 min', '4 min 20 s', '10 min', '12 min', '1 h', '1 h 5 min', '2 h', '278 h']);
+  });
+  it('naya server: ginti ke baghair bhi har period khulta hai', () => {
+    for (const range of ['day', 'week', 'month', 'quarter', 'year'] as const) expect(measure(data(), range).active.n).toBe(0);
+  });
+  it('phone aur computer: anjaan device ginti mein nahi', () => {
+    const of = (...devices: [string | null, number][]) => phonesOf({ logins: { devices: devices.map(([device, n]) => ({ device, n })) } } as unknown as Insights);
+    const [W, A] = ['Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0 Safari/537.36', 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36'];
+    expect([of([W, 30], [A, 10], [null, 60]), of(), of([null, 4])]).toEqual([0.25, null, null]);
+  });
+});
+test('ghanti: har qisam ke lafz, aur dabane par theek usi cheez par', () => {
+  const of = (more: Partial<BellItem>) => bellOf({ key: 'bug 5', kind: 'bugs', at: 1, seen: false, username: 'sara', text: 'Voice note stops early', ...more }, 'me', (u) => u.toUpperCase());
+  expect(of({})).toEqual({ title: 'Voice note stops early', note: 'Bug report from SARA', tone: 'warn', href: '#bugs?id=5' });
+  expect(of({ key: 'report 12', kind: 'reports', text: 'Rude' })).toMatchObject({ title: 'SARA was reported', note: 'Rude', href: '#reports?id=12' });
+  expect([of({ key: 'crash 3', kind: 'crashes', back: true }).title, of({ key: 'crash 3', kind: 'crashes' }).href]).toEqual(['A fixed crash came back', '#crashes?id=3']);
+  const alert = of({ key: 'ip 1.2.3.4', kind: 'security', username: undefined, alert: { key: 'ip 1.2.3.4', kind: 'ip', ip: '1.2.3.4', place: 'PK', n: 31, accounts: 2, first: 1, last: 2 } });
+  expect([alert.title, alert.tone, alert.href]).toEqual(['31 wrong passwords from 1.2.3.4', 'bad', '#security']);
+  expect(of({ key: 'team sara', kind: 'security', alert: { key: 'team sara', kind: 'team', username: 'sara', what: 'login', ip: '1.2.3.4', place: 'PK', device: null, last: Date.now() - 4 * 3_600_000 } }).note).not.toContain('ago');
+  expect([of({ key: 'disk', kind: 'server' }).href, of({ key: 'fault backup x', kind: 'server', area: 'backup' }).title, of({ key: 'fault server x', kind: 'server', area: 'server' }).href]).toEqual(['#server', 'The backup did not finish', '#log']);
+});
+test('app: sirf nayi khabar, pehli dafa khamoshi, aur lafz wohi jo service worker ke', () => {
+  const g = (kind: NewsKind, n: number, at: number) => ({ kind, n, at });
+  expect(freshNews([g('bugs', 1, 5)], null)).toEqual([]);
+  expect(freshNews([g('bugs', 1, 5), g('reports', 2, 9), g('server', 1, 0)], { bugs: 5, reports: 8 })).toEqual([g('reports', 2, 9)]);
+  expect([newsText({ kind: 'reports', n: 1 }), newsText({ kind: 'security', n: 3 })]).toEqual(['New report to review', '3 security alerts']);
+  const words = (file: string) => readFileSync(`${import.meta.dirname}/../${file}`, 'utf8').match(/reports: \['New report[\s\S]*?server problems'\]/)![0].replace(/\s+/g, ' ');
+  expect(words('public/sw.js')).toBe(words('src/lib/news.ts'));
+});
+test('band hui report: anjaam aur pehle ki ginti', () => {
+  expect([endText({ how: 'dismissed', days: null }), endText({ how: 'suspended', days: 7 }), endText({ how: 'suspended', days: 1 }), endText({ how: 'suspended', days: null })])
+    .toEqual(['Dismissed', 'Suspended for 7 days', 'Suspended for 1 day', 'Suspended until allowed again']);
+  const [d, s] = [{ how: 'dismissed' as const }, { how: 'suspended' as const }];
+  expect([earlierText([]), earlierText([d]), earlierText([s, s]), earlierText([d, s, d])]).toEqual(['None', '1, dismissed', '2, suspended', '3, 1 suspended']);
+});
+test('tang jagah ka waqt, aur ginti ka lafz', () => {
+  const now = Date.UTC(2026, 11, 30, 12);
+  expect([shortAgo(now - 20_000, now), shortAgo(now - 5 * 60_000, now), shortAgo(now - 3 * 3_600_000, now), shortAgo(now - 2 * DAY, now)]).toEqual(['now', '5 min', '3 h', '2 d']);
+  expect([count(1, 'crash', 'crashes'), count(2, 'crash', 'crashes'), count(2, 'file')]).toEqual(['1 crash', '2 crashes', '2 files']);
+});
+test('kaghaz: chauri table leta hua safha leti hai, chhoti khara', () => {
+  const paper = (n: number): Paper => ({ title: 'x', lines: [], blocks: [{ kind: 'table', title: 'x', columns: Array.from({ length: n }, () => ({ label: 'Name' })), rows: [Array.from({ length: n }, () => 'Muhammad Zeeshan')] }] });
+  expect([isWide(paper(4)), isWide(paper(9)), isWide({ title: 'x', lines: [], blocks: [] })]).toEqual([false, true, false]);
 });

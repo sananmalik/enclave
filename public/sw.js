@@ -60,6 +60,23 @@ async function local() {
   return new Map((saved ? await saved.json() : []).map((c) => [c.id, c]));
 }
 
+// ---------- team ----------
+// Owner, admin aur moderator ki khabar. Server sirf qisam aur ginti deta hai: naam yahan aata hi nahi. Yehi lafz src/lib/news.ts mein bhi hain.
+const TEAM = {
+  reports: ['New report to review', 'reports to review'], bugs: ['New bug report', 'new bug reports'], crashes: ['The app crashed for someone', 'new app crashes'],
+  security: ['Security alert', 'security alerts'], server: ['The server needs a look', 'server problems'],
+};
+/** Jo is device ne abhi nahi bataya. Jo dekh li gayi ya khatam ho gayi, us ki notification bhi hat jati hai. */
+async function teamNews(news) {
+  const open = new Set(news.map((g) => `team:${g.kind}`));
+  for (const n of await self.registration.getNotifications()) if (n.tag.startsWith('team:') && !open.has(n.tag)) n.close();
+  const store = await caches.open('enclave');
+  const told = await (await store.match('/local/team'))?.json() ?? {};
+  const fresh = news.filter((g) => Object.hasOwn(TEAM, g.kind) && g.at > (told[g.kind] ?? 0));
+  if (fresh.length) await store.put('/local/team', new Response(JSON.stringify({ ...told, ...Object.fromEntries(fresh.map((g) => [g.kind, g.at])) })));
+  return fresh.map(({ kind, n }) => ({ tag: `team:${kind}`, title: 'Enclave team', body: n === 1 ? TEAM[kind][0] : `${n} ${TEAM[kind][1]}`, ring: true }));
+}
+
 // ---------- call ----------
 /** Abhi kis chat se ghanti baji: us ke baad aane wala akela message "missed call" hai. */
 const noteCall = async ({ chat }) => (await caches.open('enclave')).put('/local/call', new Response(JSON.stringify({ chat, at: Date.now() })));
@@ -112,6 +129,8 @@ async function describe() {
   const last = Number(await (await store.match('/local/shown'))?.text()) || 0;
   if (list[0]?.at > last) await store.put('/local/shown', new Response(String(list[0].at)));
   const fresh = list.filter((n) => n.at > (last || list[0].at - 60_000)).slice(0, 5); // pehli dafa: purani baatein nahi
+  const team = await teamNews(data.team?.news ?? []).catch(() => []);
+  if (team.length) return [...fresh.map((n) => ({ ...n, ring: true })), ...team];
   return fresh.length ? fresh.map((n) => ({ ...n, ring: true })) : list.slice(0, 1).map((n) => ({ ...n, ring: false }));
 }
 
@@ -126,8 +145,9 @@ async function test() {
 
 async function announce() {
   const tested = await test().catch(() => null);
-  const list = tested ? [tested] : await describe().catch(() => []) ?? [];
-  if (!list.length) list.push({ tag: 'enclave', title: 'Enclave', body: 'New message', ring: true });
+  const found = tested ? [tested] : await describe().catch(() => null);
+  const list = found ?? [{ tag: 'enclave', title: 'Enclave', body: 'New message', ring: true }]; // server ne jawab na diya
+  if (!list.length) list.push({ tag: 'enclave', title: 'Enclave', body: 'You are up to date', ring: false }); // raaste mein hi parh li gayi: browser phir bhi kuch dikhane ko kehta hai
   for (const n of list.reverse()) await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: n.ring, icon: '/icon-192.png', data: n.call ? { call: n.call.id, group: !!n.call.group } : n.tag,
     ...(n.call && { requireInteraction: true, vibrate: [420, 180, 420, 900, 420, 180, 420], actions: [{ action: 'answer', title: 'Open' }, { action: 'decline', title: 'Decline' }] }) });
   return list.find((n) => n.call)?.call;
@@ -153,7 +173,13 @@ self.addEventListener('notificationclick', (e) => {
   if (e.action === 'decline') return e.waitUntil(fetch(data.group ? '/api/room-hush' : '/api/call-end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: data.call, why: 'declined' }) }).catch(() => {}));
   const tag = typeof data === 'string' ? data : 'call';
   e.waitUntil((async () => {
-    const [open] = await self.clients.matchAll({ type: 'window' });
+    const all = await self.clients.matchAll({ type: 'window' });
+    const inPortal = (c) => new URL(c.url).pathname.startsWith('/admin'); // portal bhi isi pate par hai, magar chat wahan nahi khulti
+    if (tag.startsWith('team:') && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)) { // computer: seedha portal
+      const portal = all.find(inPortal);
+      return portal ? portal.focus() : self.clients.openWindow('/admin');
+    }
+    const open = all.find((c) => !inPortal(c));
     if (!open) return self.clients.openWindow(`/#open=${encodeURIComponent(tag)}`);
     await open.focus();
     open.postMessage({ open: tag });

@@ -45,7 +45,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
-- Reports reach the owner, admins and moderators with the text the reporter wrote. A report about one of them is shown only to someone with a higher role, and the owner sees every report.
+- Reports reach the owner, admins and moderators with the text the reporter wrote. A report about one of them is shown only to someone with a higher role, and the owner sees every report. A closed report is kept for 180 days, with who closed it, how and why, under the same rule, and is then deleted.
 - **Report a problem** in Settings is not end-to-end encrypted: the owner and admins read what you write, the screenshot you add, and the device details you see in the form. Messages and contacts are never added, and nothing is sent by itself. If the last error is among the details, everything quoted in it, links and addresses are taken out first, because those can contain a name or a piece of a message. You can delete a report at any time, and finished ones are deleted after 90 days.
 - **Send report**, on the screen that appears when the app stops working, sends only the error, cleaned in the same way, and the version. The server adds one to the count for that error and does not write down who sent it.
 - The admin portal lists every account: name, username, when it was created, how much space its files take, roughly when it was last active (this week, this month, or longer ago), and whether it has an email address. For someone who hides their last seen, it shows only that it is hidden. It does not show messages, contacts or groups.
@@ -53,7 +53,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Admins see an email address only as a hint, like `n•••d@gmail.com`. Only the owner can open the whole address, one account at a time, and each time is written in the activity log.
 - An admin can block an internet address for an hour up to 30 days. Nobody can log in, create an account or ask for a code from it until then. People who are already logged in there are not affected. Nobody can block their own address, or one that someone with the same role or a higher one logs in from.
 - Profile photos in the portal are only of people whose photo the viewer can already see in their own chats. They arrive encrypted and are opened in the viewer's browser. Everyone else is shown with initials.
-- The graphs in the portal are counts for a whole day: how many people were active, how many messages were sent, and how much space was used. The server does not write down who they were. People who hide their last seen are in the count, without a name. The busy hours graph counts the messages the server still holds by weekday and hour, for everyone together. It does not say who sent them or in which chat.
+- The graphs in the portal are counts for a whole day, and for each hour of the last few days: how many people were active, how many messages were sent, and how much space was used. The server does not write down who they were. People who hide their last seen are in the count, without a name. The busy hours graph counts the messages the server still holds by weekday and hour, for everyone together. It does not say who sent them or in which chat.
 - The live monitor counts requests, errors and response times for everyone together. It does not record who asked for what, and it is only kept in memory, for an hour.
 - Only the owner can change how long messages stay, the space limits and the number of accounts. A shorter time deletes older messages for everyone, so it asks for the password again. Each change is written in the activity log.
 - The team can save what the portal shows them as a PDF, Excel or CSV file. It holds nothing they cannot already see: moderators get no internet addresses, and email addresses stay hints. The file is made in the browser, and the activity log says who saved what. After that the file is outside Enclave, so keep it somewhere safe.
@@ -62,6 +62,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 - Moderators can log an account out everywhere or suspend it. Admins can also delete it. Nobody can do this to someone with the same role or a higher one, except the owner, who is above everyone. [Roles](server.md#roles) has the full table. The activity log shows the owner and admins who did what.
 - A suspended account cannot log in until its time ends or it is allowed again. Its unused invite links stop working, and nothing else is deleted. The time and the reason are shown to the person only after the correct password, so nobody else can find out that an account is suspended.
 - The team can write notes about an account. They are not encrypted, and the portal hides them from the person they are about and from anyone with the same role as that person or a lower one. They are deleted with the account.
+- Notifications for the team follow the roles: a moderator is told only about reports they may see. The push itself is empty, like every push. The app then asks the server, and gets the kind of news and a number, never a name, a reason or an address, because a locked phone can show it to anyone nearby.
 - The portal shows who made each unused invite link and when it ends, but never the link itself. It also shows which team members have it open now, except those who hide their online status.
 
 ## In detail
@@ -103,7 +104,7 @@ What Enclave protects, what it does not, and how. To report a problem, see the [
 | Cloudflare | Helps each device find its own address, for every call. If the server has the relay and a direct connection is not possible, the locked sound goes through it. Cloudflare then sees the two addresses, when, and how much. It gets no names and cannot listen |
 | A group call | Every two people in it have their own encrypted connection. No server mixes the sound or could listen to it. If someone's security key has changed, you are not connected to that person until you accept the new key |
 | Internet addresses in a group call | Your contacts in the call can see yours, as in a call between two. If the server has a relay, members who are **not** your contacts, or whom you blocked, are connected to you only through it and see no address. **Without a relay**, members who are not your contacts do see it, and someone you blocked is not connected to you at all |
-| Who called whom, and who is in a group's call | **Visible to the server** while the call lasts, and only kept in memory. The members of the group see who is in it. The line in the chat, with the length of the call, is a locked message like any other |
+| Who called whom, and who is in a group's call | **Visible to the server** while the call lasts, and only kept in memory. The members of the group see who is in it. When a call ends, the server only adds it to a [count for the day](#visible-to-the-server), without names or a time. The line in the chat, with the length of the call, is a locked message like any other |
 | How much the relay was used | **Visible to the server**: one number for each day, for everyone together, kept for 31 days |
 
 ### Groups, polls and games
@@ -180,15 +181,16 @@ When you log out, everything in this table that belongs to your account is eithe
 
 | Data | Detail |
 |---|---|
-| Contact lists, requests, blocks and reports | **Visible to the server** |
+| Contact lists, requests, blocks and reports | **Visible to the server**. A report is deleted 180 days after it was closed, or with the account it is about |
+| How many calls there are | **Visible to the server**, and in the admin portal: one count for each day, with how many were answered, declined or missed, their total length, how many were in a group and how many went through the relay. Never who took part or at what time. Kept for 400 days |
 | Crashes you send with **Send report** | **Visible to the server**: the error, the version, how often and when. Not who sent it. Deleted 90 days after it was fixed or last happened |
 | Problems you report with the app | **Visible to the server**: your text, the screenshot and the device details you chose to send. The owner and admins see them. Deleted 90 days after they are finished, with your account, or when you delete them. Backups keep them for as long as the backup exists |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
 | When an account was created, and whether it is suspended | **Visible to the server**, and in the admin portal. Accounts made before this was added have no date |
-| Why an account is suspended and until when, team notes, and who is looking at a report | **Visible to the server**, and in the admin portal. A reason is erased when the suspension ends, and stays in the activity log |
+| Why an account is suspended and until when, team notes, and who is looking at a report | **Visible to the server**, and in the admin portal. A reason is erased when the suspension ends, and stays in the activity log and in the reports it closed |
 | Roles and announcements | **Visible to the server**. Roles are shown in the admin portal, and an announcement to everyone |
 | Activity log of the admin portal | **Visible to the server**: who did what, to which account, and when. Kept for 180 days, and shown to the owner and admins. Internet addresses in it are erased after 30 days |
-| Daily numbers for the graphs | **Visible to the server**: people active, messages sent and space used on each day, without names. Kept for 400 days |
+| Daily numbers for the graphs | **Visible to the server**: people active, messages sent and space used on each day, without names. Kept for 400 days. The same for each hour, kept for 3 days |
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server**. It also knows which message a file belongs to, and adds up the sizes for the "Photos and files" page. It does not know a file's name or whether it is a photo |
 | Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
 | Email addresses | **Visible to the server**, not to your contacts. Admins see a hint, and only the owner can open the whole address. An address typed for an account that was never finished is deleted after a day. Backups contain addresses too |

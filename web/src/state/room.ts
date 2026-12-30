@@ -47,7 +47,7 @@ interface Peer {
   turn: number; posts: Promise<unknown>; jobs: Promise<unknown>;
   found: RTCIceCandidateInit[]; early: RTCIceCandidateInit[]; finding: number;
   met: boolean; began: number; troubled: number; tried: number; roadAt: number;
-  hushed: boolean; relayed: boolean; tally: Tally | null; checked: number; hot: number; rough: boolean;
+  hushed: boolean; relayed: boolean | null; tally: Tally | null; checked: number; hot: number; rough: boolean;
 }
 interface Hall {
   chat: string; id: string; seat: string;
@@ -57,6 +57,8 @@ interface Hall {
   rang: boolean;             // maine shuru ki aur ghanti gayi
   stream: MediaStream | null; mouth: Ear | null; speaker: string;
   road: Road | null; roadAt: number;
+  /** Meri taraf se kisi jore ki awaz relay se gayi? Server isay sirf ginta hai. Khaali: abhi pata nahi. */
+  way?: boolean;
   peers: Map<string, Peer>;
   held: RoomSignal[];        // jis se abhi taaruf nahi hua us ki baat
   began: number; lost: number; alone: number; beat: number; advised: boolean;
@@ -252,7 +254,7 @@ function meet(h: Hall, { u: who, seat }: { u: string; seat: string }, first: boo
   const side = pc.createDataChannel('side', { negotiated: true, id: 0 });
   const p: Peer = {
     who, seat, first, key: crypt.randomId(), their: '', left: false, last: 0, pc, side, audio, ear: null, turn: 0, posts: Promise.resolve(), jobs: Promise.resolve(), found: [], early: [], finding: 0,
-    met: false, began: Date.now(), troubled: 0, tried: Date.now(), roadAt: h.roadAt, hushed: false, relayed: false, tally: null, checked: 0, hot: 0, rough: false,
+    met: false, began: Date.now(), troubled: 0, tried: Date.now(), roadAt: h.roadAt, hushed: false, relayed: null, tally: null, checked: 0, hot: 0, rough: false,
   };
   h.peers.set(who, p);
   for (const t of h.stream!.getTracks()) pc.addTrack(t, h.stream!);
@@ -401,14 +403,19 @@ function turned(h: Hall, p: Peer, state: RTCPeerConnectionState) {
     p.met = true;
     void thin(p.pc, h.peers.size > 4 ? 28_000 : 40_000); // zyada log: har aik ko thori halki awaz
     patch(h, { tip: '' });
-    void relayed(p);
+    void relayed(h, p);
   } else if (state === 'failed' || state === 'disconnected') {
     p.troubled ||= Date.now();
     if (state === 'failed') mend(h, p);
   }
   mates(h);
 }
-async function relayed(p: Peer) { const by = await statsOf(p.pc); if (by) p.relayed = isRelayed(by); }
+async function relayed(h: Hall, p: Peer) {
+  const by = await statsOf(p.pc);
+  if (!by) return;
+  p.relayed = isRelayed(by) ?? p.relayed;
+  if (p.relayed !== null) h.way = h.way || p.relayed;
+}
 
 /** Har second. */
 function watch(h: Hall) {
@@ -433,8 +440,8 @@ function watch(h: Hall) {
   if (h.alone && now - h.alone > ALONE) return void leave(h, 'Everyone else has left');
   if (now - h.beat > BEAT) {
     h.beat = now;
-    for (const p of h.peers.values()) void relayed(p);
-    api('room-beat', { chat: h.chat, seat: h.seat }).catch((e: unknown) => { if (hall === h && codeOf(e) === 'call_over') void back(h); });
+    for (const p of h.peers.values()) void relayed(h, p);
+    api('room-beat', { chat: h.chat, seat: h.seat, relayed: h.way }).catch((e: unknown) => { if (hall === h && codeOf(e) === 'call_over') void back(h); });
   }
 }
 async function check(h: Hall, p: Peer) {
@@ -462,7 +469,7 @@ async function advise(h: Hall) {
 }
 
 // ---------- khatam ----------
-const bye = (h: Hall) => api<{ last: boolean; most?: number; seconds?: number }>('room-leave', { chat: h.chat, seat: h.seat }).catch(() => null);
+const bye = (h: Hall) => api<{ last: boolean; most?: number; seconds?: number }>('room-leave', { chat: h.chat, seat: h.seat, relayed: h.way }).catch(() => null);
 /** Mic, sab raste, aur screen chhorna. note na ho to dabba foran jata hai. */
 function finish(h: Hall, note = '') {
   if (hall !== h) return;
@@ -554,7 +561,7 @@ export function watchRooms() {
     const h = hall;
     if (!h?.inside) return;
     for (const p of h.peers.values()) whisper(p, { bye: true });
-    void fetch('/api/room-leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat: h.chat, seat: h.seat }) }).catch(() => {});
+    void fetch('/api/room-leave', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat: h.chat, seat: h.seat, relayed: h.way }) }).catch(() => {});
   });
 }
 /** Log out: agla account purane ki calls na dekhe. */

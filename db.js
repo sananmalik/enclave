@@ -290,6 +290,30 @@ function fillGaps(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, error TEXT NOT NULL UNIQUE, version TEXT NOT NULL, n INTEGER NOT NULL,
       first INTEGER NOT NULL, last INTEGER NOT NULL, fixed INTEGER, back INTEGER NOT NULL DEFAULT 0);
   `);
+  // Version 26. hours: days jaisi hi ginti, magar har ghante ki (2026-12-30T21). Portal ke "24 hours" ke liye, teen din baad mit jati hai.
+  db.exec('CREATE TABLE IF NOT EXISTS hours (hour TEXT PRIMARY KEY, active INTEGER NOT NULL, messages INTEGER NOT NULL, space INTEGER NOT NULL)');
+  // Version 27. Team ki khabar (news.js). ts: baat kab ki hai. came: ghanti kab baji, 0: bina ghanti. news_off: kis ne kaunsi qisam band ki.
+  add('users', 'news_off', 'TEXT');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS staff_news (key TEXT PRIMARY KEY, ts INTEGER NOT NULL, came INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS news_seen (
+      key TEXT NOT NULL REFERENCES staff_news ON DELETE CASCADE, username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      PRIMARY KEY (key, username)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS news_seen_user ON news_seen (username);
+  `);
+  // Version 28. Band ki hui report ab mitti nahi: done kab, done_by kis ne, how: dismissed ya suspended (days: kitne din, khaali: jab tak ijazat na mile), why: team ki likhi hui wajah.
+  // Khuli report par how 'again': band ho chuki thi, kisi ne dobara kholi. 180 din baad khud mit jati hai (server.js).
+  add('reports', 'done', 'INTEGER');
+  add('reports', 'done_by', 'TEXT');
+  add('reports', 'how', 'TEXT');
+  add('reports', 'days', 'INTEGER');
+  add('reports', 'why', 'TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS reports_done ON reports (done)');
+  // Version 29. Calls ki sirf ginti, din ke hisaab se: kis ne kis ko ki aur kis waqt, yeh kahin nahi likha jata. kind: two ya group.
+  // answered: baat hui, missed: kisi ne na uthayi, failed: uthayi magar juri nahi. seconds: kul baat. relayed aur direct: app ne bataya ke awaz kis raste gayi.
+  db.exec(`CREATE TABLE IF NOT EXISTS call_days (
+    day TEXT NOT NULL, kind TEXT NOT NULL, answered INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, declined INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0,
+    seconds INTEGER NOT NULL DEFAULT 0, relayed INTEGER NOT NULL DEFAULT 0, direct INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, kind)) WITHOUT ROWID`);
 }
 
 export function openDb(path) {
@@ -300,7 +324,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 25) upgrade(db, version);
+    if (version < 29) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -319,7 +343,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 25'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 29'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**
