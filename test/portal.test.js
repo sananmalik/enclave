@@ -96,6 +96,19 @@ test('jis ne apna waqt chhupaya us ki tarteeb se bhi pata nahi chalta', async ()
   s.app.db.prepare("UPDATE users SET last_seen = ? WHERE username = 'banda_58'").run(now + 5000);
   assert.deepEqual((await list('sort=activity&size=2000')).rows.filter((u) => u.activity === 'hidden').map((u) => u.username), hidden);
 });
+test('har ghante ki ginti: do din tak, aur sirf number', async () => {
+  const put = s.app.db.prepare('INSERT OR REPLACE INTO hours VALUES (?, ?, ?, ?)');
+  const key = (ts) => { const d = new Date(ts), two = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}`; };
+  const now = Date.now();
+  put.run(key(now - 5 * HOUR), 3, 40, 900);
+  put.run(key(now - 60 * HOUR), 9, 9, 9);
+  const got = await s.boss.call('admin');
+  assert.equal(got.hour, key(now));
+  assert.deepEqual(got.hours.find((h) => h.day === key(now - 5 * HOUR)), { day: key(now - 5 * HOUR), active: 3, messages: 40, space: 900 });
+  assert.ok(got.hours.every((h) => h.day > key(now - 49 * HOUR) && h.day < got.hour && Object.keys(h).length === 4));
+  assert.deepEqual([got.hourNow.day, got.hourNow.active >= 1], [got.hour, true]);
+  assert.ok(got.joinHours.every((j) => /^\d{4}-\d\d-\d\dT\d\d$/.test(j.day)));
+});
 test('sirf jo badla woh dobara jata hai', async () => {
   const first = await s.boss.call('admin');
   const again = await s.boss.call(`admin?have=${first.tags}`);

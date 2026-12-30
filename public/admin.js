@@ -1,1 +1,1 @@
-import{a as e,m as t,r as n}from"./admin-portal.js";var r=t(),i=e(),a=localStorage.getItem(`baithak.theme`);try{a=JSON.parse(localStorage.getItem(`enclave.admin.theme`))??a}catch{}(a===`light`||a===`dark`)&&(document.documentElement.dataset.theme=a),r.createRoot(document.getElementById(`root`)).render(i.jsx(n,{}));
+import{_ as e,a as t,g as n,h as r,r as i}from"./admin-portal.js";var a=e(),o=t();n(r()),a.createRoot(document.getElementById(`root`)).render(o.jsx(i,{}));

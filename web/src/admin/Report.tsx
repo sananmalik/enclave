@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { deviceName } from '../lib/format';
 import { ipText, placeText, whatOf, type Watched } from '../lib/watch';
 import { ACTIVE, didText, number, RANGES, ROLES, termsOf, timeText, type Range } from './facts';
-import { browsersOf, heatOf, heaviestOf, loginGraph, measure, placesOf, signsOf } from './numbers';
+import { browsersOf, callsOf, heatOf, heaviestOf, loginGraph, measure, placesOf, signsOf } from './numbers';
 import { unitText, type Block, type Paper, type TableBlock } from './paper';
 import { every, SaveDialog } from './Save';
 import type { Account, Data, Insights, LogLine } from './server';
@@ -12,7 +12,7 @@ import { nameOf, useKept } from './store';
 import { Tabs, useDesk } from './ui';
 
 const PARTS: Record<string, [name: string, admins: boolean]> = {
-  summary: ['Summary', false], people: ['Main graphs', false], hours: ['Busy hours', false], logins: ['Logins', true], space: ['Space', false], health: ['Server health', false],
+  summary: ['Summary', false], people: ['Main graphs', false], calls: ['Calls', false], hours: ['Busy hours', false], logins: ['Logins', true], space: ['Space', false], health: ['Server health', false],
   accounts: ['All accounts', false], activity: ['Team activity', true], security: ['Security log', true],
 };
 const table = (title: string, note: string, columns: TableBlock['columns'], rows: TableBlock['rows']): TableBlock => ({ kind: 'table', title, note, columns, rows });
@@ -27,7 +27,7 @@ export function ReportDialog({ insights, range: first, close }: { insights: Insi
   const { data, by } = useDesk();
   const about = useAbout();
   const [range, setRange] = useState(first);
-  const [kept, keep] = useKept<string[]>('report', ['summary', 'people', 'hours', 'logins', 'space', 'health']);
+  const [kept, keep] = useKept<string[]>('report', ['summary', 'people', 'calls', 'hours', 'logins', 'space', 'health']);
   const may = Object.entries(PARTS).filter(([, [, admins]]) => !admins || data.server);
   const on = new Set(kept.filter((k) => may.some(([id]) => id === k)));
   const paper = (lists: { accounts: Account[]; activity: LogLine[]; security: Watched[] }): Paper => ({ title: 'Server report', lines: [`${location.host}, last ${RANGES[range]}`, by()], blocks: may.flatMap(([id]) => (on.has(id) ? partOf(id, data, insights, range, about, lists) : [])) });
@@ -51,6 +51,7 @@ function partOf(id: string, data: Data, insights: Insights | null, range: Range,
   const m = measure(data, range);
   if (id === 'summary') return [{ kind: 'tiles', tiles: Object.values(m).map((x) => ({ name: x.name, value: x.big(x.n), note: x.by === null ? x.small : x.by === 0 ? 'same as before' : `${Math.abs(x.by)}% ${x.by > 0 ? 'more' : 'less'} than before` })) }];
   if (id === 'people') return [m.active.block, m.messages.block, m.joined.block];
+  if (id === 'calls') { const c = callsOf(data, range); return [c.block, c.lengths, c.ended]; }
   if (id === 'hours') return insights ? [heatOf(insights).block] : [];
   if (id === 'logins') return insights?.logins ? [loginGraph(insights, data, range)!.block, browsersOf(insights)!, placesOf(insights)!] : [];
   if (id === 'space') return [m.space.block, heaviestOf(data)];

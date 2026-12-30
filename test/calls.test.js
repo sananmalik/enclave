@@ -138,14 +138,14 @@ test('sirf doston ko, aur mana karna kisi bhi device se', async () => {
 const rig = (options = {}) => {
   let t = Date.parse('2026-03-10T10:00:00Z');
   let friends = true;
-  const said = [], woke = [];
+  const said = [], woke = [], sums = [];
   let store = options.store ?? null;
   const relay = createRelay({ key: 'id', token: 'chaabi', ask, now: () => t, ...options }, { read: () => store, write: (v) => { store = v; } });
-  const calls = createCalls({ relay, now: () => t, wait: 50, push: (u, m) => said.push([u, m]), there: () => true, wake: (u, why) => woke.push([u, why]), friends: () => friends, limit: () => {},
+  const calls = createCalls({ relay, now: () => t, wait: 50, counted: (x) => sums.push(x), push: (u, m) => said.push([u, m]), there: () => true, wake: (u, why) => woke.push([u, why]), friends: () => friends, limit: () => {},
     fail: (status, code) => { throw Object.assign(new Error(code), { status }); }, seal: (body) => ({ cid: body.cid, box: body.box ?? 'x', key: 'k' }) });
   const ring = (me, to) => { const id = b(16), seat = b(16); calls.ring(me, [me, to].sort().join(':'), { id, cid: id, seat }); return { id, seat }; };
   const talk = async (me, to) => { const c = ring(me, to); const other = b(16); const { road } = await calls.answer(to, { id: c.id, seat: other }); return { ...c, other, road }; };
-  return { relay, calls, said, woke, ring, talk, pass: (ms) => { t += ms; }, part: () => { friends = false; }, store: () => store };
+  return { relay, calls, said, woke, sums, ring, talk, pass: (ms) => { t += ms; }, part: () => { friends = false; }, store: () => store };
 };
 
 test('koi na uthaye to 45 second baad khud band, aur band phone ko teen dafa khabar', () => {
@@ -156,6 +156,61 @@ test('koi na uthaye to 45 second baad khud band, aur band phone ko teen dafa kha
   assert.equal(r.calls.count(), 0);
   assert.deepEqual(r.said.at(-1), ['sara', { type: 'call', what: 'end', id: r.said[0][1].id, why: 'missed' }]);
   r.calls.stop();
+});
+test('portal ki ginti: har call aik dafa, kis tarah khatam hui aur kitni lambi, kabhi kis ki nahi', async () => {
+  const r = rig();
+  const last = () => r.sums.at(-1);
+  const kept = (how, seconds, relayed) => ({ kind: 'two', how, seconds, relayed });
+  const go = async (why, more = {}) => { const c = await r.talk('ali', 'sara'); r.pass(90_000); r.calls.end('ali', { ...c, why, ...more }); return c; };
+  // Baat hui: relay ka pata app batati hai. Dobara "band karo" se dobara nahi ginte
+  const c = await go('ended', { relayed: false });
+  r.calls.end('sara', { id: c.id, seat: c.other, why: 'ended', relayed: true });
+  assert.deepEqual(r.sums, [kept('answered', 90, false)]);
+  await go('ended');
+  assert.deepEqual(last(), kept('answered', 90, null)); // purani app: pata nahi
+  // Aik dafa relay lagi to relay wali, aur ajeeb jawab ki parwah nahi
+  const d = await r.talk('ali', 'sara');
+  r.calls.beat('ali', { ...d, relayed: true });
+  r.calls.beat('sara', { id: d.id, seat: d.other, relayed: false });
+  r.calls.beat('ali', { ...d, relayed: 'ali' });
+  r.pass(1000);
+  r.calls.end('ali', { ...d, why: 'ended' });
+  assert.deepEqual(last(), kept('answered', 1, true));
+  // Uthayi magar juri nahi; jur kar tooti to baat hui thi
+  await go('failed');
+  assert.deepEqual(last(), kept('failed', 0, null));
+  await go('failed', { relayed: false });
+  assert.deepEqual(last(), kept('answered', 90, false));
+  // Na uthayi, mana ki, bulane wale ne chhor di
+  for (const [who, why, how] of [['sara', 'declined', 'declined'], ['ali', 'cancelled', 'missed']]) { const x = r.ring('ali', 'sara'); r.calls.end(who, { id: x.id, seat: x.seat, why }); assert.deepEqual(last(), kept(how, 0, null)); }
+  // Aik taraf gum: jab aakhri dafa suna tab tak
+  const e = await r.talk('ali', 'sara');
+  r.pass(20_000);
+  r.calls.beat('sara', { id: e.id, seat: e.other });
+  for (let i = 0; i < 4; i++) { r.pass(20_000); r.calls.beat('ali', e); r.calls.tick(); }
+  assert.deepEqual(last(), kept('answered', 20, null));
+  // Server band ho raha hai: bajti hui ghanti "na uthayi" nahi
+  const before = r.sums.length;
+  r.ring('ali', 'sara');
+  r.calls.stop();
+  assert.equal(r.sums.length, before);
+  assert.doesNotMatch(JSON.stringify(r.sums), /ali|sara/);
+});
+test('ginti database aur portal tak: sirf din aur number', async () => {
+  const day = (d) => app.db.prepare('SELECT * FROM call_days ORDER BY day, kind').all().map((x) => ({ ...x })).filter((x) => !d || x.day === d);
+  assert.equal((await ali.call('admin-open', { authKey: ali.authKey })).status, 200);
+  const { today, callsNow, callDays } = await ali.call('admin');
+  assert.deepEqual(callDays, []);
+  assert.deepEqual(callsNow, day());
+  const [two] = callsNow;
+  assert.deepEqual(Object.keys(two).sort(), ['answered', 'day', 'declined', 'direct', 'failed', 'kind', 'missed', 'relayed', 'seconds']);
+  assert.deepEqual([two.day, two.kind, two.answered, two.declined, two.missed], [today, 'two', 1, 1, 1]); // upar wale tests ki calls
+  // 400 din baad khud mitti hai
+  app.db.exec("INSERT INTO call_days (day, kind) VALUES ('2020-01-01', 'group')");
+  app.sweep();
+  assert.deepEqual([day('2020-01-01').length, day(today).length], [0, 1]);
+  // Sirf team ke liye
+  assert.equal((await sara.call('admin')).status, 403);
 });
 test('aik taraf ka app gayab: call hamesha atki nahi rehti', async () => {
   const r = rig();

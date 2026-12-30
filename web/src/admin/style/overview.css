@@ -1,0 +1,87 @@
+/* overview: salaam, chaar number, bara graph aur jo kaam baqi hai */
+.hello { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.hello > p { margin-right: auto; font-size: 15px; font-weight: 500; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.metrics button { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; min-width: 0; height: 152px; overflow: hidden; padding: 14px 16px 0; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); text-align: left; cursor: pointer; transition: border-color .15s, transform .15s; animation: rise .3s var(--smooth) backwards; animation-delay: calc(var(--i) * 35ms); }
+.metrics button:hover { transform: translateY(-1px); border-color: var(--edge); }
+.metrics button[aria-pressed=true] { border-color: var(--data); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.metric-name { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+.metric-name .icon { width: 16px; height: 16px; color: var(--faint); }
+.metrics strong, .tiles strong { margin-top: 7px; font-size: 28px; font-weight: 550; line-height: 1.15; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.metrics small { margin-top: 2px; color: var(--soft); }
+.change { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 1px 7px 1px 5px; border-radius: 6px; background: var(--on); color: var(--soft); font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.change.up { background: var(--good-wash); color: var(--good); }
+.change .icon { width: 12px; height: 12px; color: inherit; stroke-width: 2.4; }
+.spark { position: absolute; left: 0; bottom: 0; width: 100%; height: 40px; }
+.spark path { fill: none; stroke: var(--data); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spark .wash { fill: url(#fade); stroke: none; }
+
+/* khanon ki qatarein */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 12px; margin-bottom: 12px; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.trio.pair, .halves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.halves { display: grid; gap: 12px; margin-bottom: 12px; }
+.halves > .card, .trio > .card, .main-chart { display: flex; flex-direction: column; }
+.halves.one { grid-template-columns: minmax(0, 1fr); }
+:is(.split, .halves, .trio) > .card { margin: 0; min-width: 0; }
+.main-chart > .foot { margin: 0; padding: 0 16px 12px; }
+
+/* jo kaam baqi hai, aur system */
+.needs { display: flex; flex-direction: column; }
+.needs h2 small { margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: var(--warn-wash); color: var(--warn); font-size: 11.5px; font-weight: 600; }
+:is(#needs, #health) { margin-top: 6px; }
+:is(#needs, #health) li > * { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 7px 16px; border-top: 1px solid var(--line); color: var(--ink); }
+:is(#needs, #health) a { transition: background-color .12s; }
+:is(#needs, #health) a:hover { background: var(--hover); text-decoration: none; }
+#needs .who { flex: 1; }
+#needs .icon { width: 15px; height: 15px; color: var(--faint); }
+#needs time { font-size: 12.5px; white-space: nowrap; }
+#health b { margin-left: auto; color: var(--soft); font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+#health .bad b { color: var(--bad); }
+.needs .rest { padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.calm { display: grid; flex: 1; place-content: center; justify-items: center; gap: 4px; padding: 24px 16px; text-align: center; }
+.calm .icon { width: 20px; height: 20px; margin-bottom: 4px; color: var(--good); }
+.online { display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--line); }
+
+/* abhi abhi */
+.feed { display: grid; gap: 12px; }
+.feed li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 11px; animation: feed .35s var(--smooth); }
+@keyframes feed {
+  from { opacity: 0; transform: translateY(-8px); }
+}
+.feed .face, .feed .mark { width: 28px; height: 26.5px; }
+.feed .face b { font-size: 10.5px; }
+.feed button { padding: 0; border: 0; background: none; cursor: pointer; }
+.feed button:hover { text-decoration: underline; }
+.feed time { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+
+/* phone aur computer */
+.phones { margin-bottom: 14px; }
+.phones p { display: flex; justify-content: space-between; margin-bottom: 7px; color: var(--soft); }
+.phones b { margin-left: 4px; color: var(--ink); font-weight: 550; }
+.phones > div { display: flex; gap: 2px; height: 10px; }
+.phones i { min-width: 3px; border-radius: 3px; background: var(--data); }
+.phones i + i { background: var(--h2); }
+
+/* chhote hisse */
+.chip { display: grid; flex: none; }
+.here { display: inline-flex; flex: none; align-items: center; gap: 8px; color: var(--good); font-size: 13px; white-space: nowrap; }
+.here i { width: 7px; height: 7px; border-radius: 50%; background: var(--good-dot); }
+#staff .here { margin-left: auto; }
+.heavy .weight { display: grid; grid-template-columns: 110px; justify-items: end; gap: 5px; flex: none; }
+.heavy .weight b { font-size: 13px; font-weight: 600; }
+.heavy .meter { width: 110px; height: 5px; }
+.meter { margin: 2px 0 8px; }
+.meter { display: block; height: 7px; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--data) 18%, var(--card)); }
+.meter i { display: block; width: var(--part); min-width: 3px; height: 100%; border-radius: 4px; background: var(--data); }
+.meter.full { background: var(--bad-wash); }
+.meter.full i { background: var(--stop); }
+.meter.busy { margin: 10px 0 14px; }
+.meter.busy i { animation: go 1.3s ease-in-out infinite; }
+@keyframes go {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(350%); }
+}

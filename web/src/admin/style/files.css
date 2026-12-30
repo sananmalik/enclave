@@ -1,0 +1,66 @@
+/* file banana */
+.save { width: min(1080px, calc(100% - 48px)); max-width: none; max-height: calc(100% - 48px); padding: 0; overflow: hidden; border-radius: 14px; animation: menu .18s ease-out; }
+.save form { display: grid; grid-template-columns: 350px minmax(0, 1fr); height: min(700px, 100vh - 48px); }
+.save-side { display: flex; flex-direction: column; gap: 18px; overflow: auto; padding: 22px 22px 18px; }
+.save h2 { font-size: 16px; }
+.formats { display: grid; }
+.formats label { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--line); cursor: pointer; }
+.formats label:first-of-type { border-radius: 12px 12px 0 0; }
+.formats label:last-of-type { border-radius: 0 0 12px 12px; }
+.formats label + label { margin-top: -1px; }
+.formats label:hover { background: var(--hover); }
+.formats label:has(:checked) { position: relative; border-color: var(--data); background: var(--wash); }
+.formats input { order: 3; margin-left: auto; }
+.format-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--on); color: var(--soft); }
+.format-icon .icon { width: 17px; height: 17px; }
+:is(.menu-checks, .picks-list, .formats) input { flex: none; }
+.picks-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 6px; }
+.picks-list legend { float: left; grid-column: 1 / -1; }
+.save #report-range { display: flex; }
+.save #report-range button { flex: 1; padding-inline: 4px; }
+.save-note { margin-top: auto; font-size: 13px; }
+.save .buttons { margin-top: 0; }
+.save .buttons .main { flex: 1; min-height: 40px; }
+.save .buttons .button { min-height: 40px; }
+.save-look { overflow: auto; padding: 26px; background: color-mix(in srgb, var(--soft) 16%, var(--page)); color: #18181c; }
+.look-pdf { width: min(500px, 100%); min-height: 640px; margin: 0 auto; overflow: hidden; background: #fff; box-shadow: 0 10px 34px rgb(24 32 70 / .22); font-size: 10px; line-height: 1.4; animation: come .2s; }
+.look-pdf.wide { width: 100%; min-height: 440px; }
+.look-pdf header { display: flex; align-items: center; gap: 11px; margin: 0 26px; padding: 20px 0 12px; border-bottom: 1px solid #e2e2e7; }
+.look-pdf .logo { flex: none; width: 28px; height: 27px; }
+.look-pdf header strong { display: block; font-size: 14px; line-height: 1.25; }
+.look-pdf header small { display: block; color: #60606a; font-size: 9.5px; }
+.look-pdf > div { display: grid; gap: 18px; padding: 20px 26px; }
+.look-pdf h3 { margin: 0 0 6px; color: #18181c; font-size: 12px; }
+.look-pdf h3 small { display: block; color: #60606a; font-size: 9.5px; font-weight: 400; }
+.look-pdf table { table-layout: auto; }
+.look-pdf th { padding: 4px 5px; border-color: #b2b2ba; color: #60606a; font-weight: 600; }
+.look-pdf :is(th, td) { font-size: 8.5px; }
+.look-pdf td { max-width: 105px; overflow: hidden; padding: 4px 5px; border-color: #e2e2e7; text-overflow: ellipsis; white-space: nowrap; }
+.more { padding-top: 6px; color: #60606a; }
+.look-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.look-tiles span { display: grid; padding: 8px 9px; border: 1px solid #e2e2e7; border-radius: 6px; }
+.look-tiles small { overflow: hidden; color: #60606a; font-size: 8.5px; text-overflow: ellipsis; white-space: nowrap; }
+.look-tiles strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.look-pdf svg:not(.logo) { display: block; width: 100%; }
+.look-pdf .bar { display: inline; fill: #3a3a42; }
+.look-pdf .bar.bad { fill: #9898a2; }
+.look-pdf .bar.pale { fill: #cdcdd4; }
+.look-pdf .line { fill: none; stroke: #3a3a42; stroke-width: 1.4; }
+.look-pdf .before .line { stroke: #8c8c96; stroke-dasharray: 3 3; }
+.look-pdf .base { stroke: #b2b2ba; }
+.look-heat { --h0: #f1f1f4; --h1: #cdcdd4; --h2: #9e9ea8; --h3: #686872; --h4: #28282e; display: grid; gap: 2px; }
+.look-heat span { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; }
+.look-heat i { height: 10px; border-radius: 2px; }
+.look-ranks li { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid #e2e2e7; }
+.look-ranks b { font-weight: 600; }
+.look-xlsx { display: flex; flex-direction: column; height: 100%; overflow: hidden; border: 1px solid #d0d0d6; background: #fff; font-size: 12px; }
+.look-xlsx > div:first-child { flex: 1; overflow: auto; }
+.look-xlsx table { width: max-content; min-width: 100%; }
+.look-xlsx :is(th, td) { max-width: 230px; overflow: hidden; padding: 4px 9px; border: 1px solid #e2e2e7; text-overflow: ellipsis; white-space: nowrap; }
+.look-xlsx th { background: #f6f6f8; color: #60606a; font-size: 11px; font-weight: 500; text-align: center; }
+.look-xlsx .first td { background: #f1f1f4; font-weight: 600; }
+.look-tabs { display: flex; gap: 2px; overflow: auto; padding: 0 8px; border-top: 1px solid #d0d0d6; background: #f6f6f8; }
+.look-tabs button { padding: 6px 13px; border: 0; background: none; color: #60606a; white-space: nowrap; cursor: pointer; }
+.look-tabs [aria-pressed=true] { background: #fff; color: #0b7a53; box-shadow: inset 0 -2px #0b7a53; font-weight: 600; }
+.look-csv { min-height: 100%; margin: 0; padding: 18px 20px; overflow: auto; background: #fff; box-shadow: 0 10px 34px rgb(24 32 70 / .16); font: 12px/1.7 var(--mono); }
+.finder footer { display: flex; gap: 18px; margin: 8px -12px -12px; padding: 9px 18px; border-top: 1px solid var(--line); font-size: 12.5px; }

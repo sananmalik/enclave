@@ -4,6 +4,15 @@ import { cellText, levelOf, tableOf, unitText, type Block, type GraphBlock, type
 import { Button, Icon } from './ui';
 
 const TOP = 12, BOTTOM = 26, RIGHT = 10;
+type Spot = readonly [x: number, y: number];
+/** Nuqton se guzarti hui naram lakeer. Kisi nuqte se upar ya neeche kabhi nahi jati, taake graph woh na dikhaye jo hua hi nahi. */
+export function curveOf(p: readonly Spot[]): string {
+  const f = (n: number) => n.toFixed(1);
+  if (!p[0]) return '';
+  const slope = p.slice(1).map(([x, y], i) => (y - p[i]![1]) / (x - p[i]![0]));
+  const lean = p.map((_, i) => { const [a, b] = [slope[i - 1], slope[i]]; return a === undefined ? b ?? 0 : b === undefined ? a : a * b <= 0 ? 0 : (2 * a * b) / (a + b); });
+  return `M${f(p[0][0])} ${f(p[0][1])}${p.slice(1).map(([x, y], i) => { const [px, py] = p[i]!; const h = (x - px) / 3; return `C${f(px + h)} ${f(py + lean[i]! * h)} ${f(x - h)} ${f(y - lean[i + 1]! * h)} ${f(x)} ${f(y)}`; }).join('')}`;
+}
 export type Drawn = Exclude<Block, TilesBlock>;
 
 /** Har graph ka chaukhata: naam, aik saaf jumla, table mein dekhna, aur file. */
@@ -46,7 +55,7 @@ export function Graph({ block }: { block: GraphBlock }) {
   const y = (v: number) => TOP + (H - TOP - BOTTOM) * (1 - v / most);
   const base = y(0);
   const known = (values: (number | null)[]) => values.flatMap((v, i) => (v === null ? [] : [{ v, i }]));
-  const path = (list: { v: number; i: number }[]) => list.map(({ v, i }, n) => `${n ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+  const path = (list: { v: number; i: number }[]) => curveOf(list.map(({ v, i }) => [x(i), y(v)]));
   const every = beat * Math.max(1, Math.ceil(slots.length / Math.max(1, Math.floor(wide / 62)) / beat)); // neeche utne hi naam jitne aik doosre se na takrayein
   const pillars = bars ? series.filter((s) => s.look !== 'before') : [];
   const beside = within ? 1 : pillars.length;
@@ -120,7 +129,7 @@ export function Heat({ block, unit = 'message' }: { block: HeatBlock; unit?: str
       onPointerMove={(e) => { const at = (e.target as HTMLElement).dataset.at?.split(' ').map(Number); if (at) setOn([at[0]!, at[1]!]); }}>
       {grid.map((row, d) => <div key={d} className="heat-row" style={{ '--i': d } as CSSProperties}><span>{WEEK[d]!.slice(0, 3)}</span>{row.map((n, h) => <i key={h} data-at={`${d} ${h}`} className={`l${levelOf(n, most)}${on?.[0] === d && on[1] === h ? ' on' : ''}`} />)}</div>)}
       <div className="heat-row hours"><span />{Array.from({ length: 24 }, (_, h) => <b key={h}>{h % 3 === 0 ? hourText(h) : ''}</b>)}</div>
-      <p className="heat-foot"><span role="status">{say ?? (most ? 'Move over a square to read it.' : 'No messages in this time.')}</span><span className="heat-key">Fewer{[0, 1, 2, 3, 4].map((l) => <i key={l} className={`l${l}`} />)}More</span></p>
+      <p className="heat-foot"><span role="status">{say ?? (most ? 'Point at an hour.' : 'No messages in this time.')}</span><span className="heat-key">Fewer{[0, 1, 2, 3, 4].map((l) => <i key={l} className={`l${l}`} />)}More</span></p>
     </div>
   );
 }
@@ -136,8 +145,7 @@ export function Spark({ values }: { values: (number | null)[] }) {
   const known = values.flatMap((v, i) => (v === null ? [] : [[i, v] as const]));
   if (known.length < 2) return <svg className="spark" aria-hidden="true" />;
   const top = Math.max(1, ...known.map(([, v]) => v));
-  const at = ([i, v]: readonly [number, number]) => `${((i / (values.length - 1)) * 100).toFixed(1)} ${(34 - (v / top) * 30).toFixed(1)}`;
-  const d = `M${known.map(at).join('L')}`;
+  const d = curveOf(known.map(([i, v]) => [(i / (values.length - 1)) * 100, 34 - (v / top) * 30]));
   return <svg className="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><path className="wash" d={`${d}L${((known.at(-1)![0] / (values.length - 1)) * 100).toFixed(1)} 36L${((known[0]![0] / (values.length - 1)) * 100).toFixed(1)} 36z`} /><path d={d} /></svg>;
 }
 /** Number purane se naye tak ginta hua pohanchta hai. Animation band ho, ya farq hi na ho, to seedha. */
@@ -160,4 +168,5 @@ export function Count({ n, format = number }: { n: number; format?(n: number): s
   }, [n]);
   return <span aria-label={format(n)}>{format(now)}</span>;
 }
-export const Change = ({ by }: { by: number | null }) => (by === null ? null : <span className="change" title="Compared with the same number of days before, without today"><Icon name={by > 0 ? 'up' : by < 0 ? 'down' : 'same'} />{Math.abs(by)}%<span className="hidden">{by > 0 ? 'more' : by < 0 ? 'less' : 'change'} than before</span></span>);
+/** plain: barhna na acha hai na bura, jaise bhari hui jagah. */
+export const Change = ({ by, plain }: { by: number | null; plain?: boolean }) => (by === null ? null : <span className={`change${by > 0 && !plain ? ' up' : ''}`} title="Compared with the same number of days before, without today"><Icon name={by > 0 ? 'up' : by < 0 ? 'down' : 'same'} />{Math.abs(by)}%<span className="hidden">{by > 0 ? 'more' : by < 0 ? 'less' : 'change'} than before</span></span>);

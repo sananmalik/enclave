@@ -15,11 +15,12 @@ const MAX_SIGNAL = 40_000;
 const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{22}$/.test(v);
 
 /** members: is group ke log. busy: do logon wali call mein hai. seal: lock shuda dabba jaancho. */
-export function createRooms({ relay, push, members, busy, wake, seal, limit, fail, changed = () => {}, now = Date.now, wait = 2500 }) {
+export function createRooms({ relay, push, members, busy, wake, seal, limit, fail, changed = () => {}, counted = () => {}, now = Date.now, wait = 2500 }) {
   const rooms = new Map(); // group -> room
   const at = new Map();    // username -> room
   const roads = createRoads({ relay, now, wait });
   let last = 0;
+  let stopping = false;
   /** Barhti ginti jo server dobara chalne par bhi peeche nahi jati: app isi se purani khabar pehchanti hai. */
   const tick1 = () => (last = Math.max(last + 1, now()));
 
@@ -38,10 +39,19 @@ export function createRooms({ relay, push, members, busy, wake, seal, limit, fai
     const p = r?.folk.get(me);
     return p && p.seat === seat ? { r, p } : fail(404, 'call_over');
   };
+  /** Aik dafa bhi kisi jore ki awaz relay se gayi to relay wali call. */
+  const heardWay = (r, { relayed }) => { if (typeof relayed === 'boolean') r.relayed = r.relayed || relayed; };
+  /** Portal ke liye sirf ginti. back: server dobara chala tha, call wohi hai, is liye dobara nahi ginte: sirf us ka baqi waqt. */
+  const sum = (r) => {
+    const met = r.most > 1;
+    if (!met && (r.back || stopping)) return;
+    counted({ kind: 'group', how: r.back ? null : met ? 'answered' : 'missed', seconds: Math.round(r.talked / 1000), relayed: met && !r.back ? r.relayed : null });
+  };
   /** Jitni der jitne jore the. Sab ko relay wala maante hain: ginti kabhi kam na nikle. */
   const count = (r) => {
     const t = now();
     const n = r.folk.size;
+    if (n > 1) r.talked += t - r.counted;
     if (n > 1 && [...r.folk.values()].some((p) => p.roads.length)) relay.spent((t - r.counted) / 1000, [...r.folk.keys()], n * (n - 1) / 2);
     r.counted = t;
   };
@@ -53,7 +63,7 @@ export function createRooms({ relay, push, members, busy, wake, seal, limit, fai
     r.folk.delete(who);
     if (at.get(who) === r) at.delete(who);
     roads.close(p);
-    if (!r.folk.size && !keep) { rooms.delete(r.chat); r.ring.clear(); }
+    if (!r.folk.size && !keep) { rooms.delete(r.chat); r.ring.clear(); sum(r); }
     changed();
   };
   const callIn = (r, who) => {
@@ -114,7 +124,7 @@ export function createRooms({ relay, push, members, busy, wake, seal, limit, fai
       if (r && !was && r.folk.size >= MOST) fail(409, 'room_full');
       const fresh = !r;
       if (!r) {
-        r = { chat, id: again && id ? id : randomBytes(16).toString('base64url'), by: me, at: now(), v: 0, folk: new Map(), ring: new Map(), counted: now(), most: 0, since: 0 };
+        r = { chat, id: again && id ? id : randomBytes(16).toString('base64url'), by: me, at: now(), v: 0, folk: new Map(), ring: new Map(), counted: now(), talked: 0, most: 0, since: 0, relayed: null, back: !!again };
         rooms.set(chat, r);
       }
       let p = was;
@@ -150,7 +160,7 @@ export function createRooms({ relay, push, members, busy, wake, seal, limit, fai
       push(to, said);
       return { ok: true };
     },
-    beat(me, body) { seated(me, body).p.heard = now(); return { ok: true }; },
+    beat(me, body) { const { r, p } = seated(me, body); p.heard = now(); heardWay(r, body); return { ok: true }; },
     async road(me, body) {
       const { r, p } = seated(me, body);
       if (roads.old(p)) { count(r); roads.open(p, me); }
@@ -179,10 +189,11 @@ export function createRooms({ relay, push, members, busy, wake, seal, limit, fai
     out(me, body) {
       const r = typeof body.chat === 'string' ? rooms.get(body.chat) : null;
       if (!r || r.folk.get(me)?.seat !== body.seat) return { last: false };
+      heardWay(r, body);
       put(r, me);
       tell(r);
       return { last: !r.folk.size, most: r.most, seconds: r.since ? Math.round((now() - r.since) / 1000) : 0 };
     },
-    stop() { clearInterval(timer); for (const r of [...rooms.values()]) for (const u of [...r.folk.keys()]) put(r, u); },
+    stop() { stopping = true; clearInterval(timer); for (const r of [...rooms.values()]) for (const u of [...r.folk.keys()]) put(r, u); },
   };
 }

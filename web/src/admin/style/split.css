@@ -1,0 +1,60 @@
+/* fehrist aur tafseel sath sath: reports, bugs, crashes. Safha poora bharta hai, dono hisse apne andar chalte hain. */
+#view:has(> .split-view) { display: flex; flex-direction: column; height: 100%; }
+.split-view { display: grid; flex: 1; grid-template-columns: 348px minmax(0, 1fr); min-height: 420px; padding: 0; overflow: hidden; }
+.split-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
+.split-head, .split-foot { flex: none; padding: 11px 16px; border-bottom: 1px solid var(--line); }
+.split-foot { padding: 0; border: 0; border-top: 1px solid var(--line); }
+.split-foot > p { padding: 9px 16px; font-size: 12.5px; }
+.split-foot .pager { padding: 6px 8px 6px 16px; border: 0; }
+.split-side ul { flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.split-side li button { display: grid; gap: 5px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; transition: background-color .12s; }
+.split-side li button:hover { background: var(--hover); }
+.split-side li button[aria-current] { background: var(--on); }
+.split-side li button:focus-visible { outline-offset: -2px; }
+.split-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.split-top .face { width: 26px; height: 24.5px; }
+.split-top .face b { font-size: 9.5px; }
+.split-top strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.split-top time { flex: none; margin-left: auto; color: var(--faint); font-size: 12.5px; }
+.split-text { overflow: hidden; color: var(--soft); text-overflow: ellipsis; white-space: nowrap; }
+.split-side .status { overflow: hidden; margin-left: 3px; color: var(--soft); font-size: 12.5px; }
+
+.split-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; animation: come .16s; }
+.split-body { flex: 1; overflow: auto; padding: 22px 26px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.split-body > * { max-width: 980px; }
+.split-body h3 { margin: 26px 0 10px; }
+.split-who { display: flex; align-items: center; gap: 14px; }
+.split-who > div { min-width: 0; margin-right: auto; }
+.split-who h2 { font-size: 18px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.split-who .face { width: 48px; height: 45.5px; }
+.split-who .face b { font-size: 15.5px; }
+.split-who .button .icon { width: 15px; height: 15px; }
+.quote { margin: 20px 0 0; padding: 0; background: none; font-size: 16.5px; line-height: 1.5; max-width: 66ch !important; white-space: pre-wrap; }
+.split-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px 24px; margin-top: 22px; padding: 15px 0; border: solid var(--line); border-width: 1px 0; }
+.split-facts dt { color: var(--faint); font-size: 12.5px; }
+.split-facts dd { margin-top: 2px; font-weight: 500; overflow-wrap: anywhere; }
+.split-facts a { color: inherit; }
+.split-main > .acts { flex: none; padding: 12px 26px; border-top: 1px solid var(--line); }
+.acts .far { margin-left: auto; }
+/* jawab likhna, ya wohi masla chunna: buttons ki jagah */
+.split-form { flex: none; max-height: 62%; overflow: auto; padding: 14px 26px 16px; border-top: 1px solid var(--line); animation: up .18s var(--smooth); }
+.split-form label:not(.search) { font-weight: 500; }
+.split-form textarea { margin: 6px 0 10px; }
+
+/* bugs */
+.bug-reply { padding: 11px 15px; border-radius: 10px; background: var(--hover); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bug-picture { margin-top: 20px; }
+.bug-picture img { display: block; max-width: min(100%, 620px); max-height: 420px; border: 1px solid var(--line); border-radius: 10px; }
+.bug-more { display: grid; gap: 12px; }
+.bug-more li { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.bug-more blockquote { margin: 9px 0 7px; padding: 0; background: none; white-space: pre-wrap; }
+.bug-more li > p { font-size: 12.5px; }
+.bug-who { display: flex; align-items: center; gap: 14px; }
+.bug-who time { margin-left: auto; font-size: 12.5px; }
+.bug-same > .soft { margin: 1px 0 10px; }
+.bug-same ul { display: grid; gap: 6px; margin: 10px 0 8px; }
+.bug-same li button { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: none; text-align: left; cursor: pointer; }
+.bug-same li button:hover { border-color: var(--edge); background: var(--hover); }
+.bug-same li span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.bug-same li small { color: var(--soft); }
+.error-line { display: block; margin-top: 20px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }

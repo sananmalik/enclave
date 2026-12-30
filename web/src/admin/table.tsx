@@ -16,11 +16,12 @@ export const SearchBox = ({ word, setWord, hint, id = 'log-find' }: { word: stri
   <label className="search"><Icon name="search" /><input id={id} type="search" placeholder={hint} aria-label={hint} autoComplete="off" spellCheck={false} value={word} onChange={(e) => setWord(e.target.value)} /></label>
 );
 /** newest: waqt ki tarteeb wali fehrist mein "Newer / Older", warna "Previous / Next". */
-export function Pager({ got, page, setPage, near, newest }: { got: Page<unknown>; page: number; setPage(n: number): void; near?(page: number): void; newest?: boolean }) {
+export function Pager({ got, page, setPage, near, newest, small }: { got: Page<unknown>; page: number; setPage(n: number): void; near?(page: number): void; newest?: boolean; /** Tang jagah: sirf teer. */ small?: boolean }) {
   const { rows, total, size } = got;
   const last = Math.max(0, Math.ceil(total / size) - 1);
   if (total <= size && !page) return null;
   const go = (n: number) => ({ onClick: () => setPage(n), onPointerEnter: () => near?.(n), onFocus: () => near?.(n) });
+  if (small) return <div className="pager"><span className="soft">Page {number(page + 1)} of {number(last + 1)}</span><Button id="before" kind="icon" icon="left" aria-label={newest ? 'Newer' : 'Previous'} disabled={!page} {...go(page - 1)} /><Button id="after" kind="icon" icon="right" aria-label={newest ? 'Older' : 'Next'} disabled={page >= last} {...go(page + 1)} /></div>;
   // Pehla, aakhri, aur is ke aas paas
   const shown = [...new Set([0, page - 1, page, page + 1, last])].filter((n) => n >= 0 && n <= last).sort((a, b) => a - b);
   return <div className="pager"><span className="soft">{rows.length ? `${number(page * size + 1)} to ${number(page * size + rows.length)} of ${number(total)}` : `0 of ${number(total)}`}</span>

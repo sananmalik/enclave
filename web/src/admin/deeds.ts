@@ -19,10 +19,11 @@ async function each(users: string[], path: string, body: object, done: string) {
 export function useDeeds() {
   const { run, ask, me } = useDesk();
   return {
-    async suspend(users: string[]) {
-      const how = await ask({ title: `Suspend ${one(users)}?`, text: `${namesOf(users)} will be logged out everywhere and cannot log in. Nothing is deleted.`, yes: 'Suspend', suspend: true });
+    /** reports: Reports ke safhe se. Is account ki itni khuli reports bhi sath hi band ho jati hain. */
+    async suspend(users: string[], reports = 0) {
+      const how = await ask({ title: `Suspend ${one(users)}?`, text: `${namesOf(users)} will be logged out everywhere and cannot log in. Nothing is deleted.${reports ? ` ${reports === 1 ? 'The report moves' : `All ${reports} open reports about this account move`} to Done.` : ''}`, yes: 'Suspend', suspend: true });
       if (!how) return false;
-      await run(() => each(users, 'suspend', { on: true, days: how.days, why: how.why }, 'Suspended'));
+      await run(() => each(users, 'suspend', { on: true, days: how.days, why: how.why, ...(reports > 0 && { reports: true }) }, 'Suspended'));
       return true;
     },
     async allow(users: string[]) { await run(() => each(users, 'suspend', { on: false }, 'Allowed again')); return true; },
@@ -74,6 +75,7 @@ export function useDeeds() {
     bugJoin: (id: number, to: number | null) => run(async () => { await api('bug-join', { id, to }); return to === null ? 'It is a report of its own again.' : 'Put together. One answer now goes to everyone who reported it.'; }),
     crashFixed: (id: number, on: boolean) => run(async () => { await api('crash-fixed', { id, on }); return on ? 'Marked as fixed. If it happens again, it comes back here.' : 'It is open again.'; }),
     crashDelete: (id: number) => run(async () => { await api('crash-delete', { id }); return 'The crash is deleted.'; }),
-    dismiss: (id: number) => run(async () => { await api('dismiss', { id }); return 'The report is dismissed.'; }),
+    dismiss: (id: number, why: string) => run(async () => { await api('dismiss', { id, why }); return 'The report is dismissed. You find it under Done.'; }),
+    reportAgain: (id: number) => run(async () => { await api('report-again', { id }); return 'The report is open again.'; }),
   };
 }

@@ -75,7 +75,7 @@ interface Wire {
   hush: () => void;          // bajti hui dhun rokna
   timer: number;
   beat: number; troubled: number; tried: number; roadAt: number; began: number;
-  relayed: boolean;
+  relayed: boolean | null;   // null: abhi pata nahi. Server isay sirf ginta hai
   tally: Tally | null; checked: number; hot: number; rough: boolean; // awaz kitni kat rahi hai
   best: number; asking: boolean; mine: boolean;     // server tak ka sab se tez jawab, aur kya masla mere internet ka hai
   theirs: number;                                   // dost ki app ne kab bataya ke us ka internet kamzor hai. 0: theek
@@ -95,7 +95,7 @@ function open(id: string, chat: string, who: string, out: boolean): Wire {
   audio.autoplay = true;
   const w: Wire = {
     id, seat: crypt.randomId(), chat, who, out, rang: !out, stream: null, pc: null, side: null, audio, ear: null, mouth: null, last: 0, turn: 0, jobs: Promise.resolve(), posts: Promise.resolve(),
-    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, roadAt: 0, began: Date.now(), relayed: false, tally: null, checked: 0, hot: 0, rough: false, best: Infinity, asking: false, mine: false, theirs: 0, advised: false,
+    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, roadAt: 0, began: Date.now(), relayed: null, tally: null, checked: 0, hot: 0, rough: false, best: Infinity, asking: false, mine: false, theirs: 0, advised: false,
   };
   wire = w;
   line.busy = true;
@@ -324,7 +324,7 @@ function turned(w: Wire, state: RTCPeerConnectionState) {
 }
 async function relayUsed(w: Wire) {
   const by = await statsOf(w.pc);
-  if (by && wire === w) w.relayed = isRelayed(by);
+  if (by && wire === w) w.relayed = isRelayed(by) ?? w.relayed;
 }
 
 type Word = { sdp?: { type: 'offer' | 'answer'; sdp: string }; turn?: number; ice?: RTCIceCandidateInit[]; again?: true };
@@ -425,7 +425,7 @@ const LATE = 3000;
 async function ask(w: Wire) {
   const from = performance.now();
   const back = await Promise.race([
-    api('call-beat', { id: w.id, seat: w.seat }).then(() => true, (e: unknown) => codeOf(e) !== 'offline'),
+    api('call-beat', { id: w.id, seat: w.seat, relayed: w.relayed ?? undefined }).then(() => true, (e: unknown) => codeOf(e) !== 'offline'),
     new Promise<boolean>((no) => { setTimeout(() => no(false), LATE); }),
   ]);
   const ms = back ? performance.now() - from : Infinity;
@@ -479,7 +479,7 @@ function blame(w: Wire) {
 // ---------- khatam ----------
 const NOTES: Record<string, string> = { ended: 'Call ended', declined: 'Declined', missed: 'No answer', busy: 'On another call', failed: 'Could not connect', lost: 'The connection was lost' };
 const tell = (w: Wire, why: string): Promise<unknown> => {
-  const go = () => api('call-end', { id: w.id, seat: w.seat, why });
+  const go = () => api('call-end', { id: w.id, seat: w.seat, why, relayed: w.relayed ?? undefined });
   return go().catch(() => new Promise((next) => { setTimeout(next, 1500); }).then(go).catch(() => {}));
 };
 export function hangUp() {
@@ -570,7 +570,7 @@ export function watchCalls() {
   addEventListener('pagehide', () => {
     if (!wire?.rang || nowCall()?.stage === 'incoming') return;
     whisper(wire, { bye: true });
-    void fetch('/api/call-end', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: wire.id, seat: wire.seat, why: 'ended' }) }).catch(() => {});
+    void fetch('/api/call-end', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: wire.id, seat: wire.seat, why: 'ended', relayed: wire.relayed ?? undefined }) }).catch(() => {});
   });
 }
 /** Network badla magar rasta jura raha: "Reconnecting" ki zaroorat nahi. */

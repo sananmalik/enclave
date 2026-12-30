@@ -146,15 +146,15 @@ test('server dobara chala: wapas aane wale usi call mein, ghanti ke baghair', as
 // ---------- hisaab: apni ghari ke sath ----------
 const rig = (users) => {
   let t = Date.parse('2026-03-10T10:00:00Z');
-  const said = [], woke = [];
+  const said = [], woke = [], sums = [];
   const relay = createRelay({ key: 'id', token: 'chaabi', ask, now: () => t });
   const limits = new Map();
-  const rooms = createRooms({ relay, now: () => t, wait: 50, push: (u, m) => said.push([u, m]), members: () => users, busy: (u) => u === 'masroof', wake: (u, chat, why) => woke.push([u, why]),
+  const rooms = createRooms({ relay, now: () => t, wait: 50, counted: (x) => sums.push(x), push: (u, m) => said.push([u, m]), members: () => users, busy: (u) => u === 'masroof', wake: (u, chat, why) => woke.push([u, why]),
     limit: (key, most) => { limits.set(key, (limits.get(key) ?? 0) + 1); if (limits.get(key) > most) throw new Error('rate_limited'); },
     fail: (status, code) => { throw Object.assign(new Error(code), { status }); }, seal: (body) => ({ cid: body.cid, box: body.box ?? 'x', key: 'k' }) });
   const seats = {};
   const join = async (u) => { seats[u] = b(16); return rooms.join(u, 'g', { seat: seats[u] }, true); };
-  return { relay, rooms, said, woke, seats, join, pass: (ms) => { t += ms; } };
+  return { relay, rooms, said, woke, sums, seats, join, pass: (ms) => { t += ms; } };
 };
 
 test('ghanti 45 second, band phone ko do dafa, aur chup chaap jane wala 75 second baad bahar', async () => {
@@ -173,6 +173,39 @@ test('ghanti 45 second, band phone ko do dafa, aur chup chaap jane wala 75 secon
   assert.throws(() => r.rooms.ring('ali', { chat: 'g', seat: r.seats.ali, to: 'masroof' }), /busy/);
   assert.throws(() => r.rooms.ring('ali', { chat: 'g', seat: r.seats.ali, to: 'ajnabi' }), /no_user/);
   assert.throws(() => { for (let i = 0; i < 9; i++) { r.rooms.hush('sara', { id: room.id }); r.rooms.ring('ali', { chat: 'g', seat: r.seats.ali, to: 'sara' }); } }, /rate_limited/);
+  r.rooms.stop();
+});
+test('portal ki ginti: poora group aik call, sirf us waqt ki jab do ya zyada the', async () => {
+  const r = rig(['ali', 'sara', 'omar']);
+  const out = (u, more = {}) => r.rooms.out(u, { chat: 'g', seat: r.seats[u], ...more });
+  await r.join('ali');
+  r.pass(30_000); // akela intezar: baat nahi
+  await r.join('sara');
+  r.pass(60_000);
+  await r.join('omar');
+  r.pass(60_000);
+  r.rooms.beat('omar', { chat: 'g', seat: r.seats.omar, relayed: true });
+  out('omar', { relayed: false });
+  r.pass(10_000);
+  out('sara');
+  r.pass(50_000); // phir akela
+  assert.equal(r.sums.length, 0); // abhi chal rahi hai
+  out('ali', { relayed: false });
+  assert.deepEqual(r.sums, [{ kind: 'group', how: 'answered', seconds: 130, relayed: true }]);
+  // Koi na aaya
+  await r.join('ali');
+  out('ali');
+  assert.deepEqual(r.sums.at(-1), { kind: 'group', how: 'missed', seconds: 0, relayed: null });
+  // Doosre device par jana nayi call nahi
+  await r.join('ali'); await r.join('sara'); r.pass(5000); await r.join('ali'); r.pass(5000);
+  out('sara'); out('ali');
+  assert.deepEqual([r.sums.length, r.sums.at(-1).seconds], [3, 10]);
+  // Server dobara chala: wohi call dobara nahi ginte, sirf baqi waqt
+  for (const u of ['ali', 'sara']) { r.seats[u] = b(16); await r.rooms.join(u, 'g', { seat: r.seats[u], id: 'A'.repeat(22), again: true }, true); }
+  r.pass(7000);
+  out('ali'); out('sara');
+  assert.deepEqual(r.sums.at(-1), { kind: 'group', how: null, seconds: 7, relayed: null });
+  assert.doesNotMatch(JSON.stringify(r.sums), /ali|sara|omar/);
   r.rooms.stop();
 });
 test('bare group mein sab ko aik sath ghanti nahi, aur aath se zyada andar nahi', async () => {

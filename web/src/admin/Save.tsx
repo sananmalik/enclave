@@ -1,7 +1,7 @@
 // "Download" ka dabba: file ki qisam, kya kya jaye, aur sath mein wohi file bante hue dikhti hai.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { hourText, number, WEEK, type FILES } from './facts';
-import { cellText, csvText, isoDay, levelOf, tableOf, unitText, type Block, type Format, type GraphBlock, type Paper, type TableBlock } from './paper';
+import { cellText, csvText, isoDay, isWide, levelOf, tableOf, unitText, type Block, type Format, type GraphBlock, type Paper, type TableBlock } from './paper';
 import { api, type Page } from './server';
 import { once, urlOf, type Query } from './store';
 import { Button, Icon, Logo, useDesk, type IconName } from './ui';
@@ -78,18 +78,18 @@ function Preview({ paper, format }: { paper: Paper; format: Format }) {
       <div className="look-tabs">{sheets.map((x, i) => <button key={i} type="button" aria-pressed={x === s} onClick={() => setTab(i)}>{x.title}</button>)}</div></div>;
   }
   const only = paper.blocks.length === 1;
-  return <div className={`look-pdf${paper.blocks.some((b) => b.kind === 'table' && b.columns.length > 6) ? ' wide' : ''}`}><header><Logo /><span><strong dir="auto">{paper.title}</strong>{paper.lines.map((l) => <small key={l}>{l}</small>)}</span></header>
+  return <div className={`look-pdf${isWide(paper) ? ' wide' : ''}`}><header><Logo /><span><strong dir="auto">{paper.title}</strong>{paper.lines.map((l) => <small key={l}>{l}</small>)}</span></header>
     <div>{paper.blocks.map((b, i) => <section key={i}>{b.kind !== 'tiles' && !only && <h3>{b.title}<small>{b.note}</small></h3>}<Small block={b} /></section>)}</div></div>;
 }
 /** Graph ki chhoti tasveer: wohi number, wohi shakal, bina tooltip ke. */
-function SmallGraph({ block: { slots, series, bars } }: { block: GraphBlock }) {
+function SmallGraph({ block: { slots, series, bars, within } }: { block: GraphBlock }) {
   const most = Math.max(1, ...series.flatMap((s) => s.values.map((v) => v ?? 0)));
   const [W, H] = [300, 70];
   const step = W / slots.length;
   const x = (i: number) => (bars ? step * (i + 0.5) : (W * i) / Math.max(1, slots.length - 1)), y = (v: number) => H - (v / most) * (H - 6);
   const pillars = bars ? series.filter((s) => s.look !== 'before') : [];
   return <svg viewBox={`0 0 ${W} ${H + 1}`} aria-hidden="true"><path className="base" d={`M0 ${H}.5H${W}`} />
-    {pillars.map((s, k) => <path key={s.name} className={`bar ${s.look}`} d={s.values.map((v, i) => { const w = (step * 0.7) / pillars.length; return v ? `M${(x(i) - step * 0.35 + k * w).toFixed(1)} ${H}V${y(v).toFixed(1)}h${w.toFixed(1)}V${H}z` : ''; }).join('')} />)}
+    {pillars.map((s, k) => <path key={s.name} className={`bar ${s.look}`} d={s.values.map((v, i) => { const w = (step * 0.7) / (within ? 1 : pillars.length); return v ? `M${(x(i) - step * 0.35 + (within ? 0 : k * w)).toFixed(1)} ${H}V${y(v).toFixed(1)}h${w.toFixed(1)}V${H}z` : ''; }).join('')} />)}
     {(bars ? series.filter((s) => s.look === 'before') : series).map((s) => <g key={s.name} className={s.look}><path className="line" d={s.values.flatMap((v, i) => (v === null ? [] : [`${x(i).toFixed(1)} ${y(v).toFixed(1)}`])).map((p, i) => `${i ? 'L' : 'M'}${p}`).join('')} /></g>)}</svg>;
 }
 function Small({ block: b }: { block: Block }) {

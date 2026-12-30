@@ -30,7 +30,7 @@ flowchart LR
         S --> U["updates.js"]
         S --> M["mail.js"]
         S --> C["calls.js, rooms.js,<br/>relay.js"]
-        S --> A["Admin portal<br/>portal.js, logs.js,<br/>monitor.js, settings.js,<br/>bugs.js"]
+        S --> A["Admin portal<br/>portal.js, logs.js,<br/>monitor.js, settings.js,<br/>bugs.js, news.js"]
     end
     N -->|"empty signal"| PS["Push services"]
     M -->|"codes"| R["Resend"]
@@ -52,12 +52,13 @@ flowchart LR
 | Remove expired messages and stories | sweeper in `server.js` | Every 10 minutes. Disappearing messages when their own time is up |
 | Send scheduled messages | releaser in `server.js` | Every 15 seconds |
 | Daily backup, keep the newest three | `backup.js` | At start, then every day |
-| Web push notifications | `push.js` | On a new message |
+| Web push notifications | `push.js` | On a new message, a call, a request, or news for the team |
 | Codes and notices by email, through Resend | `mail.js` | When someone asks for a code, or a password or address changes. Off without `RESEND_API_KEY` and `MAIL_FROM` |
 | Ring, answer and pass on the locked signals of a call | `calls.js` | During a call, in memory only |
 | Who is in a group's call, and their locked signals | `rooms.js` | During a call, in memory only |
 | Permission for Cloudflare's relay, and its limit | `relay.js` | For each call. Off without `TURN_KEY_ID` and `TURN_KEY_TOKEN` |
 | Security log, server log, email log, alerts and blocked addresses | `logs.js` | With each login, email, restart or error |
+| What is new for the team: the bell in the portal, and who is notified | `news.js` | When a report, bug, crash, alert or error comes in |
 | Live monitor samples | `monitor.js` | Every 5 seconds, in memory only |
 | Ask GitHub for the newest version | `updates.js` | When someone opens Settings > About, about once an hour at most |
 
@@ -103,6 +104,7 @@ sequenceDiagram
 - **No address before the answer.** Ringing carries no internet address. The one who answers always makes the offer, also when the connection is made again, so the two never collide.
 - **One call each.** The server keeps a call in memory: who, since when, and the locked signals, so that a device whose WebSocket dropped gets the ones it missed. A restart of the server does not end a call that is already connected.
 - **The relay** (TURN) is needed when two networks do not allow a direct connection. `relay.js` asks Cloudflare for a permission that lasts an hour, for this call only, and takes it back when the call ends. It counts every call as if it used the relay, asks Cloudflare for the real use when it may, and gives no more permissions once the larger of the two reaches `TURN_GB` in 31 days, or after 8 hours of calls by one account in a day.
+- **Counting.** When a call ends, `calls.js` or `rooms.js` tells the server how it ended and how long it was, without names, and `call_days` gets one more. Whether the relay was used is something only the app knows, so it says so in `call-beat` and `call-end`.
 - **In the chat** a call is an ordinary locked message (`kind: call`) that the caller sends at the end.
 
 ### Group calls
@@ -139,14 +141,14 @@ erDiagram
 | Area | Tables |
 |---|---|
 | Accounts | `users`, `sessions` (with when it started and which browser), `invites`, `meta`, `codes` (hashed codes by email, one day), `shares` (the server's half for each known device), `mails` (how many were sent each day), `mail_log` (kind, account and result of each email, 30 days) |
-| Contacts | `links` (a < b, with a state and who started it), `reports` |
+| Contacts | `links` (a < b, with a state and who started it), `reports` (open while `done` is empty, then `done_by`, `how`, `days` and `why` say how it ended. Deleted 180 days after that) |
 | Chats | `chats`, `chat_members` (with `read_id` and `delivered_id`) |
 | Messages | `msgs` (unique on sender and `cid`, so a resend does not duplicate), `reactions`, `edits`, `pins`, `hidden`, `votes`, `opened`, `scheduled` |
 | Files | `files` |
 | Groups | `group_links`, `group_requests` |
 | Stories | `stories`, `story_views` |
 | Walls | `notes`, `note_marks` |
-| Admin portal | `security_log` (logins, wrong passwords and changes, with the IP address, 30 days), `server_log` (restarts, backups and errors, 30 days), `blocks` (blocked addresses), `seen` (alerts someone has looked at), `admin_log` (who did what, 180 days), `days` (one row of counts for each day, 400 days), `staff_notes`. The role is in `users.role`, and the end and reason of a suspension in `users.suspended_until` and `users.suspended_why` |
+| Admin portal | `security_log` (logins, wrong passwords and changes, with the IP address, 30 days), `server_log` (restarts, backups and errors, 30 days), `blocks` (blocked addresses), `seen` (alerts someone has looked at), `admin_log` (who did what, 180 days), `days` (one row of counts for each day, 400 days), `hours` (the same for each hour, 3 days), `call_days` (calls for each day, one row for calls between two and one for groups: how they ended, their total length and how many used the relay, 400 days), `staff_notes`, `staff_news` (which open reports, bugs, crashes, alerts and problems are known, and since when), `news_seen` (who has seen which). The kinds of news someone turned off are in `users.news_off`. The role is in `users.role`, and the end and reason of a suspension in `users.suspended_until` and `users.suspended_why` |
 | Reported problems | `bugs` (place, text, device details, state, answer), `bug_pictures` (one screenshot each). Both are deleted 90 days after a report is finished, or with the account. `same` points to the first report of the same problem, which holds the answer. `crashes` has one row for each error, with a count and without an account |
 | Sync and push | `events`, `runs`, `push_subs`, `things` (each person's nicknames, folders and wallpapers, locked with their own key, with a version number) |
 
@@ -165,12 +167,12 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-co
 | Reported problems | `bug`, `bugs`, `bug-picture`, `bugs-seen`, `bug-delete`, `crash`. For the owner and admins: `admin-bugs`, `admin-bug-picture`, `bug-take`, `bug-answer`, `bug-join`, `admin-crashes`, `crash-fixed`, `crash-delete` |
 | Stories | `stories`, `story`, `story-seen`, `story-delete` |
 | Walls | `walls`, `wall`, `note`, `note-mark`, `note-delete` |
-| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-monitor`, `admin-settings`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `show-email`, `take-report`, `dismiss`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
+| Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-monitor`, `admin-settings`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `news-seen`, `news-choice`, `show-email`, `take-report`, `dismiss`, `admin-reports-done`, `report-again`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
 | Calls | `call-ring`, `call-answer`, `call-signal`, `call-beat`, `call-road`, `call-end`, `call-now` |
 | Group calls | `room-join`, `room-signal`, `room-beat`, `room-road`, `room-ring`, `room-hush`, `room-leave` |
 | Push and version | `push`, `test-notification`, `about` |
 
-The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. The graphs are drawn as SVG, without a chart library. PDF and Excel files are made in the browser with jsPDF and write-excel-file, which are only downloaded when someone makes such a file. `admin.js` holds just the start, because the files share code through `admin-portal.js`: a file that imported `admin.js` itself would start the portal a second time. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
+The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. Its styles are in `admin/style`, and every colour, for dark and light, is in `tokens.css` there. The graphs are drawn as SVG, without a chart library. PDF and Excel files are made in the browser with jsPDF and write-excel-file, which are only downloaded when someone makes such a file. `admin.js` holds just the start, because the files share code through `admin-portal.js`: a file that imported `admin.js` itself would start the portal a second time. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
 
 The server checks the role on every admin request (`requireStaff` in `server.js`): owner, admin or moderator. The portal hides what a role cannot do, but it is the server that refuses it. It locks after 10 minutes without use.
 
@@ -179,6 +181,8 @@ An open portal keeps one connection open (`admin-live`, server-sent events). It 
 `monitor.js` takes a sample every 5 seconds and keeps the last hour in memory, 720 samples. Nothing is written to the disk. A sample holds counts and times only, never an account or an address. The Live monitor page asks for new samples every 5 seconds while it is open and visible, and gets only those it does not have yet. `settings.js` holds the limits the owner can change. Only the changed ones are saved, in the `limits` row of `meta`; the others come from the environment.
 
 `logs.js` writes the three logs and works out the alerts from them: 15 wrong passwords in a day from one address, or for one account from several addresses, and a team member who logs in on a new device or sets a new password by email. If a log cannot be written, for example because the disk is full, the login itself still works.
+
+`news.js` compares what is open now with `staff_news`. New entries are added and the team members who may see them are woken, and entries that are finished are removed, together with who has seen them. Something older than 10 minutes appears in the bell without a notification, so that an update does not ring for old reports. Each person gets at most one push for each kind in a set time, and one more at the end of it if something new came in between.
 
 A request that changes something is a `POST`, must come from the same website, and is limited in number where it could be abused. `test/injection.test.js` attacks every one of them.
 

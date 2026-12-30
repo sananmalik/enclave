@@ -2,13 +2,15 @@
 import { jsPDF } from 'jspdf';
 import { autoTable, type CellHookData } from 'jspdf-autotable';
 import { hourText, partText, ticksFor, WEEK } from './facts';
-import { cellText, levelOf, unitText, type Block, type GraphBlock, type HeatBlock, type Paper, type RanksBlock, type Series, type TableBlock, type TilesBlock } from './paper';
+import { cellText, isWide, levelOf, unitText, type GraphBlock, type HeatBlock, type Paper, type RanksBlock, type Series, type TableBlock, type TilesBlock } from './paper';
 
 type Rgb = [number, number, number];
-const INK: Rgb = [30, 37, 71], SOFT: Rgb = [89, 99, 127], LINE: Rgb = [225, 230, 240], NAVY: Rgb = [27, 34, 69], LAMP: Rgb = [255, 200, 61], DATA: Rgb = [48, 86, 211], BAD: Rgb = [196, 54, 69], OLD: Rgb = [140, 150, 178], ZEBRA: Rgb = [247, 249, 253], WHITE: Rgb = [255, 255, 255];
-const HEAT: Rgb[] = [[238, 241, 248], [143, 166, 236], [100, 131, 226], [63, 98, 212], [31, 61, 166]];
-const LOOK: Record<Series['look'], Rgb> = { main: DATA, bad: BAD, before: OLD };
-const EDGE = 40, HEAD = 92;
+// Kaghaz par rang sirf nishaan (logo) mein hai. Baqi sab kala aur khaki: har printer par saaf aata hai.
+const INK: Rgb = [24, 24, 28], SOFT: Rgb = [96, 96, 106], LINE: Rgb = [226, 226, 231], BASE: Rgb = [178, 178, 186], DATA: Rgb = [58, 58, 66], BAD: Rgb = [152, 152, 162], OLD: Rgb = [140, 140, 150], WHITE: Rgb = [255, 255, 255];
+const BLUE: Rgb = [48, 86, 211], LAMP: Rgb = [255, 200, 61], FACE: Rgb = [30, 37, 71];
+const HEAT: Rgb[] = [[241, 241, 244], [205, 205, 212], [158, 158, 168], [104, 104, 114], [40, 40, 46]];
+const LOOK: Record<Series['look'], Rgb> = { main: DATA, pale: HEAT[1]!, bad: BAD, before: OLD };
+const EDGE = 40, HEAD = 84;
 const FONTS = '"Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", system-ui, sans-serif';
 
 /** PDF ke apne huroof sirf Latin jaante hain. Urdu, emoji waghera browser khud likhta hai aur tasveer ban kar jate hain. */
@@ -89,10 +91,10 @@ function shape(doc: jsPDF, d: string, x: number, y: number, k: number, color: Rg
 }
 function logo(doc: jsPDF, x: number, y: number, size: number) {
   const k = size / 412, [ox, oy] = [x - 50 * k, y - 60 * k];
-  shape(doc, 'M203.6 98.1Q256 60 308.4 98.1L409 171.2Q461.4 209.3 441.4 270.9L403 389.1Q383 450.7 318.2 450.7L193.8 450.7Q129 450.7 109 389.1L70.6 270.9Q50.6 209.3 103 171.2z', ox, oy, k, DATA);
+  shape(doc, 'M203.6 98.1Q256 60 308.4 98.1L409 171.2Q461.4 209.3 441.4 270.9L403 389.1Q383 450.7 318.2 450.7L193.8 450.7Q129 450.7 109 389.1L70.6 270.9Q50.6 209.3 103 171.2z', ox, oy, k, BLUE);
   shape(doc, 'M221.1 154.5Q256 129.1 290.9 154.5L360.7 205.2Q395.7 230.6 382.3 271.7L355.7 353.7Q342.3 394.8 299.1 394.8L212.9 394.8Q169.7 394.8 156.3 353.7L129.7 271.7Q116.3 230.6 151.3 205.2z', ox, oy, k, LAMP);
-  doc.setFillColor(...INK).circle(ox + 210.6 * k, oy + 267.4 * k, 15.1 * k, 'F').circle(ox + 301.4 * k, oy + 267.4 * k, 15.1 * k, 'F');
-  doc.setDrawColor(...INK).setLineWidth(14 * k).setLineCap('round').lines([[21.6 * k, 25.9 * k, 43.2 * k, 25.9 * k, 64.8 * k, 0]], ox + 223.6 * k, oy + 310.6 * k, [1, 1], 'S').setLineCap('butt');
+  doc.setFillColor(...FACE).circle(ox + 210.6 * k, oy + 267.4 * k, 15.1 * k, 'F').circle(ox + 301.4 * k, oy + 267.4 * k, 15.1 * k, 'F');
+  doc.setDrawColor(...FACE).setLineWidth(14 * k).setLineCap('round').lines([[21.6 * k, 25.9 * k, 43.2 * k, 25.9 * k, 64.8 * k, 0]], ox + 223.6 * k, oy + 310.6 * k, [1, 1], 'S').setLineCap('butt');
 }
 
 function tiles(p: Page, { tiles: list }: TilesBlock) {
@@ -101,7 +103,7 @@ function tiles(p: Page, { tiles: list }: TilesBlock) {
     p.need(h + 12);
     list.slice(i, i + across).forEach((t, k) => {
       const x = EDGE + k * (w + gap);
-      p.doc.setFillColor(...ZEBRA).setDrawColor(...LINE).setLineWidth(0.6).roundedRect(x, p.y, w, h, 6, 6, 'FD');
+      p.doc.setDrawColor(...LINE).setLineWidth(0.8).roundedRect(x, p.y, w, h, 5, 5, 'S');
       p.text(t.name, x + 11, p.y + 17, { size: 8.5, color: SOFT, most: w - 22 });
       p.text(t.value, x + 11, p.y + 37, { size: 16, bold: true, most: w - 22 });
       p.text(t.note, x + 11, p.y + 51, { size: 8, color: SOFT, most: w - 22 });
@@ -130,16 +132,17 @@ function graph(p: Page, b: GraphBlock) {
   const right = EDGE + p.wide, top = p.y + 6, base = top + h, wide = right - left, step = wide / b.slots.length;
   const x = (i: number) => (b.bars || b.slots.length === 1 ? left + step * (i + 0.5) : left + (wide * i) / (b.slots.length - 1));
   const y = (v: number) => base - (h * v) / most;
-  for (const t of ticks) { p.rule(left, y(t), right, y(t), t ? LINE : [195, 203, 219]); p.text(unitText(t, b.unit), left - 6, y(t) + 2.8, { size: 8, color: SOFT, align: 'right' }); }
+  for (const t of ticks) { p.rule(left, y(t), right, y(t), t ? LINE : BASE); p.text(unitText(t, b.unit), left - 6, y(t) + 2.8, { size: 8, color: SOFT, align: 'right' }); }
   const every = Math.max(1, Math.ceil(b.slots.length / Math.floor(wide / 52)));
   const last = b.slots.length - 1;
   b.slots.forEach((s, i) => { if ((last - i) % every === 0) p.text(s.short, x(i), base + 13, { size: 8, color: SOFT, align: !b.bars && i === last ? 'right' : i === 0 && !b.bars ? 'left' : 'center' }); });
   const pillars = b.bars ? b.series.filter((s) => s.look !== 'before') : [];
   pillars.forEach((s, k) => s.values.forEach((v, i) => {
     if (!v) return;
-    const w = Math.min(18, (step * 0.72 - (pillars.length - 1)) / pillars.length);
+    const beside = b.within ? 1 : pillars.length;
+    const w = Math.min(18, (step * 0.72 - (beside - 1)) / beside);
     const tall = Math.max(1.5, base - y(v)), r = Math.min(2.5, w / 2, tall);
-    const from = x(i) - (w * pillars.length + pillars.length - 1) / 2 + k * (w + 1);
+    const from = x(i) - (w * beside + beside - 1) / 2 + (b.within ? 0 : k * (w + 1));
     const color = LOOK[s.look];
     doc.setFillColor(...(b.open && i === last ? color.map((c) => Math.round((c + 255) / 2)) as Rgb : color)).roundedRect(from, base - tall, w, tall, r, r, 'F');
     if (tall > r) doc.rect(from, base - tall + r, w, tall - r, 'F'); // sirf upar ke kone gol
@@ -151,7 +154,7 @@ function graph(p: Page, b: GraphBlock) {
     const half = b.open && s.look === 'main' && at.length > 1 && s.values[last] !== null; // aaj abhi chal raha hai: nuqton mein
     const whole = half ? steps.slice(0, -1) : steps;
     if (s.look === 'main' && whole.length) {
-      doc.saveGraphicsState().setGState(doc.GState({ opacity: 0.1 }));
+      doc.saveGraphicsState().setGState(doc.GState({ opacity: 0.07 }));
       doc.setFillColor(...DATA).lines([[0, at[0]![1] - base], ...whole, [0, base - at[whole.length]![1]]], at[0]![0], base, [1, 1], 'F', true);
       doc.restoreGraphicsState();
     }
@@ -202,15 +205,19 @@ function table(p: Page, b: TableBlock, heading: boolean) {
   const right = (i: number) => kinds[i] === 'number' || kinds[i] === 'size';
   const drawnByUs = (d: CellHookData) => d.section === 'body' && typeof d.cell.raw === 'string' && !latin(plain(d.cell.raw));
   const least: Record<number, { halign: 'left' | 'right'; minCellWidth?: number }> = {};
-  b.columns.forEach((_, i) => {
-    const wide = Math.max(0, ...b.rows.map((r) => (typeof r[i] === 'string' && !latin(plain(r[i])) ? p.width(plain(r[i]), size) : 0)));
-    least[i] = { halign: right(i) ? 'right' : 'left', ...(wide && { minCellWidth: Math.min(150, wide + 12) }) };
-  });
+  // tang khane (taareekh, size) poori jagah lete hain taake do lakeeron mein na tootein; baqi jagah chaure khane baant lete hain
+  const wide = b.columns.map((c, i) => Math.max(p.width(c.label, size, true), ...[...new Set(b.rows.map((r) => plain(cellText(r[i] ?? null, kinds[i]))))].map((s) => p.width(s, size))) + 13);
+  let room = p.W - EDGE * 2, left = wide.length;
+  for (const i of wide.map((_, n) => n).sort((x, y) => wide[x]! - wide[y]!)) {
+    const fits = wide[i]! <= room / left--;
+    least[i] = { halign: right(i) ? 'right' : 'left', ...(fits && { minCellWidth: wide[i] }) };
+    if (fits) room -= wide[i]!;
+  }
   autoTable(p.doc, {
     startY: p.y, margin: { left: EDGE, right: EDGE, top: 58, bottom: 48 }, theme: 'plain',
     head: [b.columns.map((c) => c.label)], body: b.rows.length ? b.rows.map((r) => r.map((v, i) => plain(cellText(v, kinds[i])))) : [[{ content: 'Nothing to show.', colSpan: b.columns.length }]],
     styles: { font: 'helvetica', fontSize: size, textColor: INK, cellPadding: { horizontal: 6, vertical: 4.5 }, overflow: 'linebreak', lineColor: LINE, lineWidth: { bottom: 0.5 } },
-    headStyles: { fillColor: NAVY, textColor: WHITE, fontStyle: 'bold' }, alternateRowStyles: { fillColor: ZEBRA }, columnStyles: least,
+    headStyles: { textColor: SOFT, fontStyle: 'bold', lineColor: BASE, lineWidth: { bottom: 0.9 } }, columnStyles: least,
     didParseCell: (d) => { if (d.section === 'head' && right(d.column.index)) d.cell.styles.halign = 'right'; if (drawnByUs(d)) d.cell.text = ['']; },
     didDrawCell: (d) => { if (drawnByUs(d)) p.text(d.cell.raw as string, d.cell.x + 6, d.cell.y + d.cell.height / 2 + size * 0.36, { size, most: d.cell.width - 10 }); },
   });
@@ -219,14 +226,13 @@ function table(p: Page, b: TableBlock, heading: boolean) {
 
 export function pdfOf(paper: Paper): Blob {
   const only = paper.blocks.length === 1 && paper.blocks[0]!.kind === 'table';
-  const p = new Page(paper.blocks.some((b: Block) => b.kind === 'table' && b.columns.length > 6));
+  const p = new Page(isWide(paper));
   const { doc, W, H } = p;
   doc.setProperties({ title: paper.title, creator: 'Enclave Admin' });
-  doc.setFillColor(...NAVY).rect(0, 0, W, HEAD, 'F').setFillColor(...LAMP).rect(0, HEAD, W, 3, 'F');
-  logo(doc, EDGE, 23, 46);
-  p.text(paper.title, EDGE + 60, 45, { size: 20, bold: true, color: WHITE, most: W - 2 * EDGE - 60 });
-  paper.lines.slice(0, 2).forEach((line, i) => p.text(line, EDGE + 60, 62 + i * 13, { size: 9, color: [197, 205, 234], most: W - 2 * EDGE - 60 }));
-  p.y += 6;
+  logo(doc, EDGE, 30, 38);
+  p.text(paper.title, EDGE + 50, 45, { size: 18, bold: true, most: W - 2 * EDGE - 50 });
+  paper.lines.slice(0, 2).forEach((line, i) => p.text(line, EDGE + 50, 59 + i * 12, { size: 9, color: SOFT, most: W - 2 * EDGE - 50 }));
+  p.rule(EDGE, HEAD, W - EDGE, HEAD);
   for (const b of paper.blocks) {
     if (b.kind === 'tiles') tiles(p, b); else if (b.kind === 'graph') graph(p, b); else if (b.kind === 'heat') heat(p, b); else if (b.kind === 'ranks') ranks(p, b); else table(p, b, !only);
   }

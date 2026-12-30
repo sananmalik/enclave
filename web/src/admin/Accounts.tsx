@@ -48,7 +48,9 @@ export function Accounts() {
   return (
     <>
       <div className="bar">
+        <SearchBox id="find" word={word} setWord={setWord} hint="Search name or username" />
         <Tabs id="show" label="Which accounts" value={view.show} onChange={(show) => change({ show })} options={(Object.keys(FILTERS) as Filter[]).map((id) => [id, <>{FILTERS[id]} <small>{number(data.counts[id])}</small></>])} />
+        {changed && <><span className="total" role="status">{got && count(got.total, 'account')}</span><Button kind="link" id="clear" onClick={() => use(PLAIN)}>Clear</Button></>}
         <span className="bar-end">
           <Menu id="views" icon="star" label="Views" badge={views.length > 0 && <small>{views.length}</small>}>
             {views.length > 0 && <ul className="menu-list">{views.map((v) => <li key={v.name}><button type="button" data-view={v.name} aria-pressed={same(v.view)} onClick={() => use(v.view)}>{v.name}</button><Button kind="icon" icon="bin" aria-label={`Delete the view ${v.name}`} onClick={() => setViews(views.filter((x) => x !== v))} /></li>)}</ul>}
@@ -62,15 +64,6 @@ export function Accounts() {
         </span>
       </div>
       <Card className={`flush${old ? ' old' : ''}`}>
-        <div className={`picked${users.length ? ' on' : ''}`} role="group" aria-label="Selected accounts">
-          {!users.length ? <><SearchBox id="find" word={word} setWord={setWord} hint="Search name or username" /><span className="total" role="status">{got && count(got.total, 'account')}</span>{changed && <Button kind="link" id="clear" onClick={() => use(PLAIN)}>Clear</Button>}</> : <>
-            <span role="status">{number(users.length)} selected</span>
-            <Button id="do-logout" icon="exit" onClick={() => void then(deeds.logOut(users))}>Log out</Button>
-            <Button id="do-suspend" icon="stop" disabled={!picked.some((a) => !a.suspended)} onClick={() => void then(deeds.suspend(picked.filter((a) => !a.suspended).map((a) => a.username)))}>Suspend</Button>
-            <Button id="do-allow" icon="check" disabled={!picked.some((a) => a.suspended)} onClick={() => void then(deeds.allow(picked.filter((a) => a.suspended).map((a) => a.username)))}>Allow again</Button>
-            <Button kind="link" onClick={() => setChosen(new Map())}>Clear</Button>
-          </>}
-        </div>
         {rows.length > 0 && <table id="accounts">
           <thead><tr>
             <th><input type="checkbox" id="pick-all" aria-label="Select every account on this page" disabled={!free.length} checked={every} ref={(e) => { if (e) e.indeterminate = !every && free.some((a) => chosen.has(a.username)); }} onChange={(e) => pick(free, e.target.checked)} /></th>
@@ -87,7 +80,8 @@ export function Accounts() {
               {has('activity') && <td className={a.activity === 'week' || a.activity === 'month' ? '' : 'soft'}>{a.activity ? ACTIVE[a.activity] : 'Not known'}</td>}
               {has('bytes') && <td className="number">{sizeText(a.bytes)}</td>}
               {has('status') && <td><Status suspended={a.suspended} until={a.until} /></td>}
-              <td><a className="button icon" data-open={a.username} aria-label={`Details of ${a.username}`} href={`#account/${a.username}`}><Icon name="right" /></a></td>
+              <td><span className="quick">{mayPick(a) && <><Button kind="icon" icon="exit" data-out={a.username} aria-label={`Log out ${a.username}`} title="Log out everywhere" onClick={() => void deeds.logOut([a.username])} />{a.suspended ? <Button kind="icon" icon="check" aria-label={`Allow ${a.username} again`} title="Allow again" onClick={() => void deeds.allow([a.username])} /> : <Button kind="icon" icon="stop" aria-label={`Suspend ${a.username}`} title="Suspend" onClick={() => void deeds.suspend([a.username])} />}</>}</span>
+                <a className="button icon" data-open={a.username} aria-label={`Details of ${a.username}`} href={`#account/${a.username}`}><Icon name="right" /></a></td>
             </tr>
           ))}</tbody>
         </table>}
@@ -95,6 +89,12 @@ export function Accounts() {
         {got && <Pager got={got} page={page} setPage={setPage} near={(n) => prefetch(at(n))} />}
       </Card>
       <p className="soft foot">Photos are encrypted, so they appear only for people in your own contacts and groups. Messages, contacts and groups are never shown here.</p>
+      {users.length > 0 && <div className="float" role="group" aria-label="Selected accounts">
+        <b role="status">{number(users.length)} selected</b>
+        <Button id="do-logout" icon="exit" onClick={() => void then(deeds.logOut(users))}>Log out</Button>
+        <Button id="do-suspend" icon="stop" disabled={!picked.some((a) => !a.suspended)} onClick={() => void then(deeds.suspend(picked.filter((a) => !a.suspended).map((a) => a.username)))}>Suspend</Button>
+        <Button id="do-allow" icon="check" disabled={!picked.some((a) => a.suspended)} onClick={() => void then(deeds.allow(picked.filter((a) => a.suspended).map((a) => a.username)))}>Allow again</Button>
+        <Button kind="icon" icon="close" aria-label="Clear the selection" title="Clear the selection" onClick={() => setChosen(new Map())} /></div>}
     </>
   );
 }

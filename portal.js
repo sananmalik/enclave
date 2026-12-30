@@ -9,7 +9,7 @@ const FRESH = 30_000; // bhaari ginti itni der yaad rehti hai
 
 /** Portal ki activity ki qismein: safhe ke upar wale khane. */
 export const ACTIVITY = {
-  accounts: ['suspend', 'allow', 'log-out', 'remove', 'note', 'note-gone', 'show-email'], reports: ['dismiss'], roles: ['role', 'hand-over'],
+  accounts: ['suspend', 'allow', 'log-out', 'remove', 'note', 'note-gone', 'show-email'], reports: ['dismiss', 'report-again'], roles: ['role', 'hand-over'],
   security: ['block-ip', 'unblock-ip', 'seen'], bugs: ['bug-fixed', 'bug-closed', 'bug-again', 'bug-reply', 'bug-join', 'bug-apart', 'crash-fixed', 'crash-again', 'crash-delete'], server: ['cancel-invite', 'cancel-invites', 'join-mode', 'announce', 'announce-end', 'backup', 'settings'], exports: ['export'],
 };
 const tagOf = (v) => createHash('sha256').update(JSON.stringify(v)).digest('base64url').slice(0, 12);
@@ -78,6 +78,16 @@ export function createPortal(q) {
         .all(online, now, w, show, url.searchParams.get('sort') ?? 'name', Number(url.searchParams.get('down') === '1'), size, from).map(({ k, ...u }) => row(u));
       return { rows, total, size };
     },
+    /** Band ki hui reports, abhi band hui pehle. rank: sirf is se neeche wale role walon ke baare mein (owner ke liye Infinity). */
+    doneReports(url, rank) {
+      const { size, from, word } = pageOf(url);
+      const below = Number.isFinite(rank) ? rank : 99;
+      const total = q(`SELECT COUNT(*) n FROM reports r JOIN users u USING (username) WHERE r.done IS NOT NULL AND CASE u.role WHEN 'owner' THEN 3 WHEN 'admin' THEN 2 WHEN 'moderator' THEN 1 ELSE 0 END < ?1
+        AND (?2 = '' OR instr(lower(u.username || ' ' || u.name || ' ' || r.reporter || ' ' || r.reason || ' ' || COALESCE(r.why, '') || ' ' || r.done_by), ?2))`).get(below, word).n;
+      const rows = q(`SELECT r.* FROM reports r JOIN users u USING (username) WHERE r.done IS NOT NULL AND CASE u.role WHEN 'owner' THEN 3 WHEN 'admin' THEN 2 WHEN 'moderator' THEN 1 ELSE 0 END < ?1
+        AND (?2 = '' OR instr(lower(u.username || ' ' || u.name || ' ' || r.reporter || ' ' || r.reason || ' ' || COALESCE(r.why, '') || ' ' || r.done_by), ?2)) ORDER BY r.done DESC, r.id DESC LIMIT ?3 OFFSET ?4`).all(below, word, size, from);
+      return { rows, total, size };
+    },
     /** Portal mein kis ne kya kiya. people: jin jin ka kaam log mein hai. */
     activity(url) {
       const { size, from, word } = pageOf(url);
@@ -94,6 +104,8 @@ export function createPortal(q) {
     // ---------- graphs ----------
     /** Har din kitne naye accounts, server ki ghari ke din se. */
     joins: (since) => q("SELECT strftime('%Y-%m-%d', joined / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS n FROM users WHERE joined > ? GROUP BY day ORDER BY day").all(since),
+    /** Wohi har ghante ka: 2026-12-30T21. */
+    joinHours: (since) => q("SELECT strftime('%Y-%m-%dT%H', joined / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS n FROM users WHERE joined > ? GROUP BY day ORDER BY day").all(since),
     /** Hafte ke kis din, kis ghante mein kitne messages. Sirf kul ginti: kis ne ya kis chat mein, yeh nahi. days: itne pichhle din (poore hafte). */
     hours: (days) => remember('hours', () => ({
       days, slots: q("SELECT CAST(strftime('%w', ts / 1000, 'unixepoch', 'localtime') AS INTEGER) AS day, CAST(strftime('%H', ts / 1000, 'unixepoch', 'localtime') AS INTEGER) AS hour, COUNT(*) AS n FROM msgs WHERE ts > ? GROUP BY day, hour").all(Date.now() - days * DAY),

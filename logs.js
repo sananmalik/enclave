@@ -102,25 +102,28 @@ export function createLogs(q, wrote = () => {}) {
 
     // ---------- khatre ki ghanti ----------
     /** Pichhle 24 ghante. "Seen" dabane ke baad sirf naya gina jata hai; ruka hua pata khatra nahi raha. */
-    alerts() {
+    alerts(most = 5) {
       const now = Date.now();
       const from = now - DAY;
       return [
         ...q(`SELECT ip, MAX(place) place, COUNT(*) n, COUNT(DISTINCT username) accounts, MIN(ts) first, MAX(ts) last FROM security_log s
               WHERE what IN ('wrong', 'wrong-code', 'wrong-again') AND ts > MAX(?1, COALESCE((SELECT ts FROM seen WHERE key = 'ip ' || s.ip), 0))
-              AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.ip = s.ip AND b.until > ?2) GROUP BY ip HAVING n >= ?3 ORDER BY n DESC LIMIT 5`).all(from, now, MANY).map((a) => ({ key: `ip ${a.ip}`, kind: 'ip', ...a })),
+              AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.ip = s.ip AND b.until > ?2) GROUP BY ip HAVING n >= ?3 ORDER BY n DESC LIMIT ?4`).all(from, now, MANY, most).map((a) => ({ key: `ip ${a.ip}`, kind: 'ip', ...a })),
         ...q(`SELECT username, COUNT(*) n, COUNT(DISTINCT ip) places, MIN(ts) first, MAX(ts) last FROM security_log s
               WHERE what IN ('wrong', 'wrong-code') AND username IS NOT NULL AND ts > MAX(?1, COALESCE((SELECT ts FROM seen WHERE key = 'account ' || s.username), 0))
-              GROUP BY username HAVING n >= ?2 AND places > 1 ORDER BY n DESC LIMIT 5`).all(from, MANY).map((a) => ({ key: `account ${a.username}`, kind: 'account', ...a })),
+              GROUP BY username HAVING n >= ?2 AND places > 1 ORDER BY n DESC LIMIT ?3`).all(from, MANY, most).map((a) => ({ key: `account ${a.username}`, kind: 'account', ...a })),
         // Portal wale kisi account mein nayi jagah se login: woh khud na hon to bari baat hai.
         ...q(`SELECT s.username, s.what, s.ip, s.place, s.device, MAX(s.ts) last FROM security_log s JOIN users u USING (username)
               WHERE u.role IS NOT NULL AND ((s.what = 'login' AND s.known = 0) OR s.what = 'reset') AND s.ts > MAX(?1, COALESCE((SELECT ts FROM seen WHERE key = 'team ' || s.username), 0))
-              GROUP BY s.username ORDER BY last DESC LIMIT 5`).all(from).map((a) => ({ key: `team ${a.username}`, kind: 'team', ...a })),
+              GROUP BY s.username ORDER BY last DESC LIMIT ?2`).all(from, most).map((a) => ({ key: `team ${a.username}`, kind: 'team', ...a })),
       ];
     },
     seen: (key) => q('INSERT OR REPLACE INTO seen (key, ts) VALUES (?, ?)').run(key, Date.now()),
     /** Aaj ki kharabiyan, server ke haal wale khane ke liye. */
     faults: () => q("SELECT COALESCE(SUM(n), 0) n FROM server_log WHERE level = 'error' AND last > ?").get(Date.now() - DAY).n,
+
+    /** Aaj ki alag alag ghaltiyan: khabar ke liye. */
+    faultList: () => q("SELECT area, text, MAX(last) AS last FROM server_log WHERE level = 'error' AND last > ? GROUP BY area, text ORDER BY last DESC LIMIT 20").all(Date.now() - DAY),
 
     tidy() {
       const now = Date.now();

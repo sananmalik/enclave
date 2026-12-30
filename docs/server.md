@@ -301,14 +301,19 @@ With Tailscale Funnel it finds the address by itself.
 
 The first account is the owner of the server. On a computer, open **Settings > Admin**, or go to `/admin` on your address. The page asks for your password again and locks after 10 minutes without use. It does not open on phones.
 
-<img src="images/portal.webp" alt="The Overview of the admin portal, with a security alert, four numbers, a graph of active people and what just happened. The names and numbers are made up">
+It is dark at first. **Light** at the bottom of the menu changes that, and the menu behind your picture can follow your computer. The pages are in groups: **Users** holds Accounts, Invite links and Team, **Calls** and **Messages and media** hold counts, **Reports** holds People, Bugs and Crashes, **Security** holds the two logs, **System** holds the live monitor, the server, its log and the emails, and **Settings** holds the limits and the announcement. The sign at the top says whether everything works, and opens what needs a look. The bell beside it holds [what is new for you](#notifications-for-the-team).
+
+<img src="images/portal.webp" alt="The Overview of the admin portal, with four numbers, a graph of active people and what needs a look. The names and numbers are made up">
 
 | Page | What it is for |
 |---|---|
-| Overview | Security alerts, the numbers that matter with their graphs, what is happening right now, logins, busy hours, browsers, countries, space, and the health of the server. Click a number to see its graph. **Export report** makes one file of all of it |
-| Accounts | Search, filter and sort every account, choose the columns, and save a search as a view. Open one for a page with its details, logins, reports, the team's notes and what the team did. Select one or more to log them out everywhere, suspend them or allow them again. Accounts are deleted one at a time |
-| Reports | What people reported, with the same choices. **I am on it** tells the others that you are looking at a report |
-| Bugs | Problems with the app that people reported in **Settings > Report a problem**: what happened, the screenshot, and the version, browser and window size. **I am on it** shows the person that it is being fixed. Write an answer, mark it as fixed, or close it with a reason. The person sees it in the app. **Same as another** puts two reports about one problem together, and one answer then goes to everyone in it. **Crashes** lists the errors people sent from the screen that appears when the app stops working, without their names |
+| Overview | The numbers that matter with their graphs, for the last 24 hours up to 12 months, and **Needs you**: the alerts, reports and problems that wait for the team. Below that, what is happening right now, the health of the server, busy hours, logins, browsers and countries. Click a number to see its graph. **Export** makes one file of all of it |
+| Calls | How many calls there were, how many were answered, how long they lasted on average, how they ended, and how many needed the relay, for 7 days up to 12 months. Only [counts for each day](#what-calls-counts), never who called whom |
+| Messages and media | How many messages were sent and how much space is used, the busy hours, and who uses the most space. Only counts, never what was sent |
+| Accounts | Search, filter and sort every account, choose the columns, and save a search as a view. Open one for a page with its details, logins, reports, the team's notes and what the team did. Select one or more to log them out everywhere, suspend them or allow them again, or use the buttons at the end of a row for one account. Accounts are deleted one at a time |
+| Reports, People | What people reported: the list on the left, and on the right who it is about, what happened before, the notes of the team and the choices. The arrow keys move through the list. **I am on it** tells the others that you are looking at a report. **Dismiss** closes it, and you can write down why. **Done** holds [the closed ones](#closed-reports) |
+| Reports, Bugs | Problems with the app that people reported in **Settings > Report a problem**: what happened, the screenshot, and the version, browser and window size. **I am on it** shows the person that it is being fixed. Write an answer, mark it as fixed, or close it with a reason. The person sees it in the app. **Same as another** puts two reports about one problem together, and one answer then goes to everyone in it. |
+| Reports, Crashes | The errors people sent from the screen that appears when the app stops working, without their names. Each error is there once, with how often it happened. Mark it as fixed, and it says so if it comes back |
 | Invite links | Create an invite link, see and cancel the unused ones, and choose who may create an account |
 | Team | Who helps you run the server, and what each role can do |
 | Live monitor | How busy the server is at this moment, with graphs of the last 10 minutes or the last hour: processor, memory, requests, response time, errors and connections. A number turns red when something is wrong, with the reason above it |
@@ -318,14 +323,14 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Server | The last backup and **Back up now**, space used, free disk space, the version, emails sent, the relay for calls, and how long the server has been running |
 | Server log | Restarts, backups, errors and warnings, with a search |
 | Emails | Which email went to whom, whether it was sent, and if not, why |
-| Settings | How long messages stay, the space for everyone and for each person, and how many accounts there can be. Only the owner sees it |
+| Limits | How long messages stay, the space for everyone and for each person, and how many accounts there can be. Only the owner sees it |
 
 ### Roles
 
 | | Owner | Admin | Moderator |
 |---|---|---|---|
 | See accounts and the overview, and export them | Yes | Yes | Yes |
-| Review and dismiss reports | Yes | Yes | Yes |
+| Review, dismiss and reopen reports | Yes | Yes | Yes |
 | Read and answer problems with the app | Yes | Yes | |
 | Write team notes about accounts | Yes | Yes | Yes |
 | Suspend accounts and log them out | Yes | Yes | Yes |
@@ -336,6 +341,8 @@ The first account is the owner of the server. On a computer, open **Settings > A
 | Watch the live monitor | Yes | Yes | |
 | See the security, server, email and activity logs | Yes | Yes | |
 | Block and unblock an internet address | Yes | Yes | |
+| Be told about new reports | Yes | Yes | Yes |
+| Be told about bugs, crashes, security alerts and server problems | Yes | Yes | |
 | See a whole email address | Yes | | |
 | Change the limits of the server | Yes | | |
 | Give and take away roles | Yes | | |
@@ -345,11 +352,40 @@ The first account is the owner of the server. On a computer, open **Settings > A
 - There is always exactly one owner. To change it, use **Hand the server over** on the Team page, which asks for your password. You become an admin. The owner cannot delete their own account before that.
 - When updating from an older version, the oldest admin account becomes the owner, and any others stay admins.
 
+### What Calls counts
+
+When a call ends, the server adds one to the count of that day and forgets the rest. The counting starts with the update that brought this page, and each day is kept for 400 days.
+
+- **Answered** means that the two people were connected. **Nobody answered** also counts calls where the caller stopped ringing, and **Did not connect** calls that were answered but got no connection.
+- A group call counts once, however many people join. Its length is the time with two or more people in it. If nobody joined, it counts as not answered.
+- The app says at the end which way the sound went, directly or through the relay. Older versions of the app do not, so the page also says for how many calls it is known.
+- The counts are for whole days. That is why Calls has no view of the last 24 hours, and the Overview shows 7 days instead.
+
+### Closed reports
+
+A closed report moves to **Reports > People > Done** and stays there for 180 days. It shows who closed it, when, whether the account was suspended and for how long, and the reason, if one was written. Search looks at the names, what was reported, the reason and who closed it.
+
+- If you suspend an account from a report, every open report about that account moves to **Done** with it. If you suspend it from the Accounts page, the reports stay open.
+- **Open again** puts a report back on the open list. It does not end a suspension: allow the account again for that.
+- An open report shows how many earlier ones there were about the same account, and how they ended.
+- Reports about someone on the team are shown only to people with a higher role, and to the owner, also when they are closed.
+- Neither the person who reported nor the person it is about sees the reason you write when you dismiss a report. The reason for a suspension is shown to the person when they try to log in.
+
+### Notifications for the team
+
+The bell at the top of the portal lists new reports, bug reports, crashes, security alerts and server problems, such as an error, a failed backup or a disk that is almost full. A dot on it means there is something you have not seen. Click a line to open it, or use **Mark all as seen**. Seen counts only for you, and a line goes away by itself when the work is done.
+
+The same news also reaches the Enclave app on your phone, if you [turned notifications on](devices.md#notifications-do-not-arrive) there. The notification says only what kind of news it is, for example "New report to review", never who it is about. The work itself is done in the portal, on a computer.
+
+- Choose what you want to be told about in **Settings > Notifications** in the app, or under **On your phone** at the bottom of the bell. It counts for all your devices. The bell always shows everything.
+- Several reports or bugs within 5 minutes come as one notification. For security alerts it is 15 minutes, for crashes 30, and for server problems an hour.
+- Nobody is told about their own report, and a report about someone on the team goes only to people with a higher role, and to the owner.
+
 ### Using it
 
 - **Suspend** for 1, 3, 7 or 30 days, or until someone allows the account again. It opens by itself when the time ends. The account and its messages stay, and scheduled messages wait. The reason you write is shown to the person when they try to log in. **Delete** cannot be undone, so you type the username first.
 - **Log out** helps someone who lost a phone. They log in again with their password.
-- The graphs of active people, messages and space start on the day you update to a version that has them. The server did not count these before.
+- The graphs of active people, messages and space start on the day you update to a version that has them. The server did not count these before. The same goes for the **24 hours** view, which fills up within a day.
 - Press **Ctrl K** anywhere to find an account or a page. The Overview updates by itself as things happen.
 - **Export** saves a list or a graph as PDF, Excel or CSV, and shows the file while you choose its columns. A list keeps the search and filter you have set. The file holds names and, for admins, internet addresses, so share it with care. The activity log says who saved it.
 - Announcements, suspension reasons and team notes are not encrypted, so do not write anything private in them.

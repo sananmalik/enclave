@@ -1,0 +1,83 @@
+/* graphs */
+.chart { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 13px 16px 14px; }
+.chart > header { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.chart > header p { font-size: 13px; }
+.chart-acts { display: flex; flex: none; align-items: center; gap: 2px; margin: -5px -7px 0 0; }
+.chart-acts .button.icon { width: 32px; min-height: 32px; }
+.chart-acts .button.icon .icon { width: 17px; height: 17px; }
+.chart-acts [aria-pressed=true] { color: var(--text-blue); }
+.say { margin-bottom: 10px; max-width: 78ch; color: var(--soft); }
+.say b, .say strong { color: var(--ink); font-weight: 550; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-right: 10px; color: var(--soft); font-size: 12.5px; }
+.legend li, .tip-row { display: flex; align-items: center; gap: 6px; }
+:is(.legend, .tip) i { width: 10px; height: 10px; border-radius: 3px; background: var(--data); }
+:is(.legend, .tip) i.bad { background: var(--red); }
+:is(.legend, .tip) i.pale { background: var(--h2); }
+:is(.legend, .tip) i.before { height: 0; border-top: 2px dashed var(--before); border-radius: 0; background: none; }
+.legend i.before { width: 14px; }
+.plot { position: relative; flex: 1; min-height: 262px; border-radius: 6px; touch-action: none; }
+.halves .plot, .stack .plot { min-height: 214px; }
+.plot svg { position: absolute; inset: 0; }
+.plot .grid { stroke: var(--grid); }
+.plot .base { stroke: var(--base); }
+.plot .tick { fill: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.plot .bar { fill: var(--data); transform-box: fill-box; transform-origin: 50% 100%; animation: grow .42s cubic-bezier(.22, .9, .3, 1) backwards; animation-delay: calc(var(--i) * 9ms); }
+.plot .bar.bad { fill: var(--red); }
+.plot .bar.pale { fill: var(--h2); }
+.plot .band { fill: var(--data); fill-opacity: .08; }
+.plot .bar.so-far { fill-opacity: .5; }
+@keyframes grow {
+  from { transform: scaleY(0); }
+}
+.plot .line { fill: none; stroke: var(--data); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .main .line:not(.so-far) { stroke-dasharray: 1; animation: draw .7s cubic-bezier(.4, 0, .2, 1); }
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.plot .line.so-far { stroke-dasharray: 2 6; }
+.plot .before .line { stroke: var(--before); stroke-width: 1.6; stroke-dasharray: 4 5; }
+.plot .wash { fill: url(#fade); animation: come .7s; }
+.plot .dot { fill: var(--data); stroke: var(--card); stroke-width: 2; }
+.plot .before .dot { fill: var(--before); }
+.plot .cross { stroke: var(--base); }
+.tip { position: absolute; left: 0; top: 0; z-index: 1; display: grid; width: 150px; padding: 6px 10px 7px; border-radius: 9px; background: var(--pop); color: var(--ink); box-shadow: var(--lift); line-height: 1.35; text-align: center; pointer-events: none; transition: transform .09s; }
+.tip span { color: var(--soft); font-size: 12px; }
+.tip.many { gap: 2px; width: 210px; text-align: left; }
+.tip .tip-row { font-size: 12.5px; }
+.tip-row b { margin-left: auto; color: var(--ink); font-weight: 550; font-variant-numeric: tabular-nums; }
+.no-data { position: absolute; inset: 96px 0 auto; color: var(--soft); text-align: center; }
+.chart-table { flex: 1 1 262px; min-height: 214px; max-height: 330px; overflow: auto; }
+.chart-table :is(td, th) { padding: 5px 6px; }
+.chart-table thead th { position: sticky; top: 0; background: var(--card); }
+.heat { display: grid; gap: 3px; border-radius: 6px; }
+.heat-row { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.heat-row > span { color: var(--soft); font-size: 12px; }
+.heat-row > i { height: 22px; border-radius: 4px; animation: come .4s backwards; animation-delay: calc(var(--i) * 35ms); }
+.heat-row > i.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.hours b { overflow: visible; width: 0; color: var(--soft); font-size: 11.5px; font-weight: 400; white-space: nowrap; }
+.l0 { background: var(--h0); }
+.l1 { background: var(--h1); }
+.l2 { background: var(--h2); }
+.l3 { background: var(--h3); }
+.l4 { background: var(--h4); }
+.heat-foot { display: flex; justify-content: space-between; gap: 12px; min-height: 22px; margin-top: 7px; font-size: 13px; }
+.heat-key { display: flex; align-items: center; gap: 4px; color: var(--soft); font-size: 12px; }
+.heat-key i { width: 13px; height: 13px; border-radius: 3px; }
+.heat-key i:first-of-type { margin-left: 4px; }
+.heat-key i:last-of-type { margin-right: 4px; }
+.ranks { display: grid; gap: 13px; margin-top: 8px; }
+.ranks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; }
+.ranks span { display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; }
+.ranks .icon { width: 16px; height: 16px; color: var(--soft); }
+.ranks b { font-weight: 600; }
+.ranks b small { margin-left: 8px; color: var(--soft); font-weight: 400; }
+.ranks li > i { grid-column: 1 / -1; height: 5px; border-radius: 4px; background: linear-gradient(var(--data), var(--data)) 0 / var(--part) 100% no-repeat var(--on); animation: come .4s backwards; animation-delay: calc(var(--i) * 45ms); }
+.none { margin-top: 10px; }
+.heat-foot > span:first-child { color: var(--soft); }
+.trio .legend { display: grid; gap: 2px; }
+.trio .chart > header p { white-space: nowrap; }
+
+/* lakeer ke neeche ka halka rang (Portal.tsx mein #fade) */
+#fade stop { stop-color: var(--data); stop-opacity: .24; }
+#fade stop + stop { stop-opacity: 0; }

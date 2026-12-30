@@ -1,0 +1,28 @@
+/* tang khidki aur kam harkat */
+@media (max-width: 1340px) {
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1240px) {
+  .trio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .find-all { width: 170px; }
+  .portal { grid-template-columns: 200px minmax(0, 1fr); }
+}
+@media (max-width: 1120px) {
+  .split, .halves, .two.uneven { grid-template-columns: minmax(0, 1fr); }
+  .metrics, .tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pulse { width: 32px; overflow: hidden; padding: 0 12px; font-size: 0; }
+  .find-all { width: 150px; }
+  .profile { grid-template-columns: auto minmax(0, 1fr); }
+  .profile > .acts { grid-column: 1 / -1; justify-content: start; max-width: none; margin-top: 14px; }
+  .save form { grid-template-columns: 320px minmax(0, 1fr); }
+  #accounts :is(th, td):nth-child(4) { display: none; }
+  .split-view { grid-template-columns: 280px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::backdrop { animation-duration: .01s !important; animation-delay: 0s !important; transition: none !important; }
+  .meter.busy i { animation: none; }
+}
+@media not all and (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .small { display: grid; }
+  #gate, #portal, dialog { display: none !important; }
+}
