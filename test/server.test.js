@@ -1471,9 +1471,11 @@ test('app ki files: pehchan wala pata hamesha ke liye, baqi har dafa poocha jata
   }
   for (const u of ['/', '/app.js', '/app.js?v=purana', '/sw.js']) {
     const res = await get(u);
-    assert.equal(res.headers.get('cache-control'), 'no-cache', u);
+    assert.equal(res.headers.get('cache-control'), u === '/' ? 'no-cache, no-transform' : 'no-cache', u);
     await res.arrayBuffer();
   }
+  // Safhe mein beech wala (Cloudflare) apni script na daale: CSP use rokti hai, aur login page us rukawat par dobara load hota tha
+  for (const u of ['/admin', '/welcome', '/index.html']) { const res = await get(u); assert.match(res.headers.get('cache-control'), /no-transform/, u); await res.arrayBuffer(); }
   const list = JSON.parse((await (await get('/sw.js')).text()).match(/const SHELL = (\[.+\]);/)[1]);
   assert(list[0].startsWith('/?v=') && list.length > 8 && !list.some((u) => /apk|sw\.js/.test(u)));
   for (const u of list) { const res = await get(u); assert.match(res.headers.get('cache-control'), /immutable/, u); await res.arrayBuffer(); }

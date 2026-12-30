@@ -2494,7 +2494,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (url.pathname === '/share') return res.writeHead(303, { Location: '/#shared=lost', Connection: 'close' }).end();
     const f = files.get(url.pathname);
     if (!f || !['GET', 'HEAD'].includes(req.method)) return res.writeHead(404).end();
-    const headers = { 'Content-Type': f.type, 'Cache-Control': url.searchParams.get('v') === f.v ? 'public, max-age=31536000, immutable' : 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
+    // no-transform: beech wala (Cloudflare) safhe mein apni script na daale. Hamari CSP use rokti hai, magar safha waise hi jaye jaise yahan bana.
+    const asIs = f.type.startsWith('text/html') ? ', no-transform' : '';
+    const headers = { 'Content-Type': f.type, 'Cache-Control': (url.searchParams.get('v') === f.v ? 'public, max-age=31536000, immutable' : 'no-cache') + asIs, ETag: f.etag, Vary: 'Accept-Encoding' };
     if (req.headers['if-none-match'] === f.etag) return res.writeHead(304, headers).end();
     const how = ['br', 'gzip'].find((h) => f[h] && new RegExp(`\\b${h}\\b`).test(req.headers['accept-encoding'] ?? ''));
     if (how) headers['Content-Encoding'] = how;
