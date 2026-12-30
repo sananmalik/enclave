@@ -38,6 +38,7 @@ addEventListener('pagereveal', ({ viewTransition: v }) => {
   const tries = Number(sessionStorage.getItem(KEY)) || 0;
   const ready = () => 'ready' in document.documentElement.dataset; // App.tsx lagata hai
   let waiting = 0;
+  let must = false; // app chal bhi pari ho to dobara load zaroori hai
   const say = (text, button) => {
     const boot = document.getElementById('boot');
     if (!boot) return;
@@ -59,23 +60,28 @@ addEventListener('pagereveal', ({ viewTransition: v }) => {
     location.reload();
   };
   const failed = (always) => {
+    must ||= !!always;
     if (waiting || (ready() && !always)) return;
     if (tries >= 6) { waiting = 1; return say('Enclave could not load. Check your internet connection.', true); }
     say(navigator.onLine ? 'The connection dropped. Trying again…' : 'You are offline. Waiting for a connection…', true);
     const go = () => {
+      if (ready() && !must) { waiting = 0; return; } // is beech app chal pari: khula hua safha na hilao
       sessionStorage.setItem(KEY, tries + 1);
       void restart(tries === 2);
     };
     if (!navigator.onLine) { waiting = 1; addEventListener('online', go, { once: true }); return; }
     waiting = setTimeout(go, Math.min(8000, 600 * 2 ** tries));
   };
+  // Sirf hamari apni files. Cloudflare safhe mein apni ginti wali script daal deta hai (hamari CSP use rokti hai), aur browser ke extension apni: un ka girna hamari kharabi nahi.
+  const ours = (url) => !url || new URL(url, location.href).origin === location.origin;
   addEventListener('error', (e) => {
     const t = e.target;
-    if (t === window) return failed();
+    if (t === window) return ours(e.filename) && failed();
+    if (!ours(t.src || t.href)) return;
     if (t.tagName === 'SCRIPT' && !('own' in t.dataset)) failed();
     if (t.tagName === 'LINK' && t.rel === 'stylesheet') failed(true);
   }, true);
-  addEventListener('unhandledrejection', (e) => { if (!/transition/i.test(e.reason?.message)) failed(); }); // badalne ka manzar na chala to app phir bhi theek hai
+  addEventListener('unhandledrejection', (e) => { if (!/transition/i.test(e.reason?.message) && !/-extension:\/\//.test(e.reason?.stack)) failed(); }); // badalne ka manzar na chala to app phir bhi theek hai
   setTimeout(() => { if (!ready() && !waiting) say('The connection is slow. Still loading…', false); }, 7000);
   setTimeout(() => { if (!ready() && !waiting) say('The connection is slow. Still loading…', true); }, 25_000);
 }
