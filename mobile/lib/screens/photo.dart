@@ -139,16 +139,20 @@ Route<void> _dark(Widget page) => PageRouteBuilder<void>(opaque: false, barrierC
 Future<void> showPhoto(BuildContext context, Uint8List data) => Navigator.of(context).push(_dark(_Viewer(data)));
 
 /// Chat ki saari photos aur videos, aik se doosri par khisak kar.
-Future<void> showGallery(BuildContext context, Item i) {
+/// among: kisi aur fehrist ki (library). from: us screen ke hero ka nishan, taake photo usi khane se uray.
+Future<void> showGallery(BuildContext context, Item i, {List<Item>? among, String from = ''}) {
   final c = Home.of(context).chats[i.chat];
-  final all = [for (final x in c?.sorted.reversed ?? const <Item>[]) if (x.content case final m? when !m.deleted && !m.once && m.file != null && (m.kind == 'image' || m.kind == 'video')) x], at = all.indexWhere((x) => x.cid == i.cid);
-  return Navigator.of(context).push(_dark(_Gallery(at < 0 ? [i] : all, max(0, at))));
+  final all = among ?? [for (final x in c?.sorted.reversed ?? const <Item>[]) if (x.content case final m? when !m.deleted && !m.once && m.file != null && (m.kind == 'image' || m.kind == 'video')) x], at = all.indexWhere((x) => x.cid == i.cid);
+  return Navigator.of(context).push(_dark(_Gallery(at < 0 ? [i] : all, max(0, at), from)));
 }
 
+Future<void> keepOnPhone(Store s, FileInfo f, Future<Uint8List> Function() bytes) async {
+  final at = await s.files.plain(f, bytes: await bytes());
+  try { await Phone.save(at.path, saveName(f), f.type); } finally { await Files.dropPlain(at); }
+}
 Future<void> saveToPhone(BuildContext context, Store s, FileInfo f, Future<Uint8List> Function() bytes) async {
   try {
-    final at = await s.files.plain(f, bytes: await bytes());
-    try { await Phone.save(at.path, saveName(f), f.type); } finally { await Files.dropPlain(at); }
+    await keepOnPhone(s, f, bytes);
     if (context.mounted) say(context, f.type.startsWith('image/') ? 'Saved to your photos' : f.type.startsWith('video/') ? 'Saved to your videos' : 'Saved in Downloads, folder Enclave');
   } catch (e) { if (context.mounted) say(context, errorText(e)); }
 }
@@ -160,9 +164,10 @@ String saveName(FileInfo f) {
 }
 
 class _Gallery extends StatefulWidget {
-  const _Gallery(this.all, this.at);
+  const _Gallery(this.all, this.at, this.from);
   final List<Item> all;
   final int at;
+  final String from;
   @override
   State<_Gallery> createState() => _GalleryState();
 }
@@ -184,7 +189,7 @@ class _GalleryState extends State<_Gallery> {
         onVerticalDragEnd: _flat ? (d) { if (_down.abs() > 110 || d.velocity.pixelsPerSecond.dy.abs() > 900) { Navigator.pop(context); } else { setState(() => _down = 0); } } : null,
         child: Transform.translate(offset: Offset(0, _down), child: Transform.scale(scale: 1 - part * .25, child: PageView.builder(
           controller: _pages, itemCount: widget.all.length, physics: _flat ? const PageScrollPhysics() : const NeverScrollableScrollPhysics(), onPageChanged: (n) => setState(() => _at = n),
-          itemBuilder: (context, n) => _Slide(widget.all[n], key: ValueKey(widget.all[n].cid), onFlat: (v) { if (v != _flat) setState(() => _flat = v); }),
+          itemBuilder: (context, n) => _Slide(widget.all[n], key: ValueKey(widget.all[n].cid), from: widget.from, onFlat: (v) { if (v != _flat) setState(() => _flat = v); }),
         ))),
       ),
       IgnorePointer(ignoring: !_bars, child: AnimatedOpacity(opacity: _bars && _down == 0 ? 1 : 0, duration: const Duration(milliseconds: 180), child: Stack(children: [
@@ -206,7 +211,8 @@ class _GalleryState extends State<_Gallery> {
 }
 
 class _Slide extends StatefulWidget {
-  const _Slide(this.i, {super.key, required this.onFlat});
+  const _Slide(this.i, {super.key, required this.onFlat, required this.from});
+  final String from;
   final Item i;
   final ValueChanged<bool> onFlat;
   @override
@@ -234,7 +240,7 @@ class _SlideState extends State<_Slide> {
     final faint = f.thumb == null ? const SizedBox() : AspectRatio(aspectRatio: f.w > 0 && f.h > 0 ? f.w / f.h : 1, child: Image.memory(f.thumb!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox()));
     if (i.content!.kind == 'video') return Center(child: Stack(alignment: Alignment.center, children: [faint, Moving(s.files, f.id, child: Press(label: 'Play video', by: .9, onTap: () => playFilm(context, i), child: const _Play(size: 78)))]));
     return GestureDetector(onDoubleTapDown: (d) => _spot = d.localPosition, onDoubleTap: _twice, child: InteractiveViewer(transformationController: _zoom, maxScale: 6, panEnabled: true, child: Center(child: FutureBuilder(future: _open, builder: (context, got) => Stack(alignment: Alignment.center, children: [
-      if (got.hasData) Hero(tag: i.cid, child: Image.memory(got.data!, fit: BoxFit.contain, cacheWidth: 2400, gaplessPlayback: true)) else faint,
+      if (got.hasData) Hero(tag: '${widget.from}${i.cid}', child: Image.memory(got.data!, fit: BoxFit.contain, cacheWidth: 2400, gaplessPlayback: true)) else faint,
       if (got.hasError) Text('This photo could not be opened.', style: type(context, 17, colour: Colors.white)) else Moving(s.files, f.id),
     ])))));
   }

@@ -43,16 +43,40 @@ class SetPage extends StatelessWidget {
     final p = Palette.of(context), pad = MediaQuery.paddingOf(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(value: barsOf(p), child: Scaffold(body: Stack(children: [
       Column(children: [
-        Padding(padding: EdgeInsets.fromLTRB(8, pad.top + 6, 18, 6), child: Row(children: [
-          Press(label: 'Back', by: .86, onTap: onBack ?? () => Navigator.maybePop(context), child: SizedBox(width: 46, height: 46, child: Center(child: Ico('back', size: 22, colour: p.ink)))),
-          const SizedBox(width: 4),
-          Expanded(child: Semantics(header: true, child: Padding(padding: const EdgeInsets.only(top: 3), child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 23, weight: FontWeight.w700, height: 1.2))))),
-        ])),
+        PageHead(title, onBack: onBack),
         Expanded(child: _Soft(child: SingleChildScrollView(controller: scroll, keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: EdgeInsets.fromLTRB(14, 6, 14, pad.bottom + (foot == null ? 28 : 110)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)))),
       ]),
       if (foot != null) Positioned(left: 14, right: 14, bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 10 : pad.bottom + 12, child: foot!),
     ])));
   }
+}
+
+/// Safhe ka upar wala hissa: wapsi, naam, aur dayein koi button.
+class PageHead extends StatelessWidget {
+  const PageHead(this.title, {super.key, this.onBack, this.end});
+  final String title;
+  final VoidCallback? onBack;
+  final Widget? end;
+  @override
+  Widget build(BuildContext context) => Padding(padding: EdgeInsets.fromLTRB(8, MediaQuery.paddingOf(context).top + 6, end == null ? 18 : 14, 6), child: Row(children: [
+        Press(label: 'Back', by: .86, onTap: onBack ?? () => Navigator.maybePop(context), child: SizedBox(width: 46, height: 46, child: Center(child: Ico('back', size: 22, colour: Palette.of(context).ink)))),
+        const SizedBox(width: 4),
+        Expanded(child: Semantics(header: true, child: Padding(padding: const EdgeInsets.only(top: 3), child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 23, weight: FontWeight.w700, height: 1.2))))),
+        ?end,
+      ]));
+}
+
+/// Khaali safha: nishan, aik satar, aur us ka matlab.
+class Nothing extends StatelessWidget {
+  const Nothing(this.icon, this.tone, this.title, this.text, {super.key});
+  final String icon, title, text;
+  final int tone;
+  @override
+  Widget build(BuildContext context) => Center(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(40, 0, 40, 80), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Toned(icon, tone, size: 84), const SizedBox(height: 16),
+        Text(title, textAlign: TextAlign.center, style: type(context, 20, weight: FontWeight.w700, height: 1.25)), const SizedBox(height: 3),
+        Text(text, textAlign: TextAlign.center, style: type(context, 16.5, colour: Palette.of(context).soft, height: 1.35)),
+      ])));
 }
 
 /// Scroll karte waqt upar ka kinara narmi se dhundla: cheezein naam ke neeche saaf kati hui nahi lagtin.

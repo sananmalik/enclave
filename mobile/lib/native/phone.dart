@@ -21,13 +21,14 @@ abstract final class Phone {
   }
 
   /// Bhejne layaq photo. Dobara bante hi us mein likhi jagah (GPS) khud nikal jati hai, asli mein se strip() nikalta hai. GIF waise hi: warna harkat khatam ho jati.
+  /// made: hamari apni banayi hui (editor se), PNG: "Original" mein bhi webp ban kar jati hai, warna bohat bari hoti.
   /// most: server is se bari file nahi leta; asli is se bari ho to "High" wali jati hai.
-  static Future<ReadyPhoto> photo(String path, {Quality quality = Quality.standard, int? most}) async {
+  static Future<ReadyPhoto> photo(String path, {Quality quality = Quality.standard, int? most, bool made = false}) async {
     try {
       final head = await File(path).openRead(0, 4).first;
       final gif = head.length >= 3 && head[0] == 0x47 && head[1] == 0x49 && head[2] == 0x46;
-      final whole = quality == Quality.original;
-      final (side, how) = switch (quality) { Quality.saver => (1280, 66), Quality.standard => (1600, 78), _ => (2560, 86) };
+      final whole = quality == Quality.original && !made;
+      final (side, how) = switch (quality) { Quality.original when made => (4096, 92), Quality.saver => (1280, 66), Quality.standard => (1600, 78), _ => (2560, 86) };
       final r = (await _to.invokeMapMethod<String, Object?>('photo', {'path': path, 'side': side, 'quality': how}))!, w = r['w']! as int, h = r['h']! as int;
       var bytes = r['bytes']! as Uint8List, mime = 'image/webp';
       if (gif) { bytes = await File(path).readAsBytes(); mime = 'image/gif'; }
@@ -115,6 +116,8 @@ abstract final class Phone {
   /// Aik dafa wali photo khuli ho to screenshot nahi.
   static Future<void> secret(bool on) => _to.invokeMethod<void>('secret', {'on': on}).then((_) {}, onError: (_) {});
   static Future<void> cover(bool on) => _to.invokeMethod<void>('cover', {'on': on}).then((_) {}, onError: (_) {});
+  /// Photo editor: screen ke kinare se shuru lakeer ko Android "wapas" na samjhe.
+  static Future<void> edges(bool own) => _to.invokeMethod<void>('edges', {'own': own}).then((_) {}, onError: (_) {});
   /// App ke peeche ka rang. Test mein Android hota hi nahi.
   static Future<void> ground(int colour) => _to.invokeMethod<void>('ground', {'colour': colour}).then((_) {}, onError: (_) {});
 }

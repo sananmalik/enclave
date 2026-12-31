@@ -21,7 +21,8 @@ final _film = RegExp(r'\.(mp4|mov|m4v|3gp|mkv|webm|avi|ts)$', caseSensitive: fal
 bool isFilm(String path, [String? mime]) => mime?.startsWith('video/') ?? _film.hasMatch(path);
 
 class FilmPage extends StatefulWidget {
-  const FilmPage(this.c, this.path, {super.key});
+  const FilmPage(this.c, this.path, {super.key, this.text = ''});
+  final String text;
   final Chat c;
   final String path;
   @override
@@ -30,7 +31,7 @@ class FilmPage extends StatefulWidget {
 
 class _FilmPageState extends State<FilmPage> {
   late final _v = VideoPlayerController.file(File(widget.path));
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.text);
   int? _at; // tayyari ka feesad; null: abhi shuru nahi
   @override
   void initState() { super.initState(); _v.initialize().then((_) { if (mounted) setState(() {}); }, onError: (_) {}); }
@@ -55,7 +56,7 @@ class _FilmPageState extends State<FilmPage> {
       final about = await Phone.video(to.path);
       await s.sendFile(widget.c, kind: 'video', bytes: await to.readAsBytes(), name: 'video.mp4', mime: 'video/mp4', text: _text.text.trim(), shape: about.shape);
       _at = null;
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
       _at = null;
       if (mounted) { setState(() {}); if (e is! Failure || e.code != 'stopped') say(context, errorText(e)); }

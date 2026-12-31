@@ -41,6 +41,9 @@ class Files extends ChangeNotifier {
   /// Phone par pehle se hai? Phir dabane ka intezar nahi.
   bool here(String id) { if (_open.containsKey(id)) return true; final at = _at(id); return at != null && at.existsSync(); }
 
+  /// Band nakal phone par rakhi hai (sirf memory mein hona nahi).
+  bool onPhone(String id) => id.isNotEmpty && (_at(id)?.existsSync() ?? false);
+
   /// Khud utarna: band nakal phone par, aik waqt mein aik. Kholi tab jati hai jab dabao.
   final _ahead = <FileInfo>[];
   final _coming = <String, Future<void>>{}; // abhi khud utar rahi: dabane par dobara na mangwao

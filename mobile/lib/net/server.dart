@@ -177,7 +177,8 @@ class Server {
         final part = parts.current;
         if (have + part.length > size) throw const Failure('server');
         await out.writeFrom(part);
-        moved?.call((have += part.length) / size);
+        have += part.length;
+        moved?.call(have / size);
       }
       if (stopped) throw const Failure('stopped');
       if (have != size) throw const Failure('offline');

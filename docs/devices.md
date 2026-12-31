@@ -56,7 +56,9 @@ A quick flick is enough. On phones that allow it, touches come with a light vibr
 
 On Android, and on a computer with Chrome or Edge, the installed app appears in the Share list of other apps. Pick a photo, file or link there, tap Share, choose Enclave, then the chat. You see everything once more before it is sent. An iPhone does not let web apps into its Share list.
 
-If Enclave was installed before this was added, it can take a day or two of using it until it appears in the list. Removing the app and installing it again does it at once.
+The [Android app](#the-android-app) is in the list too. It takes up to ten photos, videos or files at once, or a text or a link. Choose the chat, and crop, draw on or hide something in a photo before you send it.
+
+If Enclave was installed from the browser before this was added, it can take a day or two of using it until it appears in the list. Removing the app and installing it again does it at once.
 
 ## New versions
 
@@ -93,6 +95,16 @@ For phones with Android 8 or later and a 64-bit processor, which is nearly every
 3. Open Enclave and log in with your username and password.
 
 When there is a newer version, a notice appears above your chats. Tap **Download latest version**, then **Install**. The first time, Android asks for the same permission again, this time for Enclave. Your login and chats stay.
+
+### Photos, files and stars in the app
+
+| To | Do this |
+|---|---|
+| See all photos, videos, files, voice notes and links of a chat | Tap the name at the top of the chat, then **Photos, files and links** |
+| Save or delete several at once | Hold one there, then tap the others |
+| Edit a photo before sending | Choose it, then use the buttons for crop, draw, hide, text and emoji |
+| Star a message | Hold it, tap **More**, then **Star message** |
+| Find your starred messages | **Settings > Starred messages** |
 
 ### Notifications and calls in the app
 

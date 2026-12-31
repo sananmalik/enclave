@@ -79,6 +79,16 @@ Content? checked(Json? c, {bool mine = false}) {
           w: _num(f['w']).clamp(0, 20000), h: _num(f['h']).clamp(0, 20000), seconds: _num(f['seconds']).clamp(0, 86400), peaks: [for (final p in (f['peaks'] is List ? f['peaks'] as List : const []).take(48)) _num(p).clamp(0, 1).toDouble()]));
 }
 
+/// checked() ka ulta: khula hua message wapas usi shakal mein jis mein band hota hai.
+Json rawOf(Content c) {
+  final f = c.file;
+  return {
+    'kind': c.kind, 'text': c.text, 'reply': ?c.reply?.toJson(), if (c.forwarded) 'forwarded': true, 'album': ?c.album, 'sticker': ?c.sticker,
+    if (c.kind == 'poll') 'options': c.options, if (c.multi) 'multi': true, 'closes': ?c.closes,
+    if (f != null) 'file': {'id': f.id, 'key': f.key, 'name': f.name, 'type': f.type, 'size': f.size, if (f.thumb != null) 'thumb': base64Encode(f.thumb!), 'w': f.w, 'h': f.h, 'seconds': f.seconds, 'peaks': f.peaks},
+  };
+}
+
 Item readMessage(Eyes eyes, Json raw) {
   final chat = raw['chat'] as String, from = raw['from'] as String, cid = raw['cid'] as String;
   final ts = (raw['ts'] as num).toInt(), id = (raw['id'] as num).toInt();

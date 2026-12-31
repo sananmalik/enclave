@@ -18,7 +18,9 @@ import '../look/words.dart';
 import '../main.dart';
 import '../net/failure.dart';
 import '../state/format.dart';
+import '../state/links.dart';
 import '../state/models.dart';
+import '../state/stars.dart';
 import '../state/store.dart';
 import '../state/words.dart' show callsMe;
 import 'home.dart' show openChat;
@@ -149,6 +151,7 @@ class _Bubble extends StatelessWidget {
     final edited = !album && lead.edited && !gone;
     final state = items.map((i) => s.stateOf(c, i)).reduce(min);
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (items.any((i) => s.stars.has(i.cid)) && !gone) Padding(padding: const EdgeInsets.only(right: 4, bottom: 2), child: Semantics(label: 'Starred', child: Ico('star', size: 12.5, colour: soft, lit: soft))),
       if (edited) Text('edited ', style: type(context, 12.5, colour: soft)),
       Text(clock(items.last.ts), style: type(context, 12.5, colour: soft)),
       if (mine && !s.isOwn(c) && !gone) Padding(padding: const EdgeInsets.only(left: 5, bottom: 2), child: Tick(state, ink: soft, read: p.say(r.tint))),
@@ -168,7 +171,8 @@ class _Bubble extends StatelessWidget {
     final framed = _isFrame(lead), voice = !gone && m.kind == 'voice', wide = min(most - 8, 340.0);
     final words = gone ? preview(lead) : m.text, texts = framed ? [for (final i in items) if (i.content!.text.isNotEmpty) i.content!.text] : [if (words.isNotEmpty && !voice) words];
     final faint = gone, style = type(context, 16.5, colour: faint ? soft : p.ink, height: 1.38).copyWith(fontStyle: faint ? FontStyle.italic : null);
-    final tucked = !voice && texts.isNotEmpty && !isRtl(texts.last), quote = gone ? null : m.reply;
+    final link = gone || m.kind != 'text' ? null : firstLink(m.text), card = link == null ? null : linkInfo(link);
+    final tucked = !voice && card == null && texts.isNotEmpty && !isRtl(texts.last), quote = gone ? null : m.reply;
     final side = framed ? 9.0 : 0.0;
     const big = Radius.circular(16), round = Radius.circular(20), low = Radius.circular(5);
     final ring = framed ? round : big;
@@ -193,12 +197,35 @@ class _Bubble extends StatelessWidget {
               onPerson: (u) { final to = s.chats[Store.directId(s.username, u)]; if (to != null && to != c) openChat(context, to); }),
           if (tucked && n == texts.length - 1) Positioned(right: 0, bottom: 3, child: meta),
         ])),
+        if (card != null) LinkCard(link!, card, tint: tint),
         if (!tucked && !voice) Padding(padding: EdgeInsets.fromLTRB(framed ? 8 : 0, framed ? 0 : 1, framed ? 8 : 0, 0), child: Align(alignment: Alignment.centerRight, child: meta)),
         if (pills != null) const SizedBox(height: 9),
       ])),
     );
     // Reactions bubble ke nichle kone par baithe hain.
     return pills == null ? bubble : Stack(alignment: Alignment.bottomLeft, children: [bubble, Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: pills)]);
+  }
+}
+
+/// Link ka chhota taaruf, sirf us ke pate se: website se kuch nahi mangwaya jata.
+class LinkCard extends StatelessWidget {
+  const LinkCard(this.link, this.info, {super.key, required this.tint});
+  final String link;
+  final LinkInfo info;
+  final int tint;
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Padding(padding: const EdgeInsets.only(top: 7, bottom: 3), child: Press(label: 'Open ${info.title}, ${info.host}', by: .98, onTap: () => openLink(context, link), child: Container(
+      padding: const EdgeInsets.fromLTRB(9, 9, 14, 8), decoration: BoxDecoration(color: p.ink.withValues(alpha: p.isDark ? .1 : .06), borderRadius: BorderRadius.circular(18)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 42, height: 40, alignment: const Alignment(0, .16), decoration: ShapeDecoration(shape: const PentagonBorder(), color: p.say(tint)), child: Ico(info.icon, size: 21, colour: p.sheet)), const SizedBox(width: 11),
+        Flexible(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(info.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: type(context, 16, weight: FontWeight.w600, height: 1.25)),
+          Text(info.host, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 14, height: 1.3, colour: Color.lerp(p.soft, p.ink, .32))),
+        ])),
+      ]),
+    )));
   }
 }
 
@@ -233,6 +260,7 @@ class _Grid extends StatelessWidget {
     Widget tile(Item i, {int rest = 0}) => Listener(key: ValueKey(i.cid), onPointerDown: (_) => onUnder(i), child: Stack(fit: StackFit.expand, children: [
           if (i.content!.kind == 'video') Ahead(i, 'videos', child: VideoBubble(i, fill: true)) else PhotoBubble(i, fill: true, wide: wide, under: rest > 0),
           if (rest > 0) Semantics(button: true, label: '$rest more', child: GestureDetector(onTap: () => showGallery(context, i), child: ColoredBox(color: const Color(0x99131a33), child: Center(child: Text('+$rest', style: type(context, 30, weight: FontWeight.w700, colour: Colors.white)))))),
+          if (r.s.stars.has(i.cid) && !picking && rest == 0) const Positioned(right: 7, top: 7, child: Ico('star', size: 15, colour: Colors.white, lit: Colors.white)),
           if (i.reactions.isNotEmpty && !picking) Positioned(right: 6, bottom: 6, left: 6, child: Align(alignment: Alignment.bottomRight, child: Pills(r, i))),
           if (picking) Semantics(button: true, selected: r.picked!.contains(i.cid), child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => r.pick(i.cid), child: ColoredBox(color: r.picked!.contains(i.cid) ? const Color(0x66131a33) : const Color(0x00000000), child: Align(alignment: Alignment.topRight, child: Padding(padding: const EdgeInsets.all(7), child: Pick(r.picked!.contains(i.cid), colour: p.say(r.tint), ink: p.room(r.tint))))))),
         ]));
@@ -349,6 +377,7 @@ Future<void> showMenuOf(BuildContext context, Room r, Item i) async {
       case 'delete': await s.deleteForAll(i);
       case 'hide': await s.hide(i);
       case 'pin': await s.pin(i, !c.pinned.any((x) => x.cid == i.cid));
+      case 'star': final on = s.stars.toggle(i); say(context, on ? 'Starred' : 'Star removed');
       case 'edit': c..reply = null..editing = i; c.changed();
       case 'save': await saveToPhone(context, s, m.file!, () => s.bytesOf(i));
       case 'forward': await forwardTo(context, s, [i]);
@@ -401,6 +430,7 @@ class _MenuState extends State<_Menu> {
       else ...[
         if (file != null && m.text.isNotEmpty) Act('save', 'Save to phone', () => go('save')),
         if (usable) Act('pin', pinned ? 'Unpin message' : 'Pin message', () => go('pin')),
+        if (Stars.can(i)) Act('star', s.stars.has(i.cid) ? 'Unstar message' : 'Star message', () => go('star')),
         Act('one', 'Select', () => go('pick')),
         if (mine && !own && !gone) Act('eye', 'Message info', () => go('info')),
       ],

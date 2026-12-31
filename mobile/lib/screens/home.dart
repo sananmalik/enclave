@@ -18,6 +18,7 @@ import 'calls.dart';
 import 'chat.dart';
 import 'chats.dart';
 import 'people.dart';
+import 'share.dart';
 import 'stories.dart';
 import 'wall.dart';
 import '../look/buzz.dart';
@@ -49,9 +50,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final _seeking = ValueNotifier(false);
   int? _going; // menu se ja rahe hain: raste ke safhe menu mein na jhalkein
   @override
-  void initState() { super.initState(); _wanted.addListener(_asked); _store..addListener(_follow)..notices.open.addListener(_follow); WidgetsBinding.instance.addPostFrameCallback((_) => _follow()); }
+  void initState() { super.initState(); _wanted.addListener(_asked); _store..addListener(_follow)..notices.open.addListener(_follow)..sharing.addListener(_shared); WidgetsBinding.instance.addPostFrameCallback((_) { _follow(); _shared(); }); }
   @override
-  void dispose() { _store..removeListener(_follow)..notices.open.removeListener(_follow); _wanted.removeListener(_asked); _pages.dispose(); _seeking.dispose(); super.dispose(); }
+  void dispose() { _store..removeListener(_follow)..notices.open.removeListener(_follow)..sharing.removeListener(_shared); _wanted.removeListener(_asked); _pages.dispose(); _seeking.dispose(); super.dispose(); }
   void _asked() { if (_wanted.value case final to?) { _wanted.value = null; _seeking.value = false; _go(to); } }
 
   late final _store = Home.of(context);
@@ -67,6 +68,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _seeking.value = false;
     _go(0);
     if (c != null) { openChat(context, c); } else if (tag.startsWith('team:')) { say(context, 'Open the admin page on a computer to see it.'); }
+  }
+
+  /// Doosri app se kuch aaya: chat chunne ka safha, aik share ka aik dafa. Taala ho to us ke neeche intezar karta hai.
+  var _sharedAt = 0;
+  void _shared() {
+    final x = _store.sharing.now, call = _store.calls.now;
+    if (x == null || x.n == _sharedAt || !mounted) return;
+    _sharedAt = x.n;
+    if (call != null && !call.coming && !call.small) _store.calls.putDown();
+    final nav = Navigator.of(context)..popUntil((r) => r.isFirst);
+    _seeking.value = false;
+    unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => SharePage(key: ValueKey(x.n)))));
   }
 
   void _go(int to) {
