@@ -11,5 +11,12 @@ signing.properties
 local.properties
 web/public/sodium.js
 *.apk
-# The old Android app. A copy left on a computer may hold its signing keys.
-android/
+# The old Android app, in the main folder only. A copy left on a computer may hold its signing keys.
+/android/
+
+# The Flutter app in mobile/: keys that sign it or open its Firebase account never go on GitHub.
+key.properties
+*.p8
+*.pem
+*service-account*.json
+*firebase-adminsdk*.json

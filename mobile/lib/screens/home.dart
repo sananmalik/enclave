@@ -1,0 +1,144 @@
+// Ghar: chaar safhe jo ungli ke saath khisakte hain, aur neeche tairta hua menu.
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../look/character.dart';
+import '../look/ico.dart';
+import '../look/page.dart';
+import '../look/parts.dart';
+import '../look/stars.dart';
+import '../look/theme.dart';
+import '../main.dart';
+import '../state/models.dart' show Item;
+import '../state/store.dart';
+import '../state/talks.dart';
+import 'calls.dart';
+import 'chat.dart';
+import 'chats.dart';
+import 'people.dart';
+import 'stories.dart';
+import 'wall.dart';
+import '../look/buzz.dart';
+
+void openChat(BuildContext context, Chat c, {Item? at}) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(c, show: at)));
+
+/// Kahin aur se menu ka koi safha kholna (maslan Info se is chat ki Wall).
+final _wanted = ValueNotifier<int?>(null);
+void openWall(BuildContext context, Chat c) {
+  final w = Home.of(context).walls;
+  w.open = c.id;
+  unawaited(w.load(c.id).then((_) {}, onError: (_) {}));
+  w.told();
+  Navigator.of(context).popUntil((r) => r.isFirst);
+  _wanted.value = 3;
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, this.tab = 0, this.large});
+  final int tab;
+  final bool? large; // sirf tasveerein
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late var _tab = widget.tab;
+  late final _pages = PageController(initialPage: widget.tab);
+  final _seeking = ValueNotifier(false);
+  int? _going; // menu se ja rahe hain: raste ke safhe menu mein na jhalkein
+  @override
+  void initState() { super.initState(); _wanted.addListener(_asked); }
+  @override
+  void dispose() { _wanted.removeListener(_asked); _pages.dispose(); _seeking.dispose(); super.dispose(); }
+  void _asked() { if (_wanted.value case final to?) { _wanted.value = null; _seeking.value = false; _go(to); } }
+
+  void _go(int to) {
+    if (to == _tab) return;
+    Buzz.selectionClick();
+    setState(() => _tab = to);
+    if (calm(context)) { _pages.jumpToPage(to); return; }
+    _going = to;
+    _pages.animateToPage(to, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic).whenComplete(() { if (_going == to) _going = null; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context), s = Home.of(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: barsOf(p),
+      child: ListenableBuilder(
+        listenable: s.calls,
+        // Call ke dauran back app ko band nahi karta, sirf peeche bhejta hai.
+        builder: (context, child) => PopScope(canPop: _tab == 0 && s.calls.now == null, onPopInvokedWithResult: (did, _) { if (did) return; if (_tab != 0) { _go(0); } else { s.calls.sound.behind(); } }, child: child!),
+        child: Scaffold(
+          resizeToAvoidBottomInset: false,
+          body: ValueListenableBuilder(valueListenable: _seeking, builder: (context, seeking, _) => Stack(children: [
+            const Positioned.fill(child: Stars()),
+            PageView(
+              controller: _pages, physics: seeking ? const NeverScrollableScrollPhysics() : const ClampingScrollPhysics(),
+              onPageChanged: (i) { if (_going == null || _going == i) setState(() => _tab = i); },
+              children: [ChatsPage(seeking: _seeking, large: widget.large), StoriesPage(onChats: () => _go(0)), CallsPage(shown: _tab == 2), WallPage(shown: _tab == 3)],
+            ),
+            Positioned(left: 12, right: 12, bottom: dockGap(context), child: AnimatedSlide(
+              offset: Offset(0, seeking ? 2 : 0), duration: Duration(milliseconds: calm(context) ? 0 : 240), curve: Curves.easeOutCubic,
+              child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: _Dock(tab: _tab, onTab: _go))),
+            )),
+          ])),
+        ),
+      ),
+    );
+  }
+}
+
+class _Dock extends StatelessWidget {
+  const _Dock({required this.tab, required this.onTab});
+  final int tab;
+  final ValueChanged<int> onTab;
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context), s = Home.of(context);
+    return Container(
+      height: dockHigh,
+      decoration: BoxDecoration(color: p.dock, borderRadius: BorderRadius.circular(33), boxShadow: [BoxShadow(color: p.isDark ? const Color(0x73000000) : const Color(0x33182046), blurRadius: 30, offset: const Offset(0, 10))]),
+      child: ListenableBuilder(listenable: Listenable.merge([s, s.walls]), builder: (context, _) {
+        final missed = talksOf(s.chats.values, s.username).where((t) => t.missed > s.callsSeen && s.people[t.who]?.friend == true).length;
+        Widget item(int at, String name, String icon, int count, String what) {
+          final on = tab == at;
+          return Expanded(child: Press(label: count > 0 && !on ? '$name, $count $what' : name, chosen: on, by: .9, onTap: () => onTab(at), child: SizedBox(height: dockHigh, child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              TweenAnimationBuilder(tween: Tween(end: on ? 1.0 : 0.0), duration: Duration(milliseconds: calm(context) ? 0 : 300), curve: on ? Curves.easeOutBack : Curves.easeOut, builder: (context, t, _) => Transform.scale(scale: 1 + .1 * t, child: Ico(icon, size: 25, colour: on ? p.ink : p.soft, lit: p.lamp.withValues(alpha: t.clamp(0, 1))))),
+              const SizedBox(height: 3),
+              Text(name, maxLines: 1, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15), style: type(context, 13, weight: FontWeight.w600, colour: on ? p.ink : p.soft, height: 1.2)),
+            ]),
+            if (!on && count > 0) Positioned(top: -3, left: 0, right: 0, child: Align(alignment: const Alignment(.62, 0), child: Pop(child: Count(count, size: 25)))),
+          ]))));
+        }
+        return Row(children: [
+          const SizedBox(width: 4),
+          item(0, 'Chats', 'chats', s.unread, 'unread'),
+          item(1, 'Stories', 'ring', s.tellers.where((t) => t.fresh).length, 'with new stories'),
+          SizedBox(width: 64, child: _Plus(s.requests.length)),
+          item(2, 'Calls', 'call', missed, 'missed'),
+          item(3, 'Wall', 'board', s.chats.values.where(s.walls.fresh).length, 'with something new'),
+          const SizedBox(width: 4),
+        ]);
+      }),
+    );
+  }
+}
+
+/// Peela paanch-kona: naya contact, group, story. Darkhwast ho to us ki ginti.
+class _Plus extends StatelessWidget {
+  const _Plus(this.waiting);
+  final int waiting;
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Press(label: waiting > 0 ? 'New, $waiting contact ${waiting == 1 ? 'request' : 'requests'} waiting' : 'New', by: .9, onTap: () { Buzz.lightImpact(); showPeople(context); }, child: Center(child: Stack(clipBehavior: Clip.none, children: [
+      Container(width: 56, height: 53, alignment: const Alignment(0, .12), decoration: ShapeDecoration(shape: const PentagonBorder(), color: Palette.of(context).lamp), child: Ico('plus', size: 28, colour: Palette.of(context).onLamp, width: 2.4)),
+      if (waiting > 0) Positioned(right: -6, top: -7, child: Pop(child: Count(waiting, size: 24, back: p.ink, ink: p.ground))),
+    ])));
+  }
+}
