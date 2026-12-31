@@ -23,6 +23,7 @@ Future<void> main() async {
   LicenseRegistry.addLicense(() async* { yield LicenseEntryWithLineBreaks(const ['Baloo Bhaijaan 2'], await rootBundle.loadString('fonts/OFL.txt')); yield LicenseEntryWithLineBreaks(const ['libsodium'], await rootBundle.loadString('LICENSE-libsodium.txt')); yield LicenseEntryWithLineBreaks(const ['emojibase-data'], await rootBundle.loadString('LICENSE-emojibase.txt')); });
   final store = Store(home: Directory('${(await getApplicationSupportDirectory()).path}/kept'));
   runApp(EnclaveApp(store));
+  await store.notices.begin(); // kis notification ne app kholi: chats dikhne se pehle
   await store.open();
 }
 
@@ -71,6 +72,7 @@ class _EnclaveAppState extends State<EnclaveApp> with WidgetsBindingObserver, Si
   @override
   Future<bool> didPopRoute() async {
     final call = widget.store.calls.now;
+    if (widget.store.notices.over.value) { if (call?.coming ?? false) widget.store.calls.silence(); return true; } // phone ke taale ke upar: call ke siwa kuch nahi
     if (call == null || call.small || LockGuard.shut) return false;
     widget.store.calls.putDown();
     return true;

@@ -78,7 +78,8 @@ extension _RoomCalls on Calls {
     final next = _openRoom(chat, room.id, room.by, Stage.incoming);
     next.began = _now() - 45000 + mine.left;
     _mates(next);
-    sound.play(Tone.ring, who: _knock(_s.titleOf(_s.chats[chat]!)));
+    sound.play(Tone.ring, who: _knock(_s.titleOf(_s.chats[chat]!)), id: room.id, group: true);
+    _s.notices.picked();
   }
 
   // ---------- shuru karna aur andar aana ----------

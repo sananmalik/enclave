@@ -8,7 +8,7 @@ The Android app, written in Flutter. It talks to the same server as the website 
 | --- | --- |
 | `lib/crypto/` | Encryption. A thin bridge to libsodium, and the same steps as `web/src/lib/crypto.ts` |
 | `lib/net/` | Requests and the live connection |
-| `lib/native/` | What only Android can do: make photos and videos smaller, record the voice, save a file (`Phone.kt`, `Film.kt`), keep a call going in the background (`Talk.kt`, `CallService.kt`), install a new version (`Update.kt`) |
+| `lib/native/` | What only Android can do: make photos and videos smaller, record the voice, save a file (`Phone.kt`, `Film.kt`), keep a call going in the background (`Talk.kt`, `CallService.kt`), install a new version (`Update.kt`), tell you about messages and calls while the app is closed (`Push.kt`, `Notices.kt`, `Ring.kt`, `News.kt`) |
 | `lib/state/` | The app's memory: account, chats, messages, the encrypted copy kept on the phone |
 | `lib/look/` | Colours, type, the logo, the characters |
 | `lib/screens/` | The screens |
@@ -56,10 +56,23 @@ flutter test
 
 `test/vectors.json` holds messages locked by the website's code. `crypt_test.dart` opens them with the app's code, so the two cannot drift apart. `node --experimental-strip-types test/tools/vectors.mjs make > test/vectors.json` writes the file again.
 
+## Notifications while the app is closed
+
+The server sends the app the same empty Web Push signal as a browser. There is no Firebase project, no Firebase code and no Google key.
+
+1. `Push.kt` asks Google Play services for an address, with the server's public key. `lib/state/notices.dart` gives the address to the server. Every new registration gets a new random name: Google accepts a name only once, and an address under a used one is refused (410) from the start.
+2. A signal wakes the app for a few seconds, without starting Flutter. `Notices.kt` asks the server what is new and shows it.
+3. If it is a call, `Ring.kt` rings and shows **Answer** and **Decline**. Flutter starts only when someone answers or opens it.
+
+Google describes this way of asking for browsers, not for apps, so it could change. Other apps rely on it too, through UnifiedPush. If it ever stops, the app works as before while it is open, and the replacement would be Firebase.
+
+To try it, the phone must be able to reach your server, and your server must be able to reach the internet.
+
 ## Security
 
 - The login and the keys are in Android's Keystore. Messages kept on the phone are encrypted, and logging out removes them.
 - Photos and videos are written again on the phone before they are sent, so the place they were taken never goes along.
+- For notifications, the login, the names of your chats and which ones are muted are kept in a second place that works while the app is closed. It is encrypted with a key from the Keystore, and logging out removes it. The keys to your messages are not in it, so a notification cannot show what was written.
 - The app lock uses the phone's own fingerprint or PIN. Enclave never sees either.
 - Nothing goes into a phone backup, and the app makes no unencrypted connection.
 - A friend's changed key is never accepted by itself: the app says so first.
@@ -67,4 +80,4 @@ flutter test
 
 ## Other people's work
 
-[libsodium](https://github.com/jedisct1/libsodium) (ISC licence, in `LICENSE-libsodium.txt`) and the font [Baloo Bhaijaan 2](https://github.com/EkType/Baloo2) (SIL Open Font License, in `fonts/OFL.txt`). Videos are made smaller with [Media3](https://github.com/androidx/media) (Apache License 2.0).
+[libsodium](https://github.com/jedisct1/libsodium) (ISC licence, in `LICENSE-libsodium.txt`) and the font [Baloo Bhaijaan 2](https://github.com/EkType/Baloo2) (SIL Open Font License, in `fonts/OFL.txt`). Videos are made smaller with [Media3](https://github.com/androidx/media) (Apache License 2.0). How to ask Google Play services for a push address comes from [UnifiedPush](https://codeberg.org/UnifiedPush/android-embedded_fcm_distributor) (Apache License 2.0).

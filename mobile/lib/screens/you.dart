@@ -20,6 +20,7 @@ import '../state/mood.dart';
 import '../state/store.dart';
 import 'about.dart';
 import 'account.dart';
+import 'bell.dart';
 import '../state/lock.dart';
 import 'looks.dart';
 import 'privacy.dart';
@@ -29,11 +30,11 @@ import 'security.dart';
 import 'storage.dart';
 
 enum _Page {
-  profile('Edit profile', 'edit', 350), security('Security', 'shield', 155), privacy('Privacy', 'eye', 220), look('Appearance', 'brush', 300), storage('Storage and data', 'folder', 255), report('Report a problem', 'flag', 25), about('About', 'info', 220);
+  profile('Edit profile', 'edit', 350), security('Security', 'shield', 155), privacy('Privacy', 'eye', 220), bell('Notifications', 'bell', 80), look('Appearance', 'brush', 300), storage('Storage and data', 'folder', 255), report('Report a problem', 'flag', 25), about('About', 'info', 220);
   const _Page(this.title, this.icon, this.tone);
   final String title, icon;
   final int tone;
-  Widget get page => switch (this) { profile => const EditProfile(), security => const Security(), privacy => const Privacy(), look => const Looks(), storage => const Storage(), report => const Report(), about => const About() };
+  Widget get page => switch (this) { profile => const EditProfile(), security => const Security(), privacy => const Privacy(), bell => const Bell(), look => const Looks(), storage => const Storage(), report => const Report(), about => const About() };
 }
 
 /// Har setting, aur woh lafz jo log us ke liye likhte hain. (web: lib/places.ts)
@@ -41,6 +42,7 @@ const _places = [
   (_Page.profile, 'name', 'Name', 'username'), (_Page.profile, 'photo', 'Photo', 'picture camera avatar'), (_Page.profile, 'photo', 'Character', 'avatar face hat colour'), (_Page.profile, 'birthday', 'Birthday', 'date party'), (_Page.profile, 'about', 'About', 'status bio'), (_Page.profile, 'delete', 'Delete my account', 'remove close'),
   (_Page.security, 'password', 'Change password', 'forgot reset'), (_Page.security, 'email', 'Email', 'mail address code forgot password'), (_Page.security, 'lock', 'App lock', 'pin code fingerprint face'), (_Page.security, 'devices', 'Logged-in devices', 'log out sessions phone computer'), (_Page.security, 'log', 'What happened on your account', 'history logins activity'),
   (_Page.privacy, 'online', 'Online and last seen', 'hide status'), (_Page.privacy, 'receipts', 'Read receipts', 'seen ticks blue hide'), (_Page.privacy, 'typing', 'Typing', 'hide'), (_Page.privacy, 'address', 'Hide my internet address in calls', 'ip relay call voice'), (_Page.privacy, 'blocked', 'Blocked people', 'unblock block'),
+  (_Page.bell, 'allowed', 'Notifications', 'alerts sound ring messages turn on off'), (_Page.bell, 'calls', 'Calls on a locked phone', 'ring incoming lock screen'), (_Page.bell, 'test', 'Send a test notification', 'not working check'),
   (_Page.look, 'mode', 'Light or dark', 'theme mode night'), (_Page.look, 'paints', 'Colours', 'theme color ocean forest grape rose clay'), (_Page.look, 'size', 'Text size', 'font big small letters'), (_Page.look, 'list', 'Chat list', 'home screen large list compact'), (_Page.look, 'stars', 'Stars at night', 'sky'), (_Page.look, 'black', 'Pure black', 'amoled oled dark battery'), (_Page.look, 'buzz', 'Vibrate on touch', 'haptic vibration'),
   (_Page.storage, 'quota', 'Storage used', 'space full files'), (_Page.storage, 'kept', 'Clear saved chats', 'cache offline device'), (_Page.storage, 'kept-files', 'Clear saved photos and files', 'cache device'), (_Page.storage, 'quality', 'Photo and video quality', 'hd compression size original'), (_Page.storage, 'less', 'Use less data', 'internet mobile saver'), (_Page.storage, 'auto', 'Download automatically', 'photos videos voice files'),
   (_Page.report, 'form', 'Report a problem', 'bug broken not working error crash help support feedback contact screenshot'), (_Page.about, 'version', 'Version', 'about update new source code'), (_Page.about, 'licences', 'Licences', 'open source fonts'),
@@ -78,7 +80,7 @@ class _YouState extends State<You> {
         if (_word.text.isNotEmpty) Press(label: 'Clear', by: .85, onTap: _word.clear, child: SizedBox(width: 42, height: 42, child: Center(child: Ico('close', size: 18, colour: p.soft)))),
       ])),
       if (hits != null) Group(first: true, title: hits.isEmpty ? 'No setting with that name.' : null, children: [for (final (page, at, name, _) in hits) Opt(page.icon, page.tone, name, note: page.title, mark: words.first, onTap: () => _open(page, at))])
-      else ListenableBuilder(listenable: Listenable.merge([_s, skin, Safety.of(_s), AppLock.it]), builder: (context, _) => _menu(context, p)),
+      else ListenableBuilder(listenable: Listenable.merge([_s, skin, Safety.of(_s), AppLock.it, _s.notices]), builder: (context, _) => _menu(context, p)),
     ]));
   }
 
@@ -104,6 +106,7 @@ class _YouState extends State<You> {
         Opt('eye', 220, 'Privacy', note: hidden.isEmpty ? 'Online, read receipts, blocked' : 'You hide: ${hidden.join(', ')}', onTap: () => _open(_Page.privacy)),
       ]),
       Group(title: 'App', children: [
+        Opt('bell', 80, 'Notifications', note: switch (s.notices.health) { null => ' ', final h when !h.allowed => 'Turned off', final h when !h.free || !h.calls => 'One thing to fix', _ => 'On' }, how: switch (s.notices.health) { null => Say.plain, final h when h.allowed && h.free && h.calls => Say.good, _ => Say.todo }, onTap: () => _open(_Page.bell)),
         Opt('brush', 300, 'Appearance', note: '${paintName(skin.paint)} colours, $mode', onTap: () => _open(_Page.look)),
         Opt('folder', 255, 'Storage and data', note: used == null ? ' ' : used == 0 ? 'Nothing used yet' : '${sizeText(used)} used', onTap: () => _open(_Page.storage)),
       ]),

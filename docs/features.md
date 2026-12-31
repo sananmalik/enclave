@@ -48,7 +48,8 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 - Mute, and choose the microphone and, where the browser allows it, the speaker
 - When the internet changes, for example from Wi-Fi to mobile data, the call reconnects by itself
 - Every call leaves a line in the chat with how long it was. Tap it to call again
-- With Enclave closed, a call arrives as a notification with **Open** and **Decline**. A web app cannot ring on the full screen like a phone call, and on an iPhone a call can stop when the screen locks. [A call does not connect](devices.md#a-call-does-not-connect) has help
+- The Android app rings while it is closed, with **Answer** and **Decline**, and on a locked phone the call opens over the lock screen without showing your chats
+- In a browser with Enclave closed, a call arrives as a notification with **Open** and **Decline**. A web app cannot ring on the full screen like a phone call, and on an iPhone a call can stop when the screen locks. [A call does not connect](devices.md#a-call-does-not-connect) has help
 
 ### In a group
 
@@ -151,7 +152,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 ## On every device
 
 - Installs from the browser on Android, iPhone, iPad, Windows, Mac and Linux. See [Phones and computers](devices.md)
-- An Android app of its own, with the same account and the same encryption. It says when there is a newer version and updates itself after you agree
+- An Android app of its own, with the same account and the same encryption. It says when there is a newer version and updates itself after you agree. It tells you about messages and calls while it is closed
 - Pages follow your finger, and phones that allow it vibrate lightly on a touch
 - Recent chats open without internet, and unsent messages go out when you are back
 - Notifications, with a page that shows what is switched off on this device, a button to fix it, and a test sent by your server

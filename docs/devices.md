@@ -68,8 +68,8 @@ If **New version ready** appears on the home screen, tap **Update**.
 
 1. Open **Settings > Notifications** on that device. The page shows what is switched off.
 2. Fix what it lists, then send a test. The test comes from your server, the same way a real message does.
-3. On Android, look at battery saving, the most common reason. Allow the browser you installed Enclave from, usually Chrome, to run in the background.
-4. On Xiaomi, Oppo, Vivo, Infinix, Tecno and some other phones, also turn on Autostart for that browser. These phones close apps on their own.
+3. On Android, look at battery saving, the most common reason. Allow the Enclave app to run in the background. If you installed Enclave from a browser, allow that browser, usually Chrome.
+4. On Xiaomi, Oppo, Vivo, Infinix, Tecno and some other phones, also turn on Autostart for the same app. These phones close apps on their own.
 
 **What others can see:** notifications pass through Apple, Google, Mozilla or Microsoft, because browsers allow no other way. The server sends them an empty signal: no name, no text. They can still see that your server woke that device, and when.
 
@@ -80,7 +80,7 @@ If **New version ready** appears on the home screen, tap **Update**.
 | "Microphone access is blocked" | Allow the microphone for Enclave in the settings of your phone or browser |
 | It stays on "Connecting" | Chrome may ask whether Enclave can reach devices on your local network. Choose **Allow**. If you blocked it before, allow "Local network" in the site's settings and call again |
 | "Could not connect" | The two networks do not allow a direct call. Try another Wi-Fi or mobile data. If it happens often, ask whoever runs your server about [the relay](server.md#calls) |
-| It does not ring on the other phone | With Enclave closed, a call arrives only as a notification. Turn notifications on there, see [the steps above](#notifications-do-not-arrive) |
+| It does not ring on the other phone | Turn notifications on there. The Android app then rings, and Enclave from the browser shows a notification. See [the steps above](#notifications-do-not-arrive) |
 | In a group call, one person is "not connected" | Your two networks do not allow a direct connection, or you have not accepted that person's new security key yet. The others are not affected |
 | A group did not ring | Groups with more than 8 people do not ring by themselves, and muted groups never do. Open the group and choose **Join** |
 
@@ -94,8 +94,16 @@ For phones with Android 8 or later and a 64-bit processor, which is nearly every
 
 When there is a newer version, a notice appears above your chats. Tap **Download latest version**, then **Install**. The first time, Android asks for the same permission again, this time for Enclave. Your login and chats stay.
 
-> [!IMPORTANT]
-> **The app does not notify you while it is closed yet**, neither for messages nor for calls. If you need that, use Enclave from the browser for now. You can have both on one phone.
+### Notifications and calls in the app
+
+The app tells you about messages, requests and calls while it is closed. Android asks for permission once: tap **Turn on** above your chats, or open **Settings > Notifications**.
+
+- A notification says who wrote, never what. With an app lock turned on, it does not say who either.
+- A call rings with **Answer** and **Decline**. On a locked phone the call opens over the lock screen, and only the call: your chats stay behind the lock. On some phones you have to allow this first, and the page in Settings says so.
+- Tapping a notification opens that chat. Once you have read a chat, here or on another device, its notification goes away the next time the app looks.
+- If you also have Enclave installed from the browser on the same phone, turn notifications off in one of the two, or everything arrives twice.
+
+This needs Google Play services, which nearly every Android phone has. Without them the app can only tell you while it is open.
 
 Get the app only from your own Enclave address or from the releases of this project on GitHub.
 

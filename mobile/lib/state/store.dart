@@ -25,6 +25,7 @@ import 'fresh.dart';
 import 'vault.dart';
 import 'walls.dart';
 import 'keep.dart';
+import 'notices.dart';
 import 'mood.dart';
 import 'words.dart';
 
@@ -67,6 +68,7 @@ class Store extends ChangeNotifier {
   late final calls = Calls(this, sound: _sound);
   final Vault vault;
   late final update = Fresh(server, vault);
+  late final notices = Notices(this);
   final Directory? home; // is phone par rakhi nakal ki jagah; null: kuch na rakho
 
   var phase = Phase.opening;
@@ -85,7 +87,14 @@ class Store extends ChangeNotifier {
   Chat? current;
   var _front = true; // app saamne hai
   bool get inBack => !_front;
+  @override
+  void notifyListeners() { super.notifyListeners(); notices.changed(); }
   bool get _awake => _front || calls.busy; // call ke dauran peeche bhi connection rehta hai
+  /// Server ki khuli chabi: sirf isi server ka ishara is phone ko jaga sakta hai.
+  String? get pushKey => _list?['vapid'] as String?;
+  /// Owner, admin aur moderator: kaun si khabar aa sakti hai aur kaun si band hai.
+  ({List<String> kinds, List<String> off})? get teamNews => switch (_list?['team']) { {'kinds': final List k, 'off': final List o} => (kinds: [for (final x in k) '$x'], off: [for (final x in o) '$x']), _ => null };
+  Future<void> chooseNews(String kind, bool on) async { final r = await server.post('news-choice', {'kind': kind, 'on': on}); (_list?['team'] as Json?)?['off'] = r['off']; notifyListeners(); }
   bool get hasRelay => _list?['relay'] == true;
 
   Json? _list;
@@ -252,6 +261,7 @@ class Store extends ChangeNotifier {
   Future<void> signOut({String? why}) async {
     final had = server.sid != null;
     calls.drop();
+    notices.forget();
     if (had && why == null) unawaited(server.post('logout', {}).then((_) {}, onError: (_) {}));
     final dev = server.dev;
     server.hangUp();
@@ -655,6 +665,7 @@ class Store extends ChangeNotifier {
     }
     _tries = 0;
     unawaited(update.check());
+    unawaited(notices.look());
     if (!server.isLive) { unawaited(_connect()); return; }
     server.say({'away': false});
     unawaited(resync());
@@ -822,7 +833,7 @@ class Store extends ChangeNotifier {
 
   void markRead(Chat c) {
     final last = c.newest;
-    if (c.unread == 0 || last == null || !_front || current != c) return;
+    if (c.unread == 0 || last == null || !_front || notices.over.value || current != c) return;
     c.unread = 0;
     c.changed();
     notifyListeners();

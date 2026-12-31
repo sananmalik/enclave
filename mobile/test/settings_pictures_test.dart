@@ -7,6 +7,7 @@ import 'package:enclave/main.dart';
 import 'package:enclave/native/phone.dart';
 import 'package:enclave/net/server.dart';
 import 'package:enclave/screens/about.dart';
+import 'package:enclave/screens/bell.dart';
 import 'package:enclave/screens/hide.dart';
 import 'package:enclave/screens/home.dart';
 import 'package:enclave/screens/lock.dart';
@@ -55,6 +56,8 @@ void main() {
     HttpOverrides.global = null;
     Finger.auth = _Finger();
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('enclave/phone'), (call) async => call.method == 'about' ? 'Android 16, Infinix X6853' : null);
+    var health = {'allowed': true, 'google': true, 'free': true, 'calls': true};
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('enclave/notices'), (call) async => switch (call.method) { 'health' => health, 'register' => 'https://fcm.googleapis.com/fcm/send/${'a' * 40}', _ => null });
     await t.runAsync(() async {
       for (final w in [400, 500, 600, 700, 800]) { await font('Baloo', 'fonts/Baloo-$w.ttf'); }
       await font('MaterialIcons', '${Platform.resolvedExecutable.replaceAll(r'\', '/').split('/bin/cache/').first}/bin/cache/artifacts/material_fonts/materialicons-regular.otf');
@@ -93,6 +96,19 @@ void main() {
     await shot('birthday', opens(showBirthday));
     await shot('maker', opens(showMaker));
     await shot('maker-dark', opens(showMaker), dark: true);
+    if (only.hasMatch('bell')) {
+      await shot('bell', const Bell(), high: 1240);
+      await shot('bell-dark', const Bell(), high: 1240, dark: true);
+      health = {'allowed': true, 'google': true, 'free': false, 'calls': false};
+      await shot('bell-todo', const Bell(), high: 1240);
+      health = {'allowed': false, 'google': true, 'free': true, 'calls': true};
+      await t.runAsync(store.notices.look);
+      await shot('bell-off', const Bell(), high: 1240);
+      await shot('bell-home', const HomeScreen());
+      await shot('bell-home-dark', const HomeScreen(), dark: true);
+      health = {'allowed': true, 'google': true, 'free': true, 'calls': true};
+      await t.runAsync(store.notices.look);
+    }
     await shot('email', const EmailPage());
     await shot('delete', const DeletePage());
     await shot('security', const Security(), high: 1750);

@@ -26,6 +26,7 @@ android {
         versionCode = flutter.versionCode // both come from version: in pubspec.yaml
         versionName = flutter.versionName
         manifestPlaceholders["label"] = "Enclave"
+        manifestPlaceholders["cleartext"] = "false" // only https
         // libsodium only for the phones this build is for: flutter build apk --target-platform android-arm64
         val abis = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
         val wanted = (project.findProperty("target-platform") as String?)?.split(',')?.mapNotNull { abis[it] } ?: abis.values
@@ -56,6 +57,7 @@ android {
             if (name != "release") {
                 applicationIdSuffix = ".test"
                 manifestPlaceholders["label"] = "Enclave test"
+                manifestPlaceholders["cleartext"] = "true" // a test server on your own computer
             }
         }
     }
