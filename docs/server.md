@@ -113,7 +113,7 @@ Enclave is unreachable for a few seconds during the switch. A version that faile
 
 - After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again. **Do this once before you set up [email](#email) or [calls](#calls)**: an older copy of `update.sh` does not know their settings, so the next automatic update would switch them off again.
 - The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
-- The Android app (APK) is no longer made or linked. If `public/enclave.apk` is still in your server's folder, delete it and run `update.sh`.
+- `public/enclave.apk` is from an old Android app. If it is still in your server's folder, delete it and run `update.sh`. The new app is fetched by the server itself, see [The Android app](#the-android-app).
 - A fork must change `REPO` at the top of `auto-update.sh`.
 
 ## Install on a VPS with a domain
@@ -271,6 +271,22 @@ Later updates keep them. With Docker Compose, put them in `.env` instead. **Call
 
 > [!IMPORTANT]
 > **Never put the keys on GitHub or in a message.** Whoever has the TURN key can use the relay at your cost, past Enclave's limit. If it gets out, delete it in Cloudflare at once and create a new one. Use the key for Enclave only, and keep `TURN_GB` below 1000 to stay inside the free amount.
+
+## The Android app
+
+Your server hands out the newest Android app at `/enclave.apk`, shows a download button on the login page and on the page for new visitors, and tells installed apps when there is a newer one. They show a notice with a **Download latest version** button, and Android then asks before it installs.
+
+You do not have to do anything. About once an hour, when someone opens the app, your server looks for a new release on GitHub, downloads the file once, and keeps it in the `app` folder next to the database. Phones never contact GitHub, so GitHub does not see their internet addresses. `UPDATE_CHECK=0` turns this off.
+
+To publish a new version of the app:
+
+1. The app and the server share one version number. Raise it in `package.json`, in `mobile/pubspec.yaml` and in `mobile/lib/state/fresh.dart`.
+2. Build the APK with the release key. **Always the same key**: Android refuses an update that is signed with another one.
+3. Make the GitHub release as usual, for example `v7.3.0`, and attach the APK with the name `enclave.apk`. Write what is new as a short list, because people see it in the app.
+
+A release without `enclave.apk` changes only the server, and the app stays at the version it has.
+
+At most 30 people can download at the same time, 3 of them from one internet address. A download that stops goes on from the same place.
 
 ## When something is wrong
 

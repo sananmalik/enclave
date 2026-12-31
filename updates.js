@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 export const REPO = 'https://github.com/sananmalik/enclave';
 // API nahi, aam feed: API aik internet address se ghante mein sirf 60 sawal leti hai.
-const FEED = `${REPO}/releases.atom`;
+export const FEED = `${REPO}/releases.atom`;
 const HOUR = 3_600_000;
 export const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
