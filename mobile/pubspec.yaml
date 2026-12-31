@@ -1,7 +1,7 @@
 name: enclave
 description: "Enclave for Android"
 publish_to: 'none'
-version: 7.3.1+70301
+version: 7.3.2+70302
 
 environment:
   sdk: ^3.14.4
