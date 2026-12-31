@@ -22,6 +22,7 @@ import 'bell.dart';
 import 'fresh.dart';
 import 'home.dart';
 import 'info.dart' show ChatInfo;
+import 'library.dart';
 import 'people.dart';
 import 'search.dart' show hasWord, Lit;
 import 'story.dart';
@@ -243,6 +244,7 @@ Future<void> _hold(BuildContext context, Chat c) async {
   final what = await chatMenu(context, c);
   if (!context.mounted) return;
   if (what == 'open') openChat(context, c);
+  if (what == 'files') { final i = await openLibrary(context, c); if (i != null && context.mounted) openChat(context, c, at: i); return; }
   if (what == 'info') { final i = await Navigator.of(context).push(MaterialPageRoute<Item>(builder: (_) => ChatInfo(c))); if (i != null && context.mounted) openChat(context, c, at: i); }
 }
 

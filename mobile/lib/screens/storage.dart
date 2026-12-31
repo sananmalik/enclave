@@ -17,6 +17,7 @@ import '../state/store.dart';
 import 'account.dart';
 import 'home.dart' show openChat;
 import 'info.dart' show sure;
+import 'library.dart';
 
 const _top = 4;
 const _quality = {
@@ -88,11 +89,11 @@ class _StorageState extends State<Storage> with Work {
         Text('Photos and files you sent, kept on the server.', style: type(context, 16, height: 1.35, colour: p.ink.withValues(alpha: .84))),
       ]));
 
-  Widget _inChats(List<({String chat, int files, int bytes})> all) {
+  Widget _inChats(List<({String chat, int files, int bytes, int mine})> all) {
     final rows = [for (final u in all) if (_s.chats[u.chat] case final Chat c) (c, u.bytes)];
-    return Group(title: 'Files in your chats', hint: rows.isEmpty ? null : 'Open a chat to see and delete its photos and files.', children: [
+    return Group(title: 'Files in your chats', hint: rows.isEmpty ? null : 'Tap a chat to see its photos and files, save them or delete them.', children: [
       if (rows.isEmpty) const Opt('folder', 255, 'Nothing yet', note: 'Photos and files from your chats are listed here'),
-      for (final (c, bytes) in _every ? rows : rows.take(_top)) Material(type: MaterialType.transparency, child: InkWell(borderRadius: BorderRadius.circular(19), onTap: () => openChat(context, c), child: Padding(padding: const EdgeInsets.fromLTRB(11, 8, 11, 8), child: Row(children: [
+      for (final (c, bytes) in _every ? rows : rows.take(_top)) Material(type: MaterialType.transparency, child: InkWell(borderRadius: BorderRadius.circular(19), onTap: () async { final i = await openLibrary(context, c); if (i != null && mounted) openChat(context, c, at: i); }, child: Padding(padding: const EdgeInsets.fromLTRB(11, 8, 11, 8), child: Row(children: [
         Face.chat(_s, c, size: 42), const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_s.titleOf(c), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 17, weight: FontWeight.w600, height: 1.25)), Text(sizeText(bytes), style: type(context, 14.5, height: 1.3, colour: Palette.of(context).soft)),

@@ -13,6 +13,10 @@ import 'parts.dart' show say;
 import 'theme.dart';
 import 'buzz.dart';
 
+Future<void> openLink(BuildContext context, String link) async {
+  try { await Phone.open(link); } catch (e) { if (context.mounted) say(context, e is Failure ? 'This link could not be opened.' : errorText(e)); }
+}
+
 class Words extends StatefulWidget {
   const Words(this.text, {super.key, required this.style, this.group = false, this.tail, this.onPerson});
   final String text;
@@ -34,10 +38,6 @@ class _WordsState extends State<Words> {
   @override
   void dispose() { _drop(); super.dispose(); }
   TapGestureRecognizer _tap(VoidCallback on) { final t = TapGestureRecognizer()..onTap = on; _taps.add(t); return t; }
-
-  Future<void> _go(String link) async {
-    try { await Phone.open(link); } catch (e) { if (mounted) say(context, e is Failure ? 'This link could not be opened.' : errorText(e)); }
-  }
 
   static String _flat(List<Piece> all) => [for (final p in all) switch (p) { Plain(:final text) => text, Styled(:final inside) => _flat(inside) }].join();
   List<InlineSpan> _some(List<Piece> all, bool names) => [for (final p in all) switch (p) {
@@ -70,7 +70,7 @@ class _WordsState extends State<Words> {
     final t = widget.text, rtl = isRtl(t);
     return Text.rich(TextSpan(children: [
       for (final (part, link) in splitLinks(t))
-        if (link) TextSpan(text: part, style: const TextStyle(decoration: TextDecoration.underline), recognizer: _tap(() => _go(part))) else ..._some(styledText(part), widget.group),
+        if (link) TextSpan(text: part, style: const TextStyle(decoration: TextDecoration.underline), recognizer: _tap(() => openLink(context, part))) else ..._some(styledText(part), widget.group),
       if (widget.tail case final w?) WidgetSpan(alignment: PlaceholderAlignment.bottom, child: w),
     ]), textAlign: rtl ? TextAlign.right : TextAlign.left, textDirection: rtl ? TextDirection.rtl : TextDirection.ltr, style: widget.style);
   }

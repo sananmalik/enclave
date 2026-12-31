@@ -11,15 +11,18 @@ class MainActivity : FlutterFragmentActivity() {
     private var talk: Talk? = null
     private var update: Update? = null
     private lateinit var news: News
+    private lateinit var share: Share
 
     override fun onCreate(savedInstanceState: Bundle?) {
         news = News(this)
+        share = Share(this)
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) news.read(intent)
+        if (savedInstanceState == null) { news.read(intent); share.read(intent) }
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         news.read(intent)
+        share.read(intent)
     }
     override fun onResume() {
         super.onResume()
@@ -27,6 +30,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
     override fun onDestroy() {
         news.close()
+        share.close()
         super.onDestroy()
     }
 
@@ -36,6 +40,7 @@ class MainActivity : FlutterFragmentActivity() {
         talk = Talk(this, flutterEngine.dartExecutor.binaryMessenger)
         update = Update(this, flutterEngine.dartExecutor.binaryMessenger)
         news.join(flutterEngine.dartExecutor.binaryMessenger)
+        share.join(flutterEngine.dartExecutor.binaryMessenger)
     }
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         phone?.close()

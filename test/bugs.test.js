@@ -227,6 +227,7 @@ test('tooti hui app: aik ghalti aik qatar, bhejne wale ka naam kahin nahi', asyn
   app.attempts.clear();
   assert.equal((await crash(new Client(), 'x')).status, 401);
   for (let i = 0; i < 3; i++) for (const c of [sara, omar]) assert.equal((await crash(c, 'TypeError: a\nb (app.js:8:12)')).status, 200);
+  ahead += 1; // warna dono aik hi lamhe mein aa sakti hain, aur tarteeb tay nahi rehti
   await crash(omar, 'RangeError: c (app.js:9:1)', '7.2.0');
   const [range, type] = await rows();
   assert.deepEqual([type.error, type.version, type.n, type.fixed, type.back, range.n], ['TypeError: a b (app.js:8:12)', '7.1.0', 6, null, false, 1]);

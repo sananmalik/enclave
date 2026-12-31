@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
@@ -21,6 +22,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.WindowManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat.Type
+import androidx.core.view.WindowInsetsControllerCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -76,7 +81,29 @@ class Phone(private val activity: Activity, messenger: BinaryMessenger) : Method
                 if (call.argument("on")!!) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
+            // The photo editor uses the edges of the screen for itself.
+            "edges" -> here(result) { edges(call.argument("own")!!) }
             else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * A line or a corner of the crop may begin at the edge of the screen, where Android would take the finger as "back".
+     * Android gives an app the whole edge only while the bar at the bottom is hidden. Phones with buttons there have no such gesture and keep them.
+     */
+    private fun edges(own: Boolean) {
+        val view = activity.window.decorView
+        val bars = WindowCompat.getInsetsController(activity.window, view)
+        val side = ViewCompat.getRootWindowInsets(view)?.getInsets(Type.systemGestures())?.left ?: 0
+        if (own && side > 0) {
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(Type.navigationBars())
+            // Square, so that it still fits when the phone is turned.
+            val most = max(view.width, view.height)
+            ViewCompat.setSystemGestureExclusionRects(view, listOf(Rect(0, 0, most, most)))
+        } else if (!own) {
+            bars.show(Type.navigationBars())
+            ViewCompat.setSystemGestureExclusionRects(view, emptyList())
         }
     }
 

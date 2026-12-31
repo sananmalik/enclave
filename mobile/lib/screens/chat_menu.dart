@@ -15,7 +15,7 @@ import '../state/things.dart';
 import 'info.dart';
 import '../look/buzz.dart';
 
-/// Nateeja: woh kaam jo bulane wali screen ko karna hai ('seek', 'pick', 'info', 'open'); baqi sab yahin ho jata hai.
+/// Nateeja: woh kaam jo bulane wali screen ko karna hai ('seek', 'pick', 'info', 'files', 'open'); baqi sab yahin ho jata hai.
 Future<String?> chatMenu(BuildContext context, Chat c, {bool inside = false}) async {
   final s = Home.of(context), nav = Navigator.of(context), did = await menuSheet<String>(context, (_) => _ChatMenu(c, inside: inside));
   if (did == null || !context.mounted) return null;
@@ -62,6 +62,7 @@ class _ChatMenuState extends State<_ChatMenu> {
         if (!inside) ('forward', 'Open', false, () => go('open')),
         ('eye', 'Info', false, () => go('info')),
         if (inside) ('search', 'Search', false, () => go('seek')),
+        if (!bare) ('photo', 'Files', false, () => go('files')),
         if (!own) (quiet ? 'bell' : 'mute', quiet ? 'Unmute' : 'Mute', false, () => go('mute')),
       ]),
       if (inside && !bare) Act('one', 'Select messages', () => go('pick')),

@@ -23,6 +23,7 @@ Future<void> main() async {
   LicenseRegistry.addLicense(() async* { yield LicenseEntryWithLineBreaks(const ['Baloo Bhaijaan 2'], await rootBundle.loadString('fonts/OFL.txt')); yield LicenseEntryWithLineBreaks(const ['libsodium'], await rootBundle.loadString('LICENSE-libsodium.txt')); yield LicenseEntryWithLineBreaks(const ['emojibase-data'], await rootBundle.loadString('LICENSE-emojibase.txt')); });
   final store = Store(home: Directory('${(await getApplicationSupportDirectory()).path}/kept'));
   runApp(EnclaveApp(store));
+  await store.sharing.begin();
   await store.notices.begin(); // kis notification ne app kholi: chats dikhne se pehle
   await store.open();
 }

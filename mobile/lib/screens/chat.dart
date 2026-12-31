@@ -22,6 +22,7 @@ import 'call.dart' show CallPill, Pile, roomNames;
 import 'chat_menu.dart';
 import 'composer.dart';
 import 'info.dart';
+import 'library.dart';
 import 'message.dart';
 import 'search.dart';
 import '../look/buzz.dart';
@@ -69,7 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() { _new = unread; _firstNew = others[min(unread, others.length) - 1].id; });
         WidgetsBinding.instance.addPostFrameCallback((_) => _seen());
       }
-      if (widget.show case final i?) await _goTo(i.cid);
+      if (widget.show case final i?) await _goTo(i.cid, i.id);
     });
   }
   @override
@@ -107,16 +108,17 @@ class _ChatScreenState extends State<ChatScreen> {
   }
   int _rowOf(String cid) => _rows.indexWhere((r) => r.items.any((i) => i.cid == cid));
 
-  /// Us message tak: purane safhe mangwate hue, chand dafa se zyada nahi.
-  Future<void> _goTo(String cid) async {
-    for (var n = 0; n < 12 && !c.items.containsKey(cid) && c.more; n++) {
+  /// Us message tak: purane safhe mangwate hue, chand dafa se zyada nahi. id maloom ho to door tak, aur us se purane aate hi ruk jao: woh ab hai hi nahi.
+  Future<void> _goTo(String cid, [int? id]) async {
+    bool past() => id != null && c.sorted.lastWhere((i) => i.id != null, orElse: () => c.sorted.last).id! < id;
+    for (var n = 0; n < (id == null ? 12 : 60) && !c.items.containsKey(cid) && c.more && !(c.items.isNotEmpty && past()); n++) {
       final had = c.items.length;
       await s.load(c, older: true);
       if (c.items.length == had) break; // internet nahi
     }
     if (!mounted) return;
     _layOut();
-    if (_rowOf(cid) < 0) return say(context, 'That message is no longer here.');
+    if (_rowOf(cid) < 0) return say(context, id != null && c.more && !past() ? 'That message is too far back to open from here.' : 'That message is no longer here.');
     final still = calm(context);
     setState(() => _lit = cid);
     await WidgetsBinding.instance.endOfFrame;
@@ -137,13 +139,15 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _seenAbove(int at) { for (final (n, r) in _rows.indexed) { if (_spots[r.key]?.currentContext != null) return n > at; } return false; }
   void _down() => _scroll.position.pixels > 4000 ? _scroll.jumpTo(0) : _scroll.animateTo(0, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
 
-  Future<void> _seek() async { final i = await Navigator.of(context).push(MaterialPageRoute<Item>(builder: (_) => SearchPage(c))); if (i != null && mounted) await _goTo(i.cid); }
-  Future<void> _info() async { final i = await Navigator.of(context).push(MaterialPageRoute<Item>(builder: (_) => ChatInfo(c))); if (i != null && mounted) await _goTo(i.cid); }
+  Future<void> _seek() async { final i = await Navigator.of(context).push(MaterialPageRoute<Item>(builder: (_) => SearchPage(c))); if (i != null && mounted) await _goTo(i.cid, i.id); }
+  Future<void> _library() async { final i = await openLibrary(context, c); if (i != null && mounted) await _goTo(i.cid, i.id); }
+  Future<void> _info() async { final i = await Navigator.of(context).push(MaterialPageRoute<Item>(builder: (_) => ChatInfo(c))); if (i != null && mounted) await _goTo(i.cid, i.id); }
   Future<void> _more() async {
     final what = await chatMenu(context, c, inside: true);
     if (!mounted) return;
     switch (what) {
       case 'seek': await _seek();
+      case 'files': await _library();
       case 'info': await _info();
       case 'pick': _room.startPicking();
     }

@@ -20,6 +20,7 @@ import '../state/store.dart';
 import 'account.dart';
 import 'chat_menu.dart' show editNick;
 import 'home.dart' show openChat, openWall;
+import 'library.dart';
 import 'search.dart';
 import '../look/buzz.dart';
 
@@ -128,6 +129,7 @@ class _ChatInfoState extends State<ChatInfo> with Work {
           if (person != null) Line('Nickname', sub: s.keep.nickname(person.username) == null ? 'Only you will see it' : 'Their own name is ${person.realName}', onTap: () => editNick(context, person.username)),
           if (!own) Toggle('Mute', on: s.keep.isQuiet(c.id), onTap: () => s.keep.quiet(c.id, !s.keep.isQuiet(c.id))),
           if (!(own && c.unused)) Line('Wall', sub: 'Notes, photos and lists you keep together', onTap: () => openWall(context, c)),
+          if (!c.unused) Line('Photos, files and links', onTap: () async { final i = await openLibrary(context, c); if (i != null && context.mounted) Navigator.pop(context, i); }),
           Line('Search', onTap: () async { final i = await Navigator.of(context).push(MaterialPageRoute<Item>(builder: (_) => SearchPage(c))); if (i != null && context.mounted) Navigator.pop(context, i); }),
           if (c.isGroup) ...[
             if (runs) Line('Add people', onTap: () => openPage(context, AddPeople(c))),

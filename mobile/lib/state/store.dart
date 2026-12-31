@@ -19,7 +19,9 @@ import 'format.dart';
 import 'models.dart';
 import 'player.dart';
 import 'read.dart';
+import 'share.dart';
 import 'shelf.dart';
+import 'stars.dart';
 import 'talks.dart';
 import 'fresh.dart';
 import 'vault.dart';
@@ -95,6 +97,10 @@ class Store extends ChangeNotifier {
   /// Owner, admin aur moderator: kaun si khabar aa sakti hai aur kaun si band hai.
   ({List<String> kinds, List<String> off})? get teamNews => switch (_list?['team']) { {'kinds': final List k, 'off': final List o} => (kinds: [for (final x in k) '$x'], off: [for (final x in o) '$x']), _ => null };
   Future<void> chooseNews(String kind, bool on) async { final r = await server.post('news-choice', {'kind': kind, 'on': on}); (_list?['team'] as Json?)?['off'] = r['off']; notifyListeners(); }
+  /// Yeh messages ab nahi rahe (kisi ne mitaye, chhupaye ya waqt khatam). ids null: chat ke saare.
+  final gone = StreamController<({String chat, Set<int>? ids})>.broadcast(sync: true);
+  late final stars = Stars(this);
+  final sharing = Sharing();
   bool get hasRelay => _list?['relay'] == true;
 
   Json? _list;
@@ -212,6 +218,7 @@ class Store extends ChangeNotifier {
     _groups = await vault.map('groups');
     await walls.begin();
     await keep.begin();
+    await stars.begin();
     await calls.load();
     callsSeen = int.tryParse(await vault.read('calls-seen') ?? '') ?? 0;
     try { hidden = names(jsonDecode(await vault.read('hidden') ?? '[]')).toSet(); } on FormatException { hidden = const {}; }
@@ -247,7 +254,7 @@ class Store extends ChangeNotifier {
     goodbye = null;
     // Naya login: kisi aur account ki yaad yahan na mile. Isi account ki jani pehchani chabiyan rehti hain.
     final before = await vault.read('owner');
-    if (before != null && before != who) { for (final k in ['pins', 'past', 'groups', 'hidden', 'walls', 'calls-seen', ...Keep.vaultKeys]) { await vault.write(k, null); } }
+    if (before != null && before != who) { for (final k in ['pins', 'past', 'groups', 'hidden', 'walls', 'calls-seen', ...Keep.vaultKeys]) { await vault.write(k, null); } await Stars.wipe(this); }
     await vault.write('owner', who);
     await _begin(who, secret, crypt.randomSecret());
     _keepLogin();
@@ -269,6 +276,8 @@ class Store extends ChangeNotifier {
     stories = const [];
     walls.clear();
     keep.clear();
+    stars.clear();
+    sharing.drop();
     _pages.clear();
     final shelf = _shelf;
     _secretKey = _shelfKey = username = name = about = publicKey = '';
@@ -377,12 +386,12 @@ class Store extends ChangeNotifier {
       c
         ..members = {for (final m in (raw['members'] as List).cast<Json>()) m['username'] as String: Member(m['username'] as String, (m['read'] as num? ?? 0).toInt(), (m['delivered'] as num? ?? 0).toInt())}
         ..unread = (raw['unread'] as num).toInt()
-        ..last = raw['last'] is Json ? readMessage(eyes, raw['last'] as Json) : null
+        ..last = raw['last'] is Json ? _read(raw['last'] as Json) : null
         ..announce = raw['announce'] == true
         ..ttl = (raw['ttl'] as num? ?? 0).toInt()
         ..slow = (raw['slow'] as num? ?? 0).toInt()
         ..asking = names(raw['asking'])
-        ..pinned = [for (final m in (raw['pinned'] as List? ?? const []).whereType<Json>()) readMessage(eyes, m)]
+        ..pinned = [for (final m in (raw['pinned'] as List? ?? const []).whereType<Json>()) _read(m)]
         ..unused = false;
       if (raw['last'] == null && c.items.values.any((i) => i.id != null)) _empty(c); // doosre phone se chat khali ki gayi
       if (c.isGroup) {
@@ -421,6 +430,7 @@ class Store extends ChangeNotifier {
       final gone = [for (final i in c.items.values) if (_over(i.expires)) i];
       if (gone.isNotEmpty) {
         for (final i in gone) { c.items.remove(i.cid); if (i.content?.file case final f?) files.forget(f.id); }
+        this.gone.add((chat: c.id, ids: {for (final i in gone) ?i.id}));
         c.pinned = [for (final i in c.pinned) if (!_over(i.expires)) i];
         final page = _pages[c.id];
         if (page != null) unawaited(_shelf?.write('chat ${c.id}', page..removeWhere((m) => _over(m['expires']))));
@@ -437,7 +447,7 @@ class Store extends ChangeNotifier {
       if (c.ttl == 0 || _pages[c.id] != null) continue;
       final kept = await _shelf?.read('chat ${c.id}');
       if (kept is! List || !kept.any((m) => m is Json && _over(m['expires']))) continue;
-      for (final m in kept.whereType<Json>()) { if (_over(m['expires'])) { if (readMessage(eyes, m).content?.file case final f?) files.forget(f.id); } }
+      for (final m in kept.whereType<Json>()) { if (_over(m['expires'])) { if (_read(m).content?.file case final f?) files.forget(f.id); } }
       if (_pages[c.id] == null) await _shelf?.write('chat ${c.id}', [for (final m in kept) if (m is Json && !_over(m['expires'])) m]);
     }
   }
@@ -446,6 +456,7 @@ class Store extends ChangeNotifier {
     c.items.removeWhere((_, i) => i.id != null);
     _pages.remove(c.id);
     c..loaded = false..last = null;
+    gone.add((chat: c.id, ids: null));
     unawaited(_shelf?.write('chat ${c.id}', null));
   }
 
@@ -564,11 +575,11 @@ class Store extends ChangeNotifier {
   bool get bugNews => ((_list?['bugs'] as Json?)?['news'] as num? ?? 0) > 0;
 
   /// Server par meri files: kis chat mein kitni.
-  ({int used, int most, List<({String chat, int files, int bytes})> chats})? usage;
+  ({int used, int most, List<({String chat, int files, int bytes, int mine})> chats})? usage;
   Future<void> loadUsage() async {
     final who = username, r = await server.get('storage');
     if (who != username) return;
-    usage = (used: (r['used'] as num).toInt(), most: (r['most'] as num).toInt(), chats: [for (final c in (r['chats'] as List).cast<Json>()) (chat: c['chat'] as String, files: (c['files'] as num).toInt(), bytes: (c['bytes'] as num? ?? 0).toInt())]);
+    usage = (used: (r['used'] as num).toInt(), most: (r['most'] as num).toInt(), chats: [for (final c in (r['chats'] as List).cast<Json>()) (chat: c['chat'] as String, files: (c['files'] as num).toInt(), bytes: (c['bytes'] as num? ?? 0).toInt(), mine: (c['mine'] as num? ?? 0).toInt())]);
     notifyListeners();
   }
   /// Phone par rakhi chats ki nakal. Saaf karne ke baad list dobara server se aati hai.
@@ -583,7 +594,7 @@ class Store extends ChangeNotifier {
     return (ticket: await send(), again: send);
   }
   Future<void> emailSet(String ticket, String code) async { await server.post('email-set', {'ticket': ticket, 'code': code}); await resync(); }
-  Future<void> deleteAccount(String password) async { await server.post('delete-account', {'authKey': await _proof(password)}); await signOut(why: 'Your account is deleted.'); }
+  Future<void> deleteAccount(String password) async { await server.post('delete-account', {'authKey': await _proof(password)}); await signOut(why: 'Your account is deleted.'); await Stars.wipe(this); }
   Future<({List<({int id, int ts, String what, String ip, String place, String device, bool known})> rows, int days})> myLog() async {
     final r = await server.get('my-log');
     return (days: (r['days'] as num).toInt(), rows: [for (final x in (r['rows'] as List).cast<Json>()) (id: (x['id'] as num).toInt(), ts: (x['ts'] as num).toInt(), what: '${x['what']}', ip: '${x['ip'] ?? ''}', place: '${x['place'] ?? ''}', device: '${x['device'] ?? ''}', known: x['known'] == true || x['known'] == 1)]);
@@ -714,16 +725,19 @@ class Store extends ChangeNotifier {
     switch (e['type']) {
       case 'deleted':
         if (e['message'] is Json) return _change(e['message'] as Json);
+        stars.dropId((e['id'] as num).toInt());
         c.items.removeWhere((_, i) => i.id == e['id']);
+        gone.add((chat: c.id, ids: {(e['id'] as num).toInt()}));
         c.changed();
         if (c.last?.id == e['id']) unawaited(_resyncSoon());
       case 'hidden':
         final ids = (e['ids'] as List).toSet();
         c.items.removeWhere((_, i) => ids.contains(i.id));
+        gone.add((chat: c.id, ids: {for (final n in ids) (n as num).toInt()}));
         c.changed();
         if (ids.contains(c.last?.id)) unawaited(_resyncSoon());
       case 'pins':
-        c.pinned = [for (final m in (e['pinned'] as List).whereType<Json>()) readMessage(eyes, m)];
+        c.pinned = [for (final m in (e['pinned'] as List).whereType<Json>()) _read(m)];
         c.changed();
       case 'receipt':
         final m = c.members[e['username']];
@@ -748,7 +762,7 @@ class Store extends ChangeNotifier {
   void _add(Json raw) {
     final c = chats[raw['chat']];
     if (c == null) { unawaited(_resyncSoon()); return; }
-    final item = readMessage(eyes, raw);
+    final item = _read(raw);
     final isNew = (c.last?.id ?? 0) < item.id!;
     c.items[item.cid] = item;
     c.typing.remove(item.from)?.end.cancel();
@@ -761,13 +775,15 @@ class Store extends ChangeNotifier {
     if (item.expires != null) _expire();
   }
 
+  /// Server ka message khola hua. Bhejne wale ne mita diya ho (chahe yeh phone tab band tha) to us ka sitara bhi jata hai.
+  Item _read(Json raw) { final i = readMessage(eyes, raw); if (i.content?.deleted == true && stars.has(i.cid)) stars.drop([i.cid]); return i; }
   void _change(Json raw) {
     final c = chats[raw['chat']];
     if (c == null) return;
-    final item = readMessage(eyes, raw);
+    final item = _read(raw);
     final was = c.items[item.cid];
     if (was != null) c.items[item.cid] = item;
-    if (item.content?.deleted == true) { if (was?.content?.file case final f?) files.forget(f.id); c.pinned = [for (final i in c.pinned) if (i.cid != item.cid) i]; }
+    if (item.content?.deleted == true) { if (was?.content?.file case final f?) files.forget(f.id); c.pinned = [for (final i in c.pinned) if (i.cid != item.cid) i]; stars.drop([item.cid]); gone.add((chat: c.id, ids: {item.id!})); }
     if (c.last?.id == item.id) { c.last = item; notifyListeners(); }
     c.changed();
     _keepPage(c, raw);
@@ -789,7 +805,7 @@ class Store extends ChangeNotifier {
     if (!c.loaded && c.items.isEmpty) {
       final kept = await _shelf?.read('chat ${c.id}');
       if (kept is List && c.items.isEmpty && current == c) {
-        for (final m in kept.whereType<Json>()) { if (_over(m['expires'])) continue; final i = readMessage(eyes, m); c.items[i.cid] = i; }
+        for (final m in kept.whereType<Json>()) { if (_over(m['expires'])) continue; final i = _read(m); c.items[i.cid] = i; }
         c.changed();
       }
     }
@@ -818,7 +834,7 @@ class Store extends ChangeNotifier {
         _pages[c.id] = [...list];
         unawaited(_shelf?.write('chat ${c.id}', list));
       }
-      for (final m in list) { final i = readMessage(eyes, m); c.items[i.cid] = i; }
+      for (final m in list) { final i = _read(m); c.items[i.cid] = i; }
       c._sorted = null; // warna oldest pichhli tarteeb se jawab deta hai
       // Jis ke paas pehle se purane safhe hain us ka nishan wahi rehta hai; naya safha sirf tab batata hai jab woh sab se purana ho.
       if (older || r['more'] != true || c.oldest?.id == list.first['id']) c.more = r['more'] == true;

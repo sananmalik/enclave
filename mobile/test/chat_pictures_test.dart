@@ -7,7 +7,14 @@ import 'package:enclave/main.dart';
 import 'package:enclave/net/server.dart';
 import 'package:enclave/screens/chat.dart';
 import 'package:enclave/screens/chat_menu.dart';
+import 'package:enclave/screens/edit.dart';
 import 'package:enclave/screens/home.dart';
+import 'package:enclave/screens/library.dart';
+import 'package:enclave/screens/send.dart';
+import 'package:enclave/screens/share.dart';
+import 'package:enclave/screens/starred.dart';
+import 'package:enclave/state/edit.dart';
+import 'package:enclave/state/library.dart' show Part;
 import 'package:enclave/state/models.dart';
 import 'package:enclave/state/skin.dart';
 import 'package:enclave/state/store.dart';
@@ -162,6 +169,45 @@ void main() {
     if (only == null || 'saver'.contains(RegExp(only))) await t.runAsync(ali.files.clearKept);
     await shot('saver', ChatScreen(one), skin: Skin(MemoryVault(), mode: ThemeMode.light)..set(saver: true), then: () => t.drag(list, const Offset(0, 460)));
     await shot('empty', ChatScreen(empty));
+    // Files ka safha, sitare, link ka card, editor, aur doosri app se share
+    final place = Directory.systemTemp.createTempSync('enclave-shots');
+    late File photo, tall;
+    await t.runAsync(() async {
+      final d = one.id, c = ali.chats[d]!;
+      Future<void> gone() => until(() => c.items.values.every((i) => i.id != null), 'gaya');
+      for (final (n, (name, size)) in const [('Tickets.pdf', 480000), ('Hotel booking.docx', 92000)].indexed) { await ali.sendFile(c, kind: 'file', bytes: Uint8List(size + n), name: name, mime: 'application/pdf'); await gone(); }
+      for (final text in ['This is the place https://ur.wikipedia.org/wiki/Hunza_Valley', 'https://www.youtube.com/watch?v=abc123', 'Read this before we go: https://news.example/2026/12/ten-things-to-pack-for-the-mountains.html']) { ali.sendText(c, text); await gone(); }
+      await until(() => c.last?.content?.text.startsWith('Read') ?? false, 'links');
+      photo = File('${place.path}/a.png')..writeAsBytesSync(await scene(1, 1200, 900)); tall = File('${place.path}/b.png')..writeAsBytesSync(await scene(3, 900, 1300));
+      for (final i in [c.items.values.firstWhere((i) => i.content?.album != null), c.items.values.firstWhere((i) => i.content!.text.startsWith('See https')), c.items.values.firstWhere((i) => i.content!.text.startsWith('It was')), group.items.values.firstWhere((i) => i.content!.text.startsWith('Leaving'))]) { ali.stars.toggle(i); }
+    });
+    for (final dark in const [false, true]) {
+      await shot('x-links', ChatScreen(one), dark: dark);
+      await shot('x-library', LibraryPage(one), dark: dark);
+      await shot('x-library-files', LibraryPage(one, part: Part.files), dark: dark);
+      await shot('x-starred', const Starred(), dark: dark);
+      ali.sharing.take({'n': dark ? 2 : 1, 'text': '', 'title': '', 'many': 2, 'busy': false, 'files': [for (final f in [photo, tall]) {'path': f.copySync('${f.path}$dark.png').path, 'name': 'a.png', 'type': 'image/png', 'size': 500000}]});
+      await shot('x-share', const SharePage(), dark: dark);
+    }
+    await shot('x-library-pick', LibraryPage(one), then: () async { await t.longPress(find.bySemanticsLabel(RegExp('^Photo from')).first); await settle(3); await t.tap(find.bySemanticsLabel(RegExp('^Photo from')).at(2)); });
+    await shot('x-library-delete', LibraryPage(one), then: () async { await t.longPress(find.bySemanticsLabel(RegExp('^Photo from')).first); await settle(3); await t.tap(find.bySemanticsLabel('Delete')); });
+    await shot('x-library-voice', LibraryPage(one, part: Part.voice));
+    await shot('x-library-links', LibraryPage(one, part: Part.links));
+    await shot('x-library-none', LibraryPage(empty));
+    await shot('x-send', PhotosPage(one, [photo.path, tall.path]));
+    const words = LabelMark('Hunza 2026', Color(0xffffffff), .11, Offset(.5, .2)), plate = LabelMark('Best view!', Color(0xffffc83d), .08, Offset(.68, .62), angle: -.14, plate: true), face = LabelMark('😍', Color(0xffffffff), .2, Offset(.2, .7), emoji: true, angle: .2);
+    final drawn = Edit(marks: [
+      LineMark(Stroke.arrow, const Color(0xffe5484d), .016, const [Offset(.3, .42), Offset(.46, .56)]), LineMark(Stroke.pen, const Color(0xff3e63dd), .013, [for (var k = 0; k <= 40; k++) Offset(.1 + k * .012, .88 + .025 * (k % 8 < 4 ? k % 4 : 4 - k % 4) / 4)]),
+      LineMark(Stroke.hide, const Color(0xffffffff), .17, const [Offset(.72, .34), Offset(.8, .34), Offset(.88, .35)]), words, plate, face,
+    ]);
+    await shot('x-edit-crop', EditPage(tall.path, edit: const Edit(crop: Rect.fromLTWH(.12, .18, .7, .55))));
+    await shot('x-edit-draw', EditPage(photo.path, tool: Tool.draw, edit: drawn));
+    await shot('x-edit-hide', EditPage(photo.path, tool: Tool.hide, edit: drawn));
+    await shot('x-edit-text', EditPage(photo.path, tool: Tool.text, edit: drawn), then: () async { final box = t.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.size == Size.infinite)); await t.tapAt(box.center + const Offset(66, 34)); });
+    await shot('x-edit-write', EditPage(photo.path, tool: Tool.text, edit: drawn), then: () async { await t.tap(find.text('Add text')); await settle(3); await t.enterText(find.byType(TextField), 'See you there'); await keys(300); });
+    t.view.viewInsets = FakeViewPadding.zero;
+    await shot('x-edit-emoji', EditPage(photo.path, tool: Tool.emoji, edit: drawn));
+    for (final (name, screen) in [('library', LibraryPage(one)), ('starred', const Starred()), ('links', ChatScreen(one)), ('edit', EditPage(photo.path, tool: Tool.crop, edit: drawn))]) { await shot('x-$name-big', screen, text: 1.4); }
     await shot('big-text', ChatScreen(group), text: 1.4);
     t.platformDispatcher.clearTextScaleFactorTestValue();
     debugDisableShadows = true;
