@@ -11,6 +11,7 @@ import '../look/call_scene.dart';
 import '../look/character.dart' show PentagonBorder;
 import '../look/face.dart';
 import '../look/ico.dart';
+import '../look/logo.dart';
 import '../look/look.dart' show hue;
 import '../look/page.dart' show Press;
 import '../look/parts.dart';
@@ -48,11 +49,29 @@ class _CallHostState extends State<CallHost> {
   var _full = false, _hidden = false; // hidden: call ne poori screen dhak li, neeche wali app banane ki zaroorat nahi
   Timer? _hiding;
   @override
-  void initState() { super.initState(); _calls..addListener(_turned)..tell = (text) { if (mounted) say(context, text); }; _turned(); }
+  void initState() { super.initState(); _over.addListener(_locked); _locked(); _calls..addListener(_turned)..tell = (text) { if (mounted) say(context, text); }; _turned(); }
   @override
-  void dispose() { _hiding?.cancel(); _calls..removeListener(_turned)..tell = null; super.dispose(); }
+  void dispose() { _hiding?.cancel(); _leaving?.cancel(); _over.removeListener(_locked); _calls..removeListener(_turned)..tell = null; super.dispose(); }
+  // Phone ke taale ke upar (Notices.over): sirf call nazar aati hai. Khatam hote hi phone ka taala phir upar aa jata hai.
+  late final _over = widget.store.notices.over;
+  Timer? _leaving;
+  var _had = false; // taale ke upar call dikh chuki
+  void _locked() {
+    _had = false;
+    _turned();
+    _leaving?.cancel();
+    if (!_over.value) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => WidgetsBinding.instance.addPostFrameCallback((_) => widget.store.notices.covered()));
+    WidgetsBinding.instance.scheduleFrame();
+    _leaving = Timer(const Duration(seconds: 15), () { if (_calls.now == null) widget.store.notices.leaveLock(); }); // ghanti pohanchi hi nahi
+  }
+  /// Chat ya report phone khulne ke baad.
+  void _free(VoidCallback go) => _over.value ? unawaited(widget.store.notices.unlock().then((ok) { if (ok && mounted) go(); })) : go();
+
   void _turned() {
-    final c = _calls.now, full = c != null && !c.small;
+    final c = _calls.now, full = c != null && (!c.small || _over.value);
+    if (_over.value && c != null && !c.over) { _had = true; _leaving?.cancel(); }
+    if (_over.value && _had && (c == null || c.over)) { _leaving?.cancel(); _leaving = Timer(Duration(milliseconds: c == null ? 0 : 1800), widget.store.notices.leaveLock); }
     _last = c ?? _last;
     if (full != _full) {
       _full = full;
@@ -78,23 +97,31 @@ class _CallHostState extends State<CallHost> {
 
   @override
   Widget build(BuildContext context) {
-    final call = _calls.now, bar = call != null && call.small, still = calm(context), media = MediaQuery.of(context), top = media.padding.top;
+    final locked = _over.value, call = _calls.now, bar = call != null && call.small && !locked, still = calm(context), media = MediaQuery.of(context), top = media.padding.top;
     return TweenAnimationBuilder(
       tween: Tween(end: bar ? 1.0 : 0.0), duration: Duration(milliseconds: still ? 0 : 260), curve: Curves.easeOutCubic,
-      child: Offstage(offstage: _hidden, child: TickerMode(enabled: !_full, child: ExcludeSemantics(excluding: _full, child: ExcludeFocus(excluding: _full, child: IgnorePointer(ignoring: _full, child: widget.child))))),
+      child: Offstage(offstage: _hidden || locked, child: TickerMode(enabled: !_full, child: ExcludeSemantics(excluding: _full, child: ExcludeFocus(excluding: _full, child: IgnorePointer(ignoring: _full, child: widget.child))))),
       builder: (context, t, app) => Stack(children: [
         Positioned.fill(top: bar ? top + _barHigh : 0, child: Transform.translate(offset: Offset(0, _full ? 0 : bar ? _barHigh * (t - 1) : _barHigh * t), child: MediaQuery(
           data: bar ? media.copyWith(size: Size(media.size.width, media.size.height - top - _barHigh), padding: media.padding.copyWith(top: 0), viewPadding: media.viewPadding.copyWith(top: 0)) : media, child: app!,
         ))),
-        if ((bar || (t > 0 && !_full)) && _last != null) Positioned(left: 0, right: 0, top: _barHigh * (t - 1), height: top + _barHigh, child: _CallBar(_last!, live: bar)),
+        if (locked) const Positioned.fill(child: _Shade()),
+        if ((bar || (t > 0 && !_full)) && _last != null && !locked) Positioned(left: 0, right: 0, top: _barHigh * (t - 1), height: top + _barHigh, child: _CallBar(_last!, live: bar)),
         Positioned.fill(child: AnimatedSwitcher(
           duration: Duration(milliseconds: still ? 0 : 320), reverseDuration: Duration(milliseconds: still ? 0 : 220), switchInCurve: Curves.easeOutCubic, switchOutCurve: Curves.easeIn,
           transitionBuilder: (child, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, .05), end: Offset.zero).animate(a), child: child)),
-          child: !_full ? const SizedBox.shrink() : Material(key: ValueKey(call!.id), type: MaterialType.transparency, child: call.isGroup ? _GroupRoom(call, onChat: () => _chat(call)) : _TwoRoom(call, onChat: () => _chat(call), onLater: () => _later(call), onReport: _report)),
+          child: !_full ? const SizedBox.shrink() : Material(key: ValueKey(call!.id), type: MaterialType.transparency, child: call.isGroup ? _GroupRoom(call, onChat: () => _free(() => _chat(call))) : _TwoRoom(call, onChat: () => _free(() => _chat(call)), onLater: () => _free(() => _later(call)), onReport: () => _free(_report))),
         )),
       ]),
     );
   }
+}
+
+/// Phone ke taale ke upar, call ke peeche: app ki koi cheez nahi.
+class _Shade extends StatelessWidget {
+  const _Shade();
+  @override
+  Widget build(BuildContext context) => const ColoredBox(color: Palette.blue, child: Center(child: Logo(size: 120, wall: Colors.white, lively: false)));
 }
 
 /// Jab tak yeh screen par hai, store awaz ki unchai naapta hai.

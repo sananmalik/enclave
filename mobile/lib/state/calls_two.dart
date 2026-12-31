@@ -94,7 +94,8 @@ extension _TwoCalls on Calls {
     if (busy != null) { if (busy.out && !busy.rang && busy.who == from) _crossing = e; return; }
     final w = _openTwo(e['id'] as String, e['chat'] as String, from, out: false);
     w.began = _now() - 45000 + _int(e['left']);
-    sound.play(Tone.ring, who: _knock(_s.nameOf(from)));
+    sound.play(Tone.ring, who: _knock(_s.nameOf(from)), id: w.id);
+    _s.notices.picked();
   }
 
   Future<void> _answerTwo() async {

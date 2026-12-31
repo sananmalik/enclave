@@ -49,10 +49,25 @@ class _HomeScreenState extends State<HomeScreen> {
   final _seeking = ValueNotifier(false);
   int? _going; // menu se ja rahe hain: raste ke safhe menu mein na jhalkein
   @override
-  void initState() { super.initState(); _wanted.addListener(_asked); }
+  void initState() { super.initState(); _wanted.addListener(_asked); _store..addListener(_follow)..notices.open.addListener(_follow); WidgetsBinding.instance.addPostFrameCallback((_) => _follow()); }
   @override
-  void dispose() { _wanted.removeListener(_asked); _pages.dispose(); _seeking.dispose(); super.dispose(); }
+  void dispose() { _store..removeListener(_follow)..notices.open.removeListener(_follow); _wanted.removeListener(_asked); _pages.dispose(); _seeking.dispose(); super.dispose(); }
   void _asked() { if (_wanted.value case final to?) { _wanted.value = null; _seeking.value = false; _go(to); } }
+
+  late final _store = Home.of(context);
+  /// Dabayi hui notification. Chat abhi list mein na ho (app abhi khuli hai) to server ki list ka intezar.
+  void _follow() {
+    final open = _store.notices.open, tag = open.value;
+    if (tag == null || !mounted) return;
+    final id = tag.startsWith('join:') ? tag.substring(5) : tag, c = _store.chats[id];
+    if (c == null && !(tag == 'requests' || tag.startsWith('team:') || tag == 'test' || tag == 'enclave') && !_store.server.isLive) return;
+    open.value = null;
+    if (_store.current == c && c != null) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _seeking.value = false;
+    _go(0);
+    if (c != null) { openChat(context, c); } else if (tag.startsWith('team:')) { say(context, 'Open the admin page on a computer to see it.'); }
+  }
 
   void _go(int to) {
     if (to == _tab) return;

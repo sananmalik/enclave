@@ -18,6 +18,7 @@ import '../state/format.dart';
 import '../state/store.dart';
 import '../state/models.dart' show Item;
 import 'chat_menu.dart';
+import 'bell.dart';
 import 'fresh.dart';
 import 'home.dart';
 import 'info.dart' show ChatInfo;
@@ -76,6 +77,7 @@ class _ChatsPageState extends State<ChatsPage> {
           if (_seeking) SliverToBoxAdapter(child: _Finder(word: _word, at: _at, onClose: () => _seek(false))) else ...[
             SliverToBoxAdapter(child: _Top(s)),
             const SliverToBoxAdapter(child: NewVersion()),
+            const SliverToBoxAdapter(child: AskNotices()),
             if (s.requests.isNotEmpty) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(top: 10), child: Box(margin: const EdgeInsets.symmetric(horizontal: 8), children: [_Asking(s)]))),
             if (s.tellers.any((t) => t.fresh)) const SliverToBoxAdapter(child: StoryRow()),
             if (news.isNotEmpty) SliverToBoxAdapter(child: _Cards(news)),

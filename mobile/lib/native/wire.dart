@@ -46,8 +46,8 @@ abstract class Sound {
   Future<bool> open(String title);
   Wire wire(List<Json> servers, {required bool relay});
   void mute(bool on);
-  /// who: app peeche ho to notification par.
-  void play(Tone? tone, {String? who});
+  /// who: app peeche ho to notification par. id: ghanti isi call ki hai, taake band app wali ghanti ke sath do dafa na baje.
+  void play(Tone? tone, {String? who, String? id, bool group = false});
   Future<void> pick(String id);
   /// Kaan par ho to screen chehre se band ho jaye.
   void close(bool on);
@@ -89,7 +89,7 @@ class PhoneSound extends Sound {
   @override
   void mute(bool on) { _muted = on; for (final t in _mic?.getAudioTracks() ?? const <rtc.MediaStreamTrack>[]) { t.enabled = !on; } }
   @override
-  void play(Tone? tone, {String? who}) => _do('play', {'tone': tone?.name, 'who': who});
+  void play(Tone? tone, {String? who, String? id, bool group = false}) => _do('play', {'tone': tone?.name, 'who': who, 'id': id, 'group': group});
   @override
   Future<void> pick(String id) => _to.invokeMethod<void>('pick', {'id': id});
   @override

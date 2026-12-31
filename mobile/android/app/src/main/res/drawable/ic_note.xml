@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo in the status bar and on notifications: the same shape as ic_mono, without the empty edge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="352" android:viewportHeight="352">
+    <group android:translateX="-80" android:translateY="-78">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M213.3,123Q256,92 298.7,123L380.7,182.6Q423.4,213.6 407.1,263.8L375.8,360.2Q359.5,410.4 306.7,410.4L205.3,410.4Q152.5,410.4 136.2,360.2L104.9,263.8Q88.6,213.6 131.3,182.6zM227.5,169Q256,148.3 284.5,169L341.3,210.3Q369.8,231 358.9,264.5L337.2,331.3Q326.3,364.8 291.1,364.8L220.9,364.8Q185.7,364.8 174.8,331.3L153.1,264.5Q142.2,231 170.7,210.3zM230.3,178.5Q256,159.9 281.6,178.5L332.8,215.7Q358.4,234.3 348.6,264.4L329.1,324.6Q319.3,354.7 287.6,354.7L224.4,354.7Q192.7,354.7 182.9,324.6L163.4,264.4Q153.6,234.3 179.2,215.7zM206.7,261a12.3,12.3 0 1 0 24.6,0a12.3,12.3 0 1 0 -24.6,0zM280.7,261a12.3,12.3 0 1 0 24.6,0a12.3,12.3 0 1 0 -24.6,0zM225.2,299.85Q256,336.7 286.8,299.85A5.7,5.7 0 0 0 278,292.55Q256,318.9 234,292.55A5.7,5.7 0 0 0 225.2,299.85z" />
+    </group>
+</vector>

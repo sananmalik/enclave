@@ -11,7 +11,7 @@ import '../net/server.dart';
 import 'vault.dart';
 
 /// Website wala hi number. pubspec.yaml aur upar wale package.json ke sath badalna hai; test teeno ko milata hai.
-const appVersion = '7.3.0';
+const appVersion = '7.3.1';
 
 /// 0.10 naya hai 0.9 se, aur 0.3 wohi hai jo 0.3.0.
 int compareVersions(String a, String b) {

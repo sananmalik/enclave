@@ -21,6 +21,8 @@ class AppLock extends ChangeNotifier {
   static final it = AppLock._();
   static const shortest = 4, longest = 8, afters = {0: 'At once', 60000: '1 min', 300000: '5 min', 900000: '15 min'};
 
+  /// Taala abhi laga hua hai (LockGuard batata hai): app ki baatein nazar nahi aatin.
+  var shut = false;
   late Vault _vault;
   Map<String, dynamic>? _kept;
   var _old = false, _fails = 0, _until = 0;

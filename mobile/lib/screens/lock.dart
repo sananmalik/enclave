@@ -87,13 +87,15 @@ class _LockGuardState extends State<LockGuard> with SingleTickerProviderStateMix
   // Login hi nahi to chhupane ko kuch nahi.
   void _gone() { if (widget.store.phase == Phase.out && (_shut == true || _lock.on)) { _out.value = 1; setState(() => _shut = false); unawaited(_lock.remove()); } }
   @override
-  void dispose() { LockGuard.shut = false; _life.dispose(); LockGuard._hand.removeListener(_now); widget.store.removeListener(_gone); _lock.removeListener(_again); _out.dispose(); _bad.dispose(); super.dispose(); }
+  void dispose() { AppLock.it.shut = LockGuard.shut = false; _life.dispose(); LockGuard._hand.removeListener(_now); widget.store.removeListener(_gone); _lock.removeListener(_again); _out.dispose(); _bad.dispose(); super.dispose(); }
 
   void _open() {
     if (_shut != true || !mounted) return;
     Buzz.mediumImpact();
     unawaited(_lock.right());
     setState(() => _shut = false);
+    AppLock.it.shut = false;
+    widget.store.notices.picked(); // notification par "Answer" dabaya tha
     if (calm(context)) { _out.value = 1; } else { _out.forward(from: 0); }
   }
 
@@ -112,7 +114,7 @@ class _LockGuardState extends State<LockGuard> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final shut = LockGuard.shut = _shut != false;
+    final shut = AppLock.it.shut = LockGuard.shut = _shut != false;
     return Stack(textDirection: TextDirection.ltr, fit: StackFit.passthrough, children: [
       TickerMode(enabled: !shut, child: ExcludeSemantics(excluding: shut, child: ExcludeFocus(excluding: shut, child: Offstage(offstage: shut, child: widget.child)))),
       if (_shut == null) const Positioned.fill(child: ColoredBox(color: Palette.blue)) else Positioned.fill(child: AnimatedBuilder(

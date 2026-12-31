@@ -19,8 +19,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.os.VibrationEffect
-import android.os.Vibrator
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -55,7 +53,7 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
             when (call.method) {
                 "begin" -> begin(call.argument("title")!!)
                 "end" -> screen.postDelayed(rest, if (tune == "off") 520 else 0) // the last notes are still playing
-                "play" -> play(call.argument("tone"), call.argument("who"))
+                "play" -> play(call.argument("tone"), call.argument("who"), call.argument("id"), call.argument<Boolean>("group") == true)
                 "pick" -> { chosen = call.argument("id"); route() }
                 "near" -> { near = call.argument("on")!!; sense() }
                 "back" -> activity.moveTaskToBack(true)
@@ -151,38 +149,34 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
         if (want && !lock.isHeld) lock.acquire() else if (!want && lock.isHeld) lock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
     }
 
-    // ---------- ringing ----------
+    // ---------- the small sounds of a call. The bell itself: Ring.kt ----------
     private var track: AudioTrack? = null
     private var tune: String? = null
     private val again = Runnable { sound() }
-    private val vibrator = activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
 
-    private fun play(name: String?, who: String?) {
+    private fun play(name: String?, who: String?, id: String?, group: Boolean) {
         hush()
+        if (name == "ring") return Ring.start(activity, id ?: "", who ?: "Enclave", group)
+        Ring.stop(activity)
         tune = name ?: return
-        if (name == "ring" && !front) CallService.knock(activity, who ?: "Enclave")
         sound()
     }
     private fun sound() {
         val name = tune ?: return
-        val ring = name == "ring"
-        val mode = audio.ringerMode
-        if (ring && mode != AudioManager.RINGER_MODE_SILENT) vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 420, 180, 420), -1), voice(AudioAttributes.USAGE_NOTIFICATION_RINGTONE))
-        if (!ring || mode == AudioManager.RINGER_MODE_NORMAL) try {
+        try {
             val notes = TUNES.getValue(name)
             track?.release()
             track = AudioTrack.Builder()
-                .setAudioAttributes(voice(if (ring) AudioAttributes.USAGE_NOTIFICATION_RINGTONE else AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING))
+                .setAudioAttributes(voice(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING))
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(notes.size * 2).build().also { it.write(notes, 0, notes.size); it.play() }
         } catch (_: Exception) { /* no sound: the screen still shows the call */ }
-        if (ring) screen.postDelayed(again, 3200) else if (name == "back") screen.postDelayed(again, 3400) else screen.postDelayed(over, 700)
+        if (name == "back") screen.postDelayed(again, 3400) else screen.postDelayed(over, 700)
     }
     private val over = Runnable { hush() }
     private fun hush() {
         screen.removeCallbacks(again)
         screen.removeCallbacks(over)
-        if (tune == "ring") { vibrator.cancel(); CallService.unknock(activity) }
         tune = null
         track?.let { try { it.stop() } catch (_: IllegalStateException) { }; it.release() }
         track = null
@@ -190,10 +184,13 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
     private fun voice(usage: Int) = AudioAttributes.Builder().setUsage(usage).setContentType(if (usage == AudioAttributes.USAGE_VOICE_COMMUNICATION) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 
     // ---------- is the app in front ----------
-    private var front = true
     private val life = object : Application.ActivityLifecycleCallbacks {
-        override fun onActivityResumed(a: Activity) { if (a === activity) { front = true; CallService.unknock(activity) } }
-        override fun onActivityPaused(a: Activity) { if (a === activity) front = false }
+        override fun onActivityResumed(a: Activity) { if (a === activity) { Notices.front = true; Ring.front(activity) } }
+        override fun onActivityPaused(a: Activity) { if (a !== activity) return
+            Notices.front = false
+            // Left for another app while it rings: the notification takes over. Not when the screen was just turned off.
+            screen.postDelayed({ if (!Notices.front && Ring.id != null && (activity.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) Ring.back(activity) }, 600)
+        }
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
         override fun onActivityStarted(a: Activity) {}
         override fun onActivityStopped(a: Activity) {}
@@ -202,6 +199,7 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
     }.also { activity.application.registerActivityLifecycleCallbacks(it) }
 
     fun close() {
+        Notices.front = false
         hush()
         screen.removeCallbacks(rest)
         finish()
@@ -210,9 +208,9 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
         channel.setMethodCallHandler(null)
     }
 
-    private companion object {
-        val HEADSETS = setOf("bluetooth", "wired")
-        val ORDER = listOf("bluetooth", "wired", "ear", "speaker")
+    companion object {
+        private val HEADSETS = setOf("bluetooth", "wired")
+        private val ORDER = listOf("bluetooth", "wired", "ear", "speaker")
         const val RATE = 24000
         /** The same tunes as on the website: pitch, when, how long, how loud. */
         val TUNES: Map<String, ShortArray> by lazy {
@@ -225,7 +223,7 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
             )
         }
         /** Soft triangle notes that fade away. */
-        fun drawn(vararg notes: DoubleArray, gain: Double): ShortArray {
+        private fun drawn(vararg notes: DoubleArray, gain: Double): ShortArray {
             val out = DoubleArray((notes.maxOf { it[1] + it[2] } * RATE).toInt() + 1)
             for ((pitch, at, long, loud) in notes) {
                 val from = (at * RATE).toInt()

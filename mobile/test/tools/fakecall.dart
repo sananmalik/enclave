@@ -60,7 +60,7 @@ class FakeSound extends Sound {
   @override
   void mute(bool on) => muted = on;
   @override
-  void play(Tone? tone, {String? who}) => played.add(tone);
+  void play(Tone? tone, {String? who, String? id, bool group = false}) => played.add(tone);
   @override
   Future<void> pick(String id) async { picked.add(id); outlets.value = (all: outlets.value.all, now: id); }
   @override
