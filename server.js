@@ -21,6 +21,7 @@ import { createCalls } from './calls.js';
 import { createRooms } from './rooms.js';
 import { createRelay } from './relay.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
+import { createApk } from './apk.js';
 import { createUpdates, version } from './updates.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -93,7 +94,7 @@ const checkSealed = (v) => {
 const wideOf = (net) => (net.includes(':') ? `${net.split(':').slice(0, 3).join(':')}|48` : net);
 
 const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, maxAttempts = 100_000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, mail = {}, turn = {}, backupPath, backupDays = 3, minFreeMb = 100 }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, maxAttempts = 100_000, trustProxy = false, log = console.log, pushFetch, ackMs = 6000, updates = {}, apk = {}, mail = {}, turn = {}, backupPath, backupDays = 3, minFreeMb = 100 }) {
   const db = openDb(dbPath);
   const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
@@ -151,6 +152,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   q("INSERT OR IGNORE INTO meta VALUES ('join', 'open')").run();
   if (!q("SELECT 1 FROM meta WHERE key = 'vapid'").get()) q("INSERT INTO meta VALUES ('vapid', ?)").run(newVapidKey());
   const about = createUpdates(updates);
+  const phoneApp = createApk({ log: (text) => report('info', 'server', text), room: (bytes) => { if (bytes > diskFree()) throw new Error('the disk is almost full'); }, ...apk });
   const pusher = createPusher(setting('vapid'), pushFetch);
 
   // ---------- invites ----------
@@ -1052,6 +1054,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const some = !!q('SELECT 1 FROM users LIMIT 1').get();
       return { join: some ? setting('join') : 'invite', mail: some && mailer.on }; // pehla account code ke baghair: email ki setting ghalat ho to bhi server chal pare
     },
+
+    // Android app poochti hai ke us se naya version aaya ya nahi. File: /enclave.apk
+    'GET /api/app': () => phoneApp.newest(),
 
     'POST /api/salt'({ body, req }) {
       limit(`salt|${clientIp(req)}`, 60);
@@ -2593,6 +2598,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     // Doosri app ne kuch share kiya magar service worker (sw.js) abhi is device par nahi: file yahan nahi rakhte, bas app khol dete hain.
     if (url.pathname === '/share') return res.writeHead(303, { Location: '/#shared=lost', Connection: 'close' }).end();
+    if (url.pathname === '/enclave.apk' && ['GET', 'HEAD'].includes(req.method)) return phoneApp.send(req, res, clientIp(req));
     const f = files.get(url.pathname);
     if (!f || !['GET', 'HEAD'].includes(req.method)) return res.writeHead(404).end();
     // no-transform: beech wala (Cloudflare) safhe mein apni script na daale. Hamari CSP use rokti hai, magar safha waise hi jaye jaise yahan bana.
@@ -2756,6 +2762,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     backupDays: Number(process.env.BACKUP_DAYS ?? 3), // 0 = band
     trustProxy: process.env.TRUST_PROXY === '1',
     updates: { on: process.env.UPDATE_CHECK !== '0' },
+    apk: { dir: join(dirname(dbPath), 'app'), on: process.env.UPDATE_CHECK !== '0' },
     mail: {
       key: process.env.RESEND_API_KEY, from: process.env.MAIL_FROM,
       daily: Number(process.env.MAIL_PER_DAY || 100), monthly: Number(process.env.MAIL_PER_MONTH || 3000), // 0 = koi hadd nahi

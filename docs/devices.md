@@ -11,11 +11,12 @@
 - [New versions](#new-versions)
 - [Notifications do not arrive](#notifications-do-not-arrive)
 - [A call does not connect](#a-call-does-not-connect)
+- [The Android app](#the-android-app)
 - [Moving from the old Android app](#moving-from-the-old-android-app)
 
 ## Installing Enclave
 
-Enclave installs from the browser. There is no app store and no file to download.
+Enclave installs from the browser, without an app store. On Android there is also [an app of its own](#the-android-app).
 
 | Device | Browser | What to do |
 |---|---|---|
@@ -83,11 +84,26 @@ If **New version ready** appears on the home screen, tap **Update**.
 | In a group call, one person is "not connected" | Your two networks do not allow a direct connection, or you have not accepted that person's new security key yet. The others are not affected |
 | A group did not ring | Groups with more than 8 people do not ring by themselves, and muted groups never do. Open the group and choose **Join** |
 
+## The Android app
+
+For phones with Android 8 or later and a 64-bit processor, which is nearly every phone of the last years. It uses the same account and shows the same chats as the website.
+
+1. Open your Enclave address in Chrome on the phone and tap **Download the Android app**. The button is only there when your server has the app.
+2. Open the downloaded file. The first time, Android asks whether Chrome may install apps: allow it, go back, and tap **Install**.
+3. Open Enclave and log in with your username and password.
+
+When there is a newer version, a notice appears above your chats. Tap **Download latest version**, then **Install**. The first time, Android asks for the same permission again, this time for Enclave. Your login and chats stay.
+
+> [!IMPORTANT]
+> **The app does not notify you while it is closed yet**, neither for messages nor for calls. If you need that, use Enclave from the browser for now. You can have both on one phone.
+
+Get the app only from your own Enclave address or from the releases of this project on GitHub.
+
 ## Moving from the old Android app
 
-Up to version 6.0 there was also an Android app, installed from an APK file. It is no longer developed. An installed copy keeps working for now, but gets no new features, and newer kinds of messages may not open in it.
+Up to version 6.0 there was a different Android app. It is no longer developed. An installed copy keeps working for now, but gets no new features, and newer kinds of messages may not open in it. The new app does not replace it by itself.
 
-1. Install Enclave from the browser as described above, and log in with the same username and password.
+1. Install the new app or Enclave from the browser, as described above, and log in with the same username and password.
 2. Turn on notifications and send yourself a test.
 3. Uninstall the old app.
 

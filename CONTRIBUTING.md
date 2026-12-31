@@ -46,6 +46,7 @@ monitor.js       Samples for the live monitor, in memory only
 settings.js      Limits the owner can change in the portal
 bugs.js          Problems people report from the app, and the answers
 updates.js       Version check for Settings > About
+apk.js           Keeps the newest Android app and hands it out
 web/src/
   lib/           Encryption, media, gestures, network, animations
   state/         App data, sync, sending, stories, walls, notifications
@@ -55,6 +56,7 @@ web/src/
   admin/         The admin portal, a page of its own
   welcome/       The page for new visitors, also on its own
 public/          What web/ builds into. Not edited by hand
+mobile/          The Android app, in Flutter. It has its own README
 test/            Server tests
 web/test/        Web app tests
 docs/            The guides. The README pictures are made from docs/images/source/
@@ -71,6 +73,7 @@ docs/            The guides. The README pictures are made from docs/images/sourc
 | `npm run check` | `web/` | Checks types |
 | `npm test` | `web/` | Tests the web app |
 | `npm run build` | `web/` | Does both of the above, then rebuilds `public/` |
+| `flutter analyze` and `flutter test` | `mobile/` | Checks and tests the Android app. GitHub does not run these, so run them yourself. See [its README](mobile/README.md#test-it) |
 
 GitHub runs the type check, all tests, a build of the container, a check of the packages and CodeQL on every pull request. `main` takes no direct pushes: every change is a pull request, up to date with `main`, with all checks passed.
 

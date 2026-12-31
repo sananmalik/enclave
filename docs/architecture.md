@@ -61,6 +61,7 @@ flowchart LR
 | What is new for the team: the bell in the portal, and who is notified | `news.js` | When a report, bug, crash, alert or error comes in |
 | Live monitor samples | `monitor.js` | Every 5 seconds, in memory only |
 | Ask GitHub for the newest version | `updates.js` | When someone opens Settings > About, about once an hour at most |
+| Fetch the newest Android app and hand it out | `apk.js` | When someone opens the app, about once an hour at most |
 
 ## Encryption
 
@@ -154,7 +155,7 @@ erDiagram
 
 ## API
 
-JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-code`, `signup`, `login`, `forgot`, `forgot-code`, `reset` and `logout` needs a signed-in session.
+JSON over HTTPS, all under `/api/`. Everything except `info`, `app`, `salt`, `signup-code`, `signup`, `login`, `forgot`, `forgot-code`, `reset` and `logout` needs a signed-in session.
 
 | Area | Requests |
 |---|---|
@@ -170,7 +171,7 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup-co
 | Admin portal | `admin-open`, `admin-close`, `admin`, `admin-live`, `admin-accounts`, `admin-account`, `admin-activity`, `admin-security`, `admin-server-log`, `admin-mails` (one page at a time, with a search), `admin-insights`, `admin-monitor`, `admin-settings`, `admin-export`, `admin-photos`, `block-ip`, `unblock-ip`, `alert-seen`, `news-seen`, `news-choice`, `show-email`, `take-report`, `dismiss`, `admin-reports-done`, `report-again`, `suspend`, `log-out-user`, `remove`, `staff-note`, `staff-note-delete`, `join-mode`, `cancel-invite`, `cancel-invites`, `announce`, `backup-now`, `role`, `hand-over` |
 | Calls | `call-ring`, `call-answer`, `call-signal`, `call-beat`, `call-road`, `call-end`, `call-now` |
 | Group calls | `room-join`, `room-signal`, `room-beat`, `room-road`, `room-ring`, `room-hush`, `room-leave` |
-| Push and version | `push`, `test-notification`, `about` |
+| Push and version | `push`, `test-notification`, `about`, `app` (the newest Android app; the file itself is `/enclave.apk`) |
 
 The admin portal (`/admin`) is a second React app in `web/src/admin`, with its own files (`admin.html`, `admin.js`, `admin.css`). The chat app does not load any of it, and the service worker leaves it out, so nobody downloads it without opening it. Its styles are in `admin/style`, and every colour, for dark and light, is in `tokens.css` there. The graphs are drawn as SVG, without a chart library. PDF and Excel files are made in the browser with jsPDF and write-excel-file, which are only downloaded when someone makes such a file. `admin.js` holds just the start, because the files share code through `admin-portal.js`: a file that imported `admin.js` itself would start the portal a second time. `admin-open` takes the password key again and opens the admin requests for that one login. They close 15 minutes after the last admin request, on `admin-close`, and when the server restarts.
 

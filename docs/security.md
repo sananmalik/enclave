@@ -199,6 +199,7 @@ When you log out, everything in this table that belongs to your account is eithe
 | Usernames that do not exist | A login with such a username is saved without the username, because people sometimes type their password there |
 | Server log | Restarts, backups and errors, for 30 days, without messages or addresses. The owner and admins see it |
 | Version check | When someone opens Settings > About, your server asks GitHub for the list of versions, at most about once an hour. GitHub sees your server's internet address, and nothing about the people who use it. `UPDATE_CHECK=0` turns it off |
+| Android app | When someone opens the app, your server looks on GitHub for a newer one, at most about once an hour, and keeps the file. Phones get it from your server and never contact GitHub. Android installs it only if it is signed with the same key as the app already on the phone, so a server cannot swap in another app |
 
 ## SQL injection
 

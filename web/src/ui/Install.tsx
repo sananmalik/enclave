@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
+import { onAndroid, useAndroidApp } from '../lib/androidApp';
 import { native } from '../lib/local';
 import { useApp } from '../state/store';
 import { Button, Icon, Logo } from './basics';
@@ -37,14 +38,16 @@ export function Install() {
 export function GetApp() {
   const { event, installed } = useInstall();
   const invited = useApp((s) => !!s.inviteCode);
+  const android = useAndroidApp(onAndroid() && !inApp());
   if (inApp()) return null;
   const card = installed ? <div className="get is-done" role="status"><Face name="Enclave is installed" note="Open it from your home screen or apps" /><Icon name="one" /></div>
     : event ? <Button className="get" onClick={() => void ask()}><Face name="Install Enclave" note="Always up to date" /><Icon name="save" /></Button>
     : isApple() ? <div className="get"><Face name="Install Enclave" note={<>In Safari, tap Share, then <b>Add to Home Screen</b></>} /></div>
     : null;
-  if (!card) return null;
+  if (!card && !android) return null;
   return (
     <div id="get-app" className="get-app">
+      {android && <a className="get" href="/enclave.apk" download><Face name="Download the Android app" note={`Version ${android.version}, ${android.size}`} /><Icon name="save" /></a>}
       {card}
       {invited && <p className="hint">After installing, paste your invite link there.</p>}
     </div>

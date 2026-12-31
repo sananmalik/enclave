@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BILAL, Can, canAt, clamp, cord, Face, HINA, Icon, laugh, Logo, OMAR, SARA, still, useBlink, useGaze, useSeen, USMAN, MARYAM } from './bits';
 import { motion } from 'motion/react';
+import { useAndroidApp } from '../lib/androidApp';
 import { Drift, Magnetic, Rise, RISE } from './motion';
 
 const REPO = 'https://github.com/sananmalik/enclave';
@@ -16,15 +17,17 @@ const HOW: Record<System, { name: string; steps: string[] }> = {
 const mine = (): System => (/android/i.test(navigator.userAgent) ? 'android' : /iphone|ipad/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iphone' : 'computer');
 
 export function Get() {
-  const [on, setOn] = useState<System>(mine);
+  const [on, setOn] = useState<System>(mine), app = useAndroidApp(), file = on === 'android' ? app : null;
+  const steps = file ? ['Download the app below and open the file', 'If Android asks, allow your browser to install apps', 'Open Enclave and log in'] : HOW[on].steps;
   return (
     <section className="get-it">
       <Drift set={[[7, '-10%', '-10%', 460, -80], [6, '78%', '30%', 380, 120]]} />
       <Rise className="glass get">
-        <motion.div variants={RISE}><h2>No app store needed</h2><p className="lead">Enclave installs straight from the browser. After that it opens like any other app, with its own icon and notifications.</p></motion.div>
+        <motion.div variants={RISE}><h2>No app store needed</h2><p className="lead">{file ? 'On Android, download the app right here. It tells you when there is a new version.' : 'Enclave installs straight from the browser. After that it opens like any other app, with its own icon and notifications.'}</p></motion.div>
         <motion.div variants={RISE}>
           <div className="tabs" role="group" aria-label="Your device">{(Object.keys(HOW) as System[]).map((id) => <button key={id} type="button" aria-pressed={on === id} onClick={() => setOn(id)}>{on === id && <motion.i layoutId="get-lit" className="tab-lit" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}<span>{HOW[id].name}</span></button>)}</div>
-          <ol key={on}>{HOW[on].steps.map((t) => <li key={t}>{t}</li>)}</ol>
+          <ol key={`${on}${!!file}`}>{steps.map((t) => <li key={t}>{t}</li>)}</ol>
+          {file && <p className="get-file"><a className="go" href="/enclave.apk" download>Download for Android</a><span>Version {file.version}, {file.size}. For Android 8 or newer.</span></p>}
         </motion.div>
       </Rise>
     </section>

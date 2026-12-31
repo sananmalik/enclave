@@ -151,6 +151,7 @@ Everything Enclave can do, by area. For what the server can and cannot see of ea
 ## On every device
 
 - Installs from the browser on Android, iPhone, iPad, Windows, Mac and Linux. See [Phones and computers](devices.md)
+- An Android app of its own, with the same account and the same encryption. It says when there is a newer version and updates itself after you agree
 - Pages follow your finger, and phones that allow it vibrate lightly on a touch
 - Recent chats open without internet, and unsent messages go out when you are back
 - Notifications, with a page that shows what is switched off on this device, a button to fix it, and a test sent by your server
