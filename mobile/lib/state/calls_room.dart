@@ -303,7 +303,7 @@ extension _RoomCalls on Calls {
       unawaited(_relayRoom(h, p));
     } else if (link == Link.failed || link == Link.broken) {
       if (p.troubled == 0) p.troubled = _now();
-      if (link == Link.failed) _mendRoom(h, p);
+      if (p.met || link == Link.failed) _mendRoom(h, p);
     }
     _mates(h);
   }
@@ -327,7 +327,7 @@ extension _RoomCalls on Calls {
       if (!p.met) { if (t - p.began > 9000) _mendRoom(h, p); }
       else if (p.troubled > 0) { if (t - p.troubled > 1800) _mendRoom(h, p); }
       else if ((p.relayed ?? false) && p.first && t - p.roadAt > _freshTime) { _mendRoom(h, p); }
-      else { p.wire.stats().then((all) { if (_alive(h, p)) p.gauge.take(all); }).ignore(); }
+      else { p.wire.stats().then((all) { if (!_alive(h, p)) return; p.gauge.take(all); if (p.gauge.flow.isCut) _mendRoom(h, p); }).ignore(); }
     }
     if (room?.folk.any((f) => f.seat != h.seat && !h.peers.containsKey(f.u) && _relayFor(h, f.u) != null) ?? false) _settle(h); // naya member, jis ki chaabi abhi abhi aayi
     if (_hall != h) return;
