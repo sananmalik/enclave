@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/server.test.js test/injection.test.js test/limits.test.js test/mail.test.js test/logs.test.js test/portal.test.js test/settings.test.js test/calls.test.js test/rooms.test.js test/bugs.test.js test/news.test.js test/reports.test.js test/apk.test.js test/version.test.js"
+    "test": "node --test test/server.test.js test/injection.test.js test/limits.test.js test/mail.test.js test/logs.test.js test/portal.test.js test/settings.test.js test/calls.test.js test/rooms.test.js test/bugs.test.js test/news.test.js test/reports.test.js test/apk.test.js test/version.test.js test/deployment.test.js"
   },
   "dependencies": {
     "libsodium-wrappers-sumo": "^0.9.0",
