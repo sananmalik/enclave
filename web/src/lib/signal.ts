@@ -33,6 +33,16 @@ export interface Effort { tried: number; tries: number }
 export const isDue = (e: Effort, now: number) => now - e.tried >= GAPS[Math.min(e.tries, GAPS.length - 1)]! - 500;
 export function strive(e: Effort, now: number) { e.tries = now - e.tried > CALM ? 0 : e.tries + 1; e.tried = now; }
 
+/** Aane wali awaz: kitne packets, aakhri kab, aur is khamoshi par koshish ho chuki? */
+export interface Flow { got: number; at: number; nudged: boolean }
+const HUSH = 2000;
+/** Awaz ke packets ruk gaye? Chup hone par bhi aate rehte hain, is liye rukna matlab rasta toota. Browser yeh paanch chhe second baad batata hai. Aik khamoshi par aik hi dafa haan: dost ka mic phone ne rok diya ho to rasta baar baar na badle. */
+export function isCut(f: Flow, got: number, now: number) {
+  if (got !== f.got || !got) { Object.assign(f, { got, at: now, nudged: false }); return false; }
+  if (f.nudged || now - f.at < HUSH) return false;
+  return f.nudged = true;
+}
+
 // ---------- relay ki ijazat ----------
 export const FRESH = 44 * 60_000;        // ghante bhar ki hai: us se pehle nayi
 const NEAR = FRESH - 4 * 60_000;         // dono apps ki ghari zara aage peeche hoti hai: aik nayi le to doosri bhi le

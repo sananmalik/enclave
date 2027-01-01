@@ -26,11 +26,12 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
   const ring = (c) => ({ type: 'call', what: 'ring', id: c.id, chat: c.chat, from: c.by, ...c.word, left: Math.max(0, c.at + RING - now()) });
 
   const roads = createRoads({ relay, now, wait }); // ijazat ghanti ke sath hi mangwa lete hain, taake jawab dete hi tayar ho
-  /** Jitni der ijazat thi utni der gino. */
+  /** Jitni der ijazat thi utni der gino. Ghanti ke dauran di ho to wahin se. */
   const count = (c) => {
-    if (!c.on || !c.roads.length) return;
+    const from = c.counted || c.given || c.on;
+    if (!from || !c.roads.length) return;
     const t = now();
-    relay.spent((t - (c.counted ?? c.on)) / 1000, [c.by, c.to]);
+    relay.spent((t - from) / 1000, c.on ? [c.by, c.to] : [c.by]); // sirf ghanti baji: jise bulaya us ke khate mein nahi
     c.counted = t;
   };
   /** App batati hai ke awaz relay se gayi ya seedhi. Aik dafa bhi relay lagi to relay wali call. */
@@ -96,7 +97,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       if (mine && mine === theirs && mine.by === to && !mine.on) fail(409, 'calling_you', { id: mine.id }); // dono ne aik sath dabaya
       if (mine || away(me)) fail(409, 'in_call');
       if (theirs || away(to)) fail(409, 'busy');
-      const c = { id, chat, by: me, to, at: now(), word, on: 0, seats: { [me]: seat }, heard: {}, mail: { [me]: [], [to]: [] }, n: 0, roads: [], over: false, nudged: 0, relayed: null };
+      const c = { id, chat, by: me, to, at: now(), word, on: 0, seats: { [me]: seat }, heard: {}, mail: { [me]: [], [to]: [] }, n: 0, roads: [], over: false, nudged: 0, relayed: null, given: 0, saying: null };
       calls.set(id, c);
       at.set(me, c);
       at.set(to, c);
@@ -115,17 +116,22 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
         c.seats[me] = seat;
         c.heard = { [c.by]: c.on, [me]: c.on };
         push(me, { type: 'call', what: 'taken', id, seat });
-        const road = await roads.of(c);
-        if (c.over) fail(404, 'call_over');
-        const said = { type: 'call', what: 'answer', id, n: ++c.n, road };
-        c.mail[c.by].push({ at: now(), said });
-        push(c.by, said);
+        c.saying = roads.of(c).then((road) => {
+          c.saying = null;
+          if (c.over) return;
+          const said = { type: 'call', what: 'answer', id, n: ++c.n, road };
+          c.mail[c.by].push({ at: now(), said });
+          push(c.by, said);
+        });
         changed();
       }
+      await c.saying;
+      if (c.over) fail(404, 'call_over');
       return { road: await roads.of(c) };
     },
     signal(me, body) {
       const c = seated(me, body);
+      if (c.saying) return c.saying.then(() => this.signal(me, body)); // app jawab ke sath hi offer bhej deti hai: bulane wale ko pehle jawab mile
       const to = other(c, me);
       const word = seal(body, to);
       if (word.box.length > MAX_SIGNAL) fail(413, 'too_big');
@@ -138,9 +144,16 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       return { ok: true };
     },
     beat(me, body) { const c = seated(me, body); c.heard[me] = now(); heardWay(c, body); return { ok: true }; },
-    /** Rasta dobara banana ho, ya ijazat purani ho gayi ho. */
+    /** Rasta dobara banana ho, ya ijazat purani ho gayi ho. Ghanti ke dauran bhi: dono apps apna rasta tayar rakhti hain, taake uthate hi jur jayein. */
     async road(me, body) {
-      const c = seated(me, body);
+      const c = mineOf(me, body.id);
+      if (!c.on && (me === c.to || c.seats[me] === body.seat)) {
+        const road = await roads.of(c);
+        if (c.over) fail(404, 'call_over');
+        if (road.relay) c.given ||= now();
+        return { road };
+      }
+      seated(me, body);
       if (roads.old(c)) { count(c); roads.open(c, c.by, c.to); }
       return { road: await roads.of(c) };
     },

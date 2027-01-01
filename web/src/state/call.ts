@@ -9,7 +9,7 @@ import * as crypt from '../lib/crypto';
 import { hideAddress } from '../lib/local';
 import { line } from '../lib/line';
 import { stopPlayer } from '../lib/media';
-import { askLater, FRESH, heat, isDue, isMine, isRough, needsRoad, stillRough, strive, type Tally } from '../lib/signal';
+import { askLater, FRESH, heat, isCut, isDue, isMine, isRough, needsRoad, stillRough, strive, type Flow, type Tally } from '../lib/signal';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText } from '../lib/net';
 import { sound, tune, type Tune } from '../lib/tones';
@@ -19,8 +19,8 @@ import { sendCall } from './outbox';
 import { dropRecording, finishRecording, pauseRecording, record, useMeter } from './recorder';
 import { blockedBy, directId, isOwn, peerOf, personName } from './select';
 import { get, myself, useApp } from './store';
-import { say } from './sync';
-import { awake, canCall, hear, isRelayed, level, localNetwork, nap, napped, noMic, openMic, ringOnce, ringTone, shut, speakThrough, statsOf, thin, type Ear } from './voice';
+import { roadOpen, say } from './sync';
+import { awake, canCall, hear, isRelayed, level, localNetwork, nap, napped, noMic, openMic, ringOnce, ringTone, shut, speakThrough, statsOf, mayListen, thin, type Ear } from './voice';
 
 /** calling: ghanti bhej rahe hain. ringing: wahan baj rahi hai. joining: utha li, jur rahe hain. again: rasta toota, dobara. */
 export type Stage = 'calling' | 'ringing' | 'incoming' | 'joining' | 'on' | 'again' | 'over';
@@ -67,6 +67,7 @@ interface Wire {
   mouth: Ear | null;         // meri awaz ka
   last: number;              // server ka aakhri suna hua number
   turn: number;              // kaun sa offer: purane ka jawab naye par na lage
+  mic: Promise<unknown>;     // mic khul raha hai
   jobs: Promise<unknown>; posts: Promise<unknown>; // aayi hui aur jane wali baatein, apni tarteeb se
   found: RTCIceCandidateInit[]; early: RTCIceCandidateInit[];
   finding: number;
@@ -75,7 +76,7 @@ interface Wire {
   beat: number; troubled: number; tried: number; tries: number; roadAt: number; began: number;
   relay: boolean;            // relay ki ijazat mili hai
   relayed: boolean | null;   // null: abhi pata nahi. Server isay sirf ginta hai
-  tally: Tally | null; checked: number; hot: number; rough: boolean; // awaz kitni kat rahi hai
+  flow: Flow; tally: Tally | null; checked: number; hot: number; rough: boolean; // awaz kitni kat rahi hai
   best: number; asking: boolean; mine: boolean;     // server tak ka sab se tez jawab, aur kya masla mere internet ka hai
   theirs: number;                                   // dost ki app ne kab bataya ke us ka internet kamzor hai. 0: theek
   advised: boolean;
@@ -93,8 +94,8 @@ function open(id: string, chat: string, who: string, out: boolean): Wire {
   const audio = new Audio();
   audio.autoplay = true;
   const w: Wire = {
-    id, seat: crypt.randomId(), chat, who, out, rang: !out, stream: null, pc: null, side: null, audio, ear: null, mouth: null, last: 0, turn: 0, jobs: Promise.resolve(), posts: Promise.resolve(),
-    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, tries: 0, roadAt: 0, began: Date.now(), relay: false, relayed: null, tally: null, checked: 0, hot: 0, rough: false, best: Infinity, asking: false, mine: false, theirs: 0, advised: false,
+    id, seat: crypt.randomId(), chat, who, out, rang: !out, stream: null, pc: null, side: null, audio, ear: null, mouth: null, last: 0, turn: 0, mic: Promise.resolve(), jobs: Promise.resolve(), posts: Promise.resolve(),
+    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, tries: 0, roadAt: 0, began: Date.now(), relay: false, relayed: null, flow: { got: 0, at: 0, nudged: false }, tally: null, checked: 0, hot: 0, rough: false, best: Infinity, asking: false, mine: false, theirs: 0, advised: false,
   };
   wire = w;
   line.busy = true;
@@ -181,7 +182,11 @@ export async function startCall(chatId: string) {
   dropRecording();
   stopPlayer();
   const w = open(crypt.randomId(), chatId, peerOf(s, chat), true);
-  try { if (!await listen(w)) return; } catch (e) { noMic(e); return void finish(w, 'quiet'); }
+  // Ijazat pehle se ho to ghanti mic ke khulne ka intezar nahi karti: kuch phones par us mein do second lagte hain.
+  const mic = listen(w).catch((e: unknown) => { if (wire === w) { noMic(e); if (w.rang) void tell(w, 'cancelled'); finish(w, 'quiet'); } return false; });
+  w.mic = mic;
+  if (!await mayListen() && !await mic) return;
+  if (wire !== w) return;
   try {
     const { there } = await api<{ there: boolean }>('call-ring', { chat: chatId, id: w.id, seat: w.seat, ...seal(w, { kind: 'ring' }, w.id) });
     w.rang = true;
@@ -189,6 +194,7 @@ export async function startCall(chatId: string) {
     if (nowCall()?.stage !== 'calling') return; // jawab is se pehle aa chuka
     patch(w, { stage: there ? 'ringing' : 'calling' });
     sing(w, 'back');
+    void prepare(w);
   } catch (e) {
     if (wire !== w) return;
     const code = codeOf(e);
@@ -235,6 +241,7 @@ function rang(e: Extract<CallEvent, { what: 'ring' }>) {
   if (wire) { if (wire.out && !wire.rang && wire.who === e.from) crossing = e; return; }
   const w = open(e.id, e.chat, e.from, false);
   w.began = Date.now() - 45_000 + e.left;
+  void prepare(w);
   void notifyBrowser('call', personName(s, e.from), 'Incoming voice call').then((shown) => { if (shown) say({ got: `call:${e.id}` }); });
   ringOnce(() => wire === w && nowCall()?.stage === 'incoming', (stop) => { w.hush(); w.hush = stop; });
 }
@@ -259,12 +266,23 @@ export async function answer() {
   dropRecording();
   stopPlayer();
   patch(w, { stage: 'joining' });
-  try { if (!w.stream && !await listen(w)) return; } catch (e) { noMic(e); return hangUp(); }
+  const deaf = (e: unknown) => { if (wire === w) { noMic(e); hangUp(); } };
+  const tellServer = () => api<{ road: Road }>('call-answer', { id: w.id, seat: w.seat });
   try {
-    const { road } = await api<{ road: Road }>('call-answer', { id: w.id, seat: w.seat });
+    // Rasta tayar hai: mic, jawab aur offer aik sath. Aik ke baad aik karte to har qadam server ka poora chakkar leta.
+    if (isReady(w) && roadOpen() && (w.stream || await mayListen())) {
+      if (wire !== w) return;
+      if (!w.stream) listen(w).catch(deaf);
+      const said = tellServer(); // pehle yeh nikalta hai, offer is ke peeche
+      w.began = Date.now();
+      await Promise.all([said, offer(w)]);
+      return;
+    }
+    try { if (!w.stream && !await listen(w)) return; } catch (e) { return deaf(e); }
+    const { road } = await tellServer();
     if (wire !== w) return;
     w.began = Date.now();
-    if (build(w, road)) await offer(w);
+    if (isReady(w, road) || build(w, road)) await offer(w);
   } catch (e) {
     if (wire !== w) return;
     finish(w, 'quiet', codeOf(e) === 'offline' ? 'No internet connection' : 'This call is over');
@@ -273,8 +291,25 @@ export async function answer() {
 
 // ---------- rasta ----------
 const relayOnly = (road: Road) => hideAddress.get() && road.relay;
-const setup = (road: Road): RTCConfiguration => ({ iceServers: road.servers, iceTransportPolicy: relayOnly(road) ? 'relay' : 'all', bundlePolicy: 'max-bundle' });
+const setup = (road: Road): RTCConfiguration => ({ iceServers: road.servers, iceTransportPolicy: relayOnly(road) ? 'relay' : 'all', bundlePolicy: 'max-bundle', iceCandidatePoolSize: 1 }); // 1: pate offer ka intezar nahi karte, pehle se dhoondh liye jate hain
+/** Ghanti ke dauran apna rasta tayar: relay se ijazat aur apne pate. Dost ko in mein se kuch nahi jata jab tak call uthayi na jaye. */
+async function prepare(w: Wire) {
+  const [got] = await Promise.all([api<{ road: Road }>('call-road', { id: w.id, seat: w.seat }).catch(() => null), w.mic]); // purana server mana karta hai: tab sab kuch uthane ke baad
+  if (!got || wire !== w || w.pc || !isRinging()) return;
+  if (got.road.relay || !(hideAddress.get() || get().server.relay)) build(w, got.road);
+}
+const isRinging = () => ['calling', 'ringing', 'incoming'].includes(nowCall()?.stage ?? '');
+/** Ghanti wala rasta ab bhi kaam ka hai? road: jawab ke sath aayi ijazat. */
+const isReady = (w: Wire, road?: Road) => !!w.pc && (w.relay || !(road?.relay ?? get().server.relay));
+/** Ghanti ke dauran network badla: tayar rasta purane network ka hai. */
+function scrap(w: Wire) {
+  const { pc } = w;
+  w.pc = w.side = null;
+  w.found.length = 0;
+  if (pc) { pc.onconnectionstatechange = pc.onicecandidate = pc.ontrack = null; pc.close(); }
+}
 function build(w: Wire, road: Road) {
+  scrap(w);
   if (hideAddress.get() && !road.relay) { // chhupana maanga hai: chup chaap seedha nahi jorte
     void tell(w, 'failed');
     finish(w, 'failed', 'The relay is off right now, and you hide your internet address in calls');
@@ -282,7 +317,8 @@ function build(w: Wire, road: Road) {
   }
   const pc = w.pc = new RTCPeerConnection(setup(road));
   Object.assign(w, { roadAt: Date.now(), relay: road.relay });
-  for (const t of w.stream!.getTracks()) pc.addTrack(t, w.stream!);
+  const mic = w.stream?.getAudioTracks()[0];
+  if (mic) pc.addTrack(mic, w.stream!); else pc.addTransceiver('audio'); // mic abhi band hai: uthane par isi jagah lagta hai (listen)
   const side = w.side = pc.createDataChannel('side', { negotiated: true, id: 0 });
   side.onopen = () => { if (nowCall()?.muted) whisper(w, { mute: true }); };
   side.onmessage = ({ data }) => {
@@ -318,7 +354,7 @@ function turned(w: Wire, state: RTCPeerConnectionState) {
     void relayUsed(w);
   } else if (state === 'failed' || state === 'disconnected') {
     w.troubled ||= Date.now();
-    if (state === 'failed') mend(w);
+    mend(w);
   }
 }
 async function relayUsed(w: Wire) {
@@ -342,18 +378,27 @@ function post(w: Wire, word: Word) {
     }
   }).catch((e: unknown) => { console.error(e); });
 }
+/** Jo pate pehle se tayar hain woh offer ya jawab ke sath hi jayein: alag jate to server ka aik chakkar aur lagta. */
+async function handful(w: Wire) {
+  await new Promise((go) => { setTimeout(go, 30); });
+  clearTimeout(w.finding);
+  w.finding = 0;
+  return w.found.splice(0);
+}
 async function offer(w: Wire) {
   const pc = w.pc!;
   w.tried = Date.now();
   await pc.setLocalDescription(await pc.createOffer({ iceRestart: w.turn > 0 }));
-  post(w, { sdp: { type: 'offer', sdp: pc.localDescription!.sdp }, turn: ++w.turn });
+  const ice = await handful(w);
+  if (wire === w && w.pc === pc) post(w, { sdp: { type: 'offer', sdp: pc.localDescription!.sdp }, turn: ++w.turn, ice });
 }
 async function take(w: Wire, e: Extract<CallEvent, { n: number }>) {
   if (e.what === 'answer') {
     sing(w, null);
     patch(w, { stage: 'joining' });
     w.began = Date.now();
-    build(w, e.road);
+    await w.mic; // bulane wale ka rasta mic ke baghair bane to us ki awaz dost tak nahi jati: aaya hua offer khali jagah ko nahi chherta
+    if (wire === w && !isReady(w, e.road)) build(w, e.road);
     return;
   }
   const c = crypt.unseal(e, { from: w.who, chat: w.chat }, get().people.get(w.who)!.shared) as (Word & { kind?: string; call?: string }) | null;
@@ -364,7 +409,8 @@ async function take(w: Wire, e: Extract<CallEvent, { n: number }>) {
       await freshen(w);
       await pc.setRemoteDescription({ type: 'offer', sdp: c.sdp.sdp });
       await pc.setLocalDescription(await pc.createAnswer());
-      post(w, { sdp: { type: 'answer', sdp: pc.localDescription!.sdp }, turn: c.turn });
+      const ice = await handful(w);
+      if (w.pc === pc) post(w, { sdp: { type: 'answer', sdp: pc.localDescription!.sdp }, turn: c.turn, ice });
     } else if (c.sdp.type === 'answer' && !w.out && c.turn === w.turn && pc.signalingState === 'have-local-offer') await pc.setRemoteDescription({ type: 'answer', sdp: c.sdp.sdp });
   }
   if (Array.isArray(c.ice)) w.early.push(...c.ice);
@@ -447,6 +493,7 @@ async function check(w: Wire) {
       if (r.type === 'inbound-rtp') Object.assign(now, { lost: n('packetsLost'), got: n('packetsReceived'), gaps: n('concealedSamples') - n('silentConcealedSamples'), heard: n('totalSamplesReceived') });
       if (r.type === 'remote-inbound-rtp') Object.assign(way, { out: n('fractionLost'), trip: n('roundTripTime') });
     });
+    if (isCut(w.flow, now.got, Date.now())) mend(w);
     const was = w.tally;
     if (was && now.got - was.got < 60 && now.got >= was.got && Date.now() - w.checked < 2000) return; // do second ka hissa
     w.tally = now;
@@ -562,7 +609,7 @@ export function dropCall() {
 const talking = () => !!wire && !!nowCall()?.since;
 export function watchCalls() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) napped(); else awake(talking); });
-  const moved = () => setTimeout(() => { const w = wire; if (w && nowCall()?.since) { w.tried = 0; w.troubled ||= Date.now(); mend(w); void settle(w); } }, 400);
+  const moved = () => setTimeout(() => { const w = wire; if (w?.pc && isRinging()) { scrap(w); void prepare(w); } if (w && nowCall()?.since) { w.tried = 0; w.troubled ||= Date.now(); mend(w); void settle(w); } }, 400);
   addEventListener('online', moved);
   const { connection } = navigator as { connection?: EventTarget & { type?: string } };
   let kind = connection?.type;

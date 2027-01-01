@@ -48,8 +48,11 @@ void main() {
     ali.calls.start(chat(ali, 'sara'));
     await until(() => at(ali) == Stage.ringing && at(sara) == Stage.incoming, 'ghanti');
     expect((sounds[sara]!.last, sounds[ali]!.last, sounds[sara]!.opened), (Tone.ring, Tone.back, false), reason: 'uthane se pehle mic band');
-    expect(sounds[ali]!.wires.length + sounds[sara]!.wires.length, 0, reason: 'uthane se pehle kisi ka pata nahi jata');
+    await until(() => sounds[ali]!.wires.length == 1 && sounds[sara]!.wires.length == 1, 'dono ka rasta ghanti mein hi tayar');
+    expect([for (final s in [ali, sara]) (wireOf(s).offers, wireOf(s).reached.length, wireOf(s).other)], [(0, 0, null), (0, 0, null)], reason: 'uthane se pehle kisi ka pata nahi jata');
+    final ready = (wireOf(ali), wireOf(sara));
     await sara.calls.answer();
+    expect((wireOf(ali), wireOf(sara)), ready, reason: 'wohi tayar rasta kaam aaya');
     await joined();
     await until(() => wireOf(ali).reached.isNotEmpty && wireOf(sara).reached.isNotEmpty, 'pate dono taraf');
     expect((wireOf(sara).offers, wireOf(ali).offers), (1, 0), reason: 'offer hamesha jawab dene wala bhejta hai');
@@ -141,6 +144,30 @@ void main() {
     await until(() => at(ali) == Stage.on && at(sara) == Stage.on, 'baat');
     ali.calls.hangUp();
     await until(() => at(sara) == Stage.over, 'khatam');
+  });
+
+  test('foran uthayi: rasta tayar na ho to bhi call lagti hai, aur mic na mile to band', () async {
+    ali.calls.start(chat(ali, 'sara'));
+    await until(() => at(sara) == Stage.incoming, 'ghanti');
+    await sara.calls.answer();
+    await joined();
+    expect([for (final s in [ali, sara]) sounds[s]!.opened], [true, true]);
+    ali.calls.hangUp();
+    await until(() => at(sara) == Stage.over, 'khatam');
+    await calm();
+    final before = sounds[sara]!.wires.length;
+    ali.calls.start(chat(ali, 'sara'));
+    await until(() => at(sara) == Stage.incoming && sounds[sara]!.wires.length > before, 'rasta tayar');
+    sounds[sara]!.may = false;
+    await sara.calls.answer();
+    await until(() => !sara.calls.busy && at(ali) == Stage.over, 'dono band');
+    sounds[sara]!.may = true;
+  });
+
+  test('awaz ke packets rukna: aik khamoshi par aik hi dafa', () {
+    final f = Flow(), seen = <int>[];
+    for (final (i, got) in [0, 0, 50, 100, 100, 100, 100, 100, 150, 150, 150].indexed) { f.see(got.toDouble(), i * 1000); if (f.isCut) seen.add(i); }
+    expect(seen, [5, 10]); // web/test/signal.test.ts jaisa
   });
 
   test('har koshish pehli se zyada waqt paati hai, aur relay ki ijazat waqt se pehle nayi', () {

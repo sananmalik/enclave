@@ -320,6 +320,26 @@ test('shuru mein relay na mila to app baad mein maang kar le sakti hai', async (
   assert.equal(cloud.n, n + 1);
   r.calls.stop();
 });
+test('ghanti ke dauran rasta tayar: ijazat sirf un do ko, aur us waqt ka hisaab bhi', async () => {
+  const r = rig();
+  const c = r.ring('ali', 'sara');
+  assert.equal((await r.calls.road('ali', c)).road.relay, true);
+  assert.equal((await r.calls.road('sara', { id: c.id, seat: b(16) })).road.relay, true);
+  await assert.rejects(async () => r.calls.road('ali', { id: c.id, seat: b(16) }), /call_over/); // bulane wale ki doosri tab
+  await assert.rejects(async () => r.calls.road('omar', c), /call_over/);
+  const was = r.relay.state().used;
+  r.pass(10_000);
+  r.calls.end('ali', { ...c, why: 'cancelled' });
+  assert.equal(r.relay.state().used - was, 10 * VOICE);
+  r.calls.stop();
+});
+test('jawab ke foran peeche bheja hua offer jawab se pehle nahi pohanchta', async () => {
+  const r = rig();
+  const c = r.ring('ali', 'sara'), seat = b(16);
+  await Promise.all([r.calls.answer('sara', { id: c.id, seat }), r.calls.signal('sara', { id: c.id, seat, cid: b(16) })]);
+  assert.deepEqual(r.said.filter(([u, m]) => u === 'ali' && m.n).map(([, m]) => [m.what, m.n]), [['answer', 1], ['signal', 2]]);
+  r.calls.stop();
+});
 test('lambi call jis ka rasta baar baar toota: raste ki baat kabhi band nahi hoti, aur purani yaad nahi rehti', async () => {
   const r = rig();
   const c = await r.talk('ali', 'sara');

@@ -56,6 +56,8 @@ class FakeSound extends Sound {
   @override
   Future<bool> open(String title) async { if (may) opened = true; return may; }
   @override
+  Future<bool> allowed() async => may;
+  @override
   Wire wire(List<Json> servers, {required bool relay}) { final w = FakeWire(this, servers, relay); wires.add(w); return w; }
   @override
   void mute(bool on) => muted = on;

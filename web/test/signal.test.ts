@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askLater, FRESH, heat, isDue, isMine, isRough, needsRoad, stillRough, strive, type Tally } from '../src/lib/signal';
+import { askLater, FRESH, heat, isCut, isDue, isMine, isRough, needsRoad, stillRough, strive, type Tally } from '../src/lib/signal';
 import { callsOf } from '../src/lib/talks';
 import type { Chat } from '../src/types';
 
@@ -39,6 +39,11 @@ describe('toota rasta dobara jorna', () => {
     expect(at).toEqual([0, 4500, 12_000, 23_500, 38_000]);
     strive(e, 200_000);
     expect([e.tries, isDue(e, 204_000), isDue(e, 204_500)]).toEqual([0, false, true]);
+  });
+  it('awaz ke packets rukein to do second mein pata chalta hai, aik khamoshi par aik hi dafa', () => {
+    const f = { got: 0, at: 0, nudged: false };
+    const seen = [0, 0, 50, 100, 100, 100, 100, 100, 150, 150, 150].map((got, i) => isCut(f, got, i * 1000));
+    expect(seen.map((x, i) => (x ? i : 0)).filter(Boolean)).toEqual([5, 10]); // shuru mein kuch na aana toota hua nahi
   });
   it('relay ki ijazat: aik app 44 minute par le to doosri bhi le, aur na mili ho to har dafa maange', () => {
     expect([39, 43.9, 44].map((m) => needsRoad(0, true, true, m * 60_000))).toEqual([false, true, true]);

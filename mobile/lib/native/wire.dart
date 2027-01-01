@@ -44,6 +44,9 @@ abstract class Sound {
   void Function()? onMoved; // Wi-Fi se mobile data, ya wapas
   /// Ijazat maangna aur mic kholna. false: ijazat nahi mili.
   Future<bool> open(String title);
+  /// Sirf ijazat: pehle se ho to foran jawab, warna phone poochta hai.
+  Future<bool> allowed();
+  /// Mic abhi na khula ho to us ki jagah khali rehti hai, aur [open] khud bhar deta hai. Aisa rasta sirf offer bhejne wale ka ho sakta hai.
   Wire wire(List<Json> servers, {required bool relay});
   void mute(bool on);
   /// who: app peeche ho to notification par. id: ghanti isi call ki hai, taake band app wali ghanti ke sath do dafa na baje.
@@ -61,6 +64,7 @@ class PhoneSound extends Sound {
   static const _to = MethodChannel('enclave/call');
   rtc.MediaStream? _mic;
   var _muted = false;
+  final _mute = <_PhoneWire>[]; // jin raston ko abhi mic nahi mila
   void _do(String what, [Map<String, Object?>? how]) => unawaited(_to.invokeMethod<void>(what, how).then((_) {}, onError: (_) {}));
 
   Future<void> _heard(MethodCall call) async {
@@ -74,18 +78,23 @@ class PhoneSound extends Sound {
   }
 
   @override
+  Future<bool> allowed() async => await Phone.mic(call: true) != 'no';
+  @override
   Future<bool> open(String title) async {
-    if (await Phone.mic(call: true) == 'no') return false;
+    if (!await allowed()) return false;
     await _to.invokeMethod<void>('begin', {'title': title}); // pehle phone ko "call" par lao: mic isi tarteeb se khulta hai
     final old = _mic;
     if (old != null) await old.dispose();
     _mic = await rtc.navigator.mediaDevices.getUserMedia({'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true}, 'video': false});
     mute(_muted);
+    final late = [..._mute];
+    _mute.clear();
+    for (final w in late) { await w.hear(_mic!); }
     return true;
   }
 
   @override
-  Wire wire(List<Json> servers, {required bool relay}) => _PhoneWire(_mic!, servers, relay);
+  Wire wire(List<Json> servers, {required bool relay}) { final w = _PhoneWire(_mic, servers, relay); if (_mic == null) _mute.add(w); return w; }
   @override
   void mute(bool on) { _muted = on; for (final t in _mic?.getAudioTracks() ?? const <rtc.MediaStreamTrack>[]) { t.enabled = !on; } }
   @override
@@ -99,7 +108,7 @@ class PhoneSound extends Sound {
   @override
   Future<void> shut() async {
     final mic = _mic;
-    _mic = null; _muted = false;
+    _mic = null; _muted = false; _mute.clear();
     _do('end');
     if (mic == null) return;
     for (final t in mic.getTracks()) { await t.stop(); }
@@ -108,13 +117,14 @@ class PhoneSound extends Sound {
 }
 
 class _PhoneWire extends Wire {
-  _PhoneWire(rtc.MediaStream mic, List<Json> servers, bool relay) { _ready = _build(mic, servers, relay); _ready.ignore(); }
+  _PhoneWire(rtc.MediaStream? mic, List<Json> servers, bool relay) { _ready = _build(mic, servers, relay); _ready.ignore(); }
   late final Future<rtc.RTCPeerConnection> _ready;
   rtc.RTCDataChannel? _side;
+  rtc.RTCRtpTransceiver? _seat; // mic ki khali jagah
   var _over = false;
-  static Map<String, dynamic> _setup(List<Json> servers, bool relay) => {'iceServers': servers, 'iceTransportPolicy': relay ? 'relay' : 'all', 'bundlePolicy': 'max-bundle', 'sdpSemantics': 'unified-plan'};
+  static Map<String, dynamic> _setup(List<Json> servers, bool relay) => {'iceServers': servers, 'iceTransportPolicy': relay ? 'relay' : 'all', 'bundlePolicy': 'max-bundle', 'sdpSemantics': 'unified-plan', 'iceCandidatePoolSize': 1}; // 1: pate offer ka intezar nahi karte, pehle se dhoondh liye jate hain
 
-  Future<rtc.RTCPeerConnection> _build(rtc.MediaStream mic, List<Json> servers, bool relay) async {
+  Future<rtc.RTCPeerConnection> _build(rtc.MediaStream? mic, List<Json> servers, bool relay) async {
     final pc = await rtc.createPeerConnection(_setup(servers, relay));
     pc.onIceCandidate = (c) { if (c.candidate?.isNotEmpty ?? false) onIce?.call({'candidate': c.candidate, 'sdpMid': c.sdpMid, 'sdpMLineIndex': c.sdpMLineIndex}); };
     pc.onConnectionState = (s) {
@@ -126,7 +136,8 @@ class _PhoneWire extends Wire {
       link = to;
       onLink?.call(to);
     };
-    for (final t in mic.getAudioTracks()) { await pc.addTrack(t, mic); }
+    if (mic == null) { _seat = await pc.addTransceiver(kind: rtc.RTCRtpMediaType.RTCRtpMediaTypeAudio, init: rtc.RTCRtpTransceiverInit(direction: rtc.TransceiverDirection.SendRecv)); }
+    else { for (final t in mic.getAudioTracks()) { await pc.addTrack(t, mic); } }
     final side = _side = await pc.createDataChannel('side', rtc.RTCDataChannelInit()..negotiated = true..id = 0);
     side.onDataChannelState = (s) { if (s == rtc.RTCDataChannelState.RTCDataChannelOpen) onOpen?.call(); };
     side.onMessage = (m) {
@@ -135,6 +146,8 @@ class _PhoneWire extends Wire {
     };
     return pc;
   }
+
+  Future<void> hear(rtc.MediaStream mic) async { try { await _ready; if (!_over) await _seat?.sender.replaceTrack(mic.getAudioTracks().first); } catch (_) { /* rasta band */ } }
 
   // Bina is ke package video ki lakeer bhi maangta hai.
   static Map<String, dynamic> _only({bool again = false}) => {'mandatory': {'OfferToReceiveAudio': true, 'OfferToReceiveVideo': false, if (again) 'IceRestart': true}, 'optional': const <dynamic>[]};

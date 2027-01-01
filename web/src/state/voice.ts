@@ -7,6 +7,8 @@ import { sound, tune } from '../lib/tones';
 const VOICE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 export const openMic = (deviceId?: string) => navigator.mediaDevices.getUserMedia({ audio: { ...VOICE, ...(deviceId && { deviceId: { exact: deviceId } }) } });
 export const noMic = (e: unknown) => toast((e as Error)?.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Microphone access is blocked. Allow it in your phone or browser settings.');
+/** Mic ki ijazat pehle se hai? Warna browser poochega, aur us jawab se pehle call uthani nahi chahiye. */
+export const mayListen = async () => (await navigator.permissions?.query({ name: 'microphone' as PermissionName }).catch(() => null))?.state === 'granted';
 export const shut = (stream: MediaStream | null) => { for (const t of stream?.getTracks() ?? []) { t.onended = null; t.stop(); } };
 export const speakThrough = (audio: HTMLAudioElement, id: string) => (audio as HTMLAudioElement & { setSinkId(id: string): Promise<void> }).setSinkId(id);
 export const canCall = () => 'RTCPeerConnection' in window && !!navigator.mediaDevices?.getUserMedia;

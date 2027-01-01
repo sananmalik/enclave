@@ -11,7 +11,7 @@ import { hideAddress } from '../lib/local';
 import { stopPlayer } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf } from '../lib/net';
-import { askLater, FRESH, heat, isDue, isRough, needsRoad, stillRough, strive, type Tally } from '../lib/signal';
+import { askLater, FRESH, heat, isCut, isDue, isRough, needsRoad, stillRough, strive, type Flow, type Tally } from '../lib/signal';
 import { sound, tune } from '../lib/tones';
 import type { Road, RoomSignal, RoomState } from '../types';
 import { crowd, gears, leaveCall, nowCall, shrink, useCall, type Call, type Crowd, type Mate } from './call';
@@ -45,7 +45,7 @@ interface Peer {
   turn: number; posts: Promise<unknown>; jobs: Promise<unknown>;
   found: RTCIceCandidateInit[]; early: RTCIceCandidateInit[]; finding: number;
   met: boolean; began: number; troubled: number; tried: number; tries: number; roadAt: number;
-  hushed: boolean; relayed: boolean | null; tally: Tally | null; checked: number; hot: number; rough: boolean;
+  hushed: boolean; relayed: boolean | null; flow: Flow; tally: Tally | null; checked: number; hot: number; rough: boolean;
 }
 interface Hall {
   chat: string; id: string; seat: string;
@@ -252,7 +252,7 @@ function meet(h: Hall, { u: who, seat }: { u: string; seat: string }, first: boo
   const side = pc.createDataChannel('side', { negotiated: true, id: 0 });
   const p: Peer = {
     who, seat, first, key: crypt.randomId(), their: '', left: false, last: 0, pc, side, audio, ear: null, turn: 0, posts: Promise.resolve(), jobs: Promise.resolve(), found: [], early: [], finding: 0,
-    met: false, began: Date.now(), troubled: 0, tried: Date.now(), tries: 0, roadAt: h.roadAt, hushed: false, relayed: null, tally: null, checked: 0, hot: 0, rough: false,
+    met: false, began: Date.now(), troubled: 0, tried: Date.now(), tries: 0, roadAt: h.roadAt, hushed: false, relayed: null, flow: { got: 0, at: 0, nudged: false }, tally: null, checked: 0, hot: 0, rough: false,
   };
   h.peers.set(who, p);
   for (const t of h.stream!.getTracks()) pc.addTrack(t, h.stream!);
@@ -413,7 +413,7 @@ function turned(h: Hall, p: Peer, state: RTCPeerConnectionState) {
     void relayed(h, p);
   } else if (state === 'failed' || state === 'disconnected') {
     p.troubled ||= Date.now();
-    if (state === 'failed') mend(h, p);
+    if (p.met || state === 'failed') mend(h, p);
   }
   mates(h);
 }
@@ -463,6 +463,7 @@ async function check(h: Hall, p: Peer) {
     if (r.type === 'inbound-rtp') Object.assign(now, { lost: n('packetsLost'), got: n('packetsReceived'), gaps: n('concealedSamples') - n('silentConcealedSamples'), heard: n('totalSamplesReceived') });
     if (r.type === 'remote-inbound-rtp') Object.assign(way, { out: n('fractionLost'), trip: n('roundTripTime') });
   }
+  if (isCut(p.flow, now.got, Date.now())) mend(h, p);
   const was = p.tally;
   if (was && now.got >= was.got && now.got - was.got < 60 && Date.now() - p.checked < 2000) return;
   p.tally = now;

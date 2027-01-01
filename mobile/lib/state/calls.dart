@@ -107,9 +107,20 @@ bool isMine(List<double> trips, double best) {
   return mid > best * 2 + 150 || trips.reduce(max) > best * 2 + 600;
 }
 
+/// Aane wali awaz ke packets ruk gaye? Chup hone par bhi aate rehte hain, is liye rukna matlab rasta toota. Phone khud yeh paanch chhe second baad batata hai.
+class Flow {
+  var _got = 0.0, _at = 0, _nudged = false, _cut = false;
+  void see(double got, int now) {
+    if (got != _got || got == 0) { _got = got; _at = now; _nudged = false; return; }
+    if (!_nudged && now - _at >= 2000) _nudged = _cut = true;
+  }
+  /// Aik khamoshi par aik hi dafa haan: dost ka mic phone ne rok diya ho to rasta baar baar na badle.
+  bool get isCut { final was = _cut; _cut = false; return was; }
+}
 /// Naap aik raste ka: ab tak ki ginti, aur kitni dafa kharab nikla.
 class _Gauge {
   Tally? tally;
+  final flow = Flow();
   var checked = 0, hot = 0, rough = false;
   /// false: abhi naap ka waqt nahi, ya pehla naap hai.
   bool take(List<Json> all) {
@@ -120,6 +131,7 @@ class _Gauge {
       if (r['type'] == 'inbound-rtp') now = (lost: _amount(r['packetsLost']), got: _amount(r['packetsReceived']), gaps: _amount(r['concealedSamples']) - _amount(r['silentConcealedSamples']), heard: _amount(r['totalSamplesReceived']));
       if (r['type'] == 'remote-inbound-rtp') { out = _amount(r['fractionLost']); trip = _amount(r['roundTripTime']); }
     }
+    flow.see(now.got, _now());
     final was = tally;
     if (was != null && now.got - was.got < 60 && now.got >= was.got && _now() - checked < 2000) return false; // do second ka hissa
     tally = now;
