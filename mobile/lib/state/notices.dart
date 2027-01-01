@@ -27,7 +27,7 @@ class Notices extends ChangeNotifier {
   @visibleForTesting String? address;
   /// App phone ke taale ke upar khuli hui hai, sirf call ke liye: chats nazar na aayein.
   final over = ValueNotifier(false);
-  /// Dabayi hui notification: chat ka id, 'requests', 'join:...' ya 'team:...'. Home screen ise khol kar khali kar deti hai.
+  /// Dabayi hui notification: chat ka id, 'requests', 'join:...', 'team:...' ya 'remind:chat|id|cid'. Home screen ise khol kar khali kar deti hai.
   final open = ValueNotifier<String?>(null);
   /// Notification par "Answer" dabaya: ghanti app tak pohanchte hi uth jati hai.
   ({String id, int at})? _answer;
@@ -146,7 +146,7 @@ class Notices extends ChangeNotifier {
   /// Chats, naam ya taala badla. Bar bar ki tabdeeliyan aik sath.
   void changed() {
     if (_s.username.isEmpty || (_soon?.isActive ?? false)) return;
-    _soon = Timer(const Duration(seconds: 1), () async { await _job; await keepUp(); seen(); });
+    _soon = Timer(const Duration(seconds: 1), () async { unawaited(_s.reminders.hand()); await _job; await keepUp(); seen(); });
   }
   /// App saamne hai aur list taaza: parhi hui chat ki notification hat jati hai.
   void seen() {

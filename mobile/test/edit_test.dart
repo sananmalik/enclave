@@ -56,7 +56,7 @@ void main() {
       const own = 'https://enclaveweb.app';
       expect(firstLink('dekho https://a.example/x aur https://b.example/y'), 'https://a.example/x');
       expect(firstLink('||https://a.example/x||'), null);
-      expect(linksOf(said('||https://a.example/x|| https://b.example/y https://b.example/y $own/#open=d:a:b&message=5'), own), ['https://b.example/y']);
+      expect(linksOf(said('||https://a.example/x|| https://b.example/y https://b.example/y $own/#open=a%3Ab&message=abcdefghijklmnop'), own), ['https://b.example/y']);
       expect(linksOf(said('https://b.example/y', kind: 'poll'), own), isEmpty);
     });
   });

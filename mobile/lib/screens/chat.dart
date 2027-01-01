@@ -21,6 +21,7 @@ import '../state/store.dart';
 import 'call.dart' show CallPill, Pile, roomNames;
 import 'chat_menu.dart';
 import 'composer.dart';
+import 'home.dart' show openChat;
 import 'info.dart';
 import 'library.dart';
 import 'message.dart';
@@ -30,7 +31,14 @@ import '../look/buzz.dart';
 class ChatScreen extends StatefulWidget {
   const ChatScreen(this.chat, {super.key, this.show});
   final Chat chat;
-  final Item? show; // talash se: seedha is message par
+  final Item? show; // talash, yaad dihani ya link se: seedha is message par
+  /// Yehi chat abhi khuli hai: naya safha nahi, isi mein wahan tak jao.
+  static bool goIn(BuildContext context, Chat c, String cid, int? id) {
+    final at = context.findAncestorStateOfType<_ChatScreenState>();
+    if (at == null || at.c != c) return false;
+    unawaited(at._goTo(cid, id, true));
+    return true;
+  }
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -70,7 +78,7 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() { _new = unread; _firstNew = others[min(unread, others.length) - 1].id; });
         WidgetsBinding.instance.addPostFrameCallback((_) => _seen());
       }
-      if (widget.show case final i?) await _goTo(i.cid, i.id);
+      if (widget.show case final i?) await _goTo(i.cid, i.id, true);
     });
   }
   @override
@@ -109,16 +117,20 @@ class _ChatScreenState extends State<ChatScreen> {
   int _rowOf(String cid) => _rows.indexWhere((r) => r.items.any((i) => i.cid == cid));
 
   /// Us message tak: purane safhe mangwate hue, chand dafa se zyada nahi. id maloom ho to door tak, aur us se purane aate hi ruk jao: woh ab hai hi nahi.
-  Future<void> _goTo(String cid, [int? id]) async {
+  /// far: id ke baghair bhi door tak (link).
+  Future<void> _goTo(String cid, [int? id, bool far = false]) async {
+    if (!c.items.containsKey(cid)) { // akele mein jawab: asal message us group mein hai
+      for (final x in s.chats.values) { if (x != c && x.items.containsKey(cid)) return openChat(context, x, at: x.items[cid]); }
+    }
     bool past() => id != null && c.sorted.lastWhere((i) => i.id != null, orElse: () => c.sorted.last).id! < id;
-    for (var n = 0; n < (id == null ? 12 : 60) && !c.items.containsKey(cid) && c.more && !(c.items.isNotEmpty && past()); n++) {
+    for (var n = 0; n < (id == null && !far ? 12 : 60) && !c.items.containsKey(cid) && c.more && !(c.items.isNotEmpty && past()); n++) {
       final had = c.items.length;
       await s.load(c, older: true);
       if (c.items.length == had) break; // internet nahi
     }
     if (!mounted) return;
     _layOut();
-    if (_rowOf(cid) < 0) return say(context, id != null && c.more && !past() ? 'That message is too far back to open from here.' : 'That message is no longer here.');
+    if (_rowOf(cid) < 0) return say(context, (id != null || far) && c.more && !past() ? 'That message is too far back to open from here.' : 'That message is no longer here.');
     final still = calm(context);
     setState(() => _lit = cid);
     await WidgetsBinding.instance.endOfFrame;
@@ -175,7 +187,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _room.tints = s.tintsIn(c);
       return PopScope(
         canPop: _room.picked == null, onPopInvokedWithResult: (did, _) { if (!did) _room.stopPicking(); },
-        child: RoomBack(tint: tint, child: Scaffold(
+        child: RoomBack(tint: tint, wall: s.keep.wallpaper(c.id), child: Scaffold(
           backgroundColor: Colors.transparent, resizeToAvoidBottomInset: false,
           body: Column(children: [
             _Head(c, onInfo: _info, onSeek: _seek, onMore: _more),

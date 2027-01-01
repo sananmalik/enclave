@@ -20,6 +20,7 @@ import '../net/failure.dart';
 import '../state/format.dart';
 import '../state/links.dart';
 import '../state/models.dart';
+import '../state/reminders.dart';
 import '../state/stars.dart';
 import '../state/store.dart';
 import '../state/words.dart' show callsMe;
@@ -27,6 +28,7 @@ import 'home.dart' show openChat;
 import 'photo.dart';
 import 'poll.dart';
 import 'send.dart';
+import 'remind.dart';
 import 'voice.dart';
 import '../look/buzz.dart';
 
@@ -152,6 +154,7 @@ class _Bubble extends StatelessWidget {
     final state = items.map((i) => s.stateOf(c, i)).reduce(min);
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       if (items.any((i) => s.stars.has(i.cid)) && !gone) Padding(padding: const EdgeInsets.only(right: 4, bottom: 2), child: Semantics(label: 'Starred', child: Ico('star', size: 12.5, colour: soft, lit: soft))),
+      if (items.any((i) => s.reminders.has(i.cid)) && !gone) Padding(padding: const EdgeInsets.only(right: 4, bottom: 2), child: Semantics(label: 'Reminder set', child: Ico('bell', size: 13, colour: soft))),
       if (edited) Text('edited ', style: type(context, 12.5, colour: soft)),
       Text(clock(items.last.ts), style: type(context, 12.5, colour: soft)),
       if (mine && !s.isOwn(c) && !gone) Padding(padding: const EdgeInsets.only(left: 5, bottom: 2), child: Tick(state, ink: soft, read: p.say(r.tint))),
@@ -378,6 +381,9 @@ Future<void> showMenuOf(BuildContext context, Room r, Item i) async {
       case 'hide': await s.hide(i);
       case 'pin': await s.pin(i, !c.pinned.any((x) => x.cid == i.cid));
       case 'star': final on = s.stars.toggle(i); say(context, on ? 'Starred' : 'Star removed');
+      case 'remind': await remindMe(context, i);
+      case 'alone': final to = s.replyAlone(i); if (to == null) { say(context, 'You can only reply privately to your contacts.'); } else { to.changed(); openChat(context, to); }
+      case 'link': await Clipboard.setData(ClipboardData(text: messageLink(s.server.base.origin, c.id, i.cid))); if (context.mounted) say(context, 'Message link copied. Only people in this chat can open it.');
       case 'edit': c..reply = null..editing = i; c.changed();
       case 'save': await saveToPhone(context, s, m.file!, () => s.bytesOf(i));
       case 'forward': await forwardTo(context, s, [i]);
@@ -429,8 +435,11 @@ class _MenuState extends State<_Menu> {
       if (_view != 'more') Act('dots', 'More', () => setState(() => _view = 'more'), end: Ico('down', size: 20, colour: p.soft))
       else ...[
         if (file != null && m.text.isNotEmpty) Act('save', 'Save to phone', () => go('save')),
+        if (r.c.isGroup && !mine && !gone && s.people[i.from]?.friend == true) Act('reply', 'Reply privately', () => go('alone')),
+        if (Reminders.can(i)) Act('bell', s.reminders.has(i.cid) ? 'Change reminder' : 'Remind me', () => go('remind')),
         if (usable) Act('pin', pinned ? 'Unpin message' : 'Pin message', () => go('pin')),
         if (Stars.can(i)) Act('star', s.stars.has(i.cid) ? 'Unstar message' : 'Star message', () => go('star')),
+        if (!gone) Act('link', 'Copy message link', () => go('link')),
         Act('one', 'Select', () => go('pick')),
         if (mine && !own && !gone) Act('eye', 'Message info', () => go('info')),
       ],

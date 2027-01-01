@@ -17,6 +17,7 @@ import '../look/page.dart' show Press;
 import '../look/parts.dart';
 import '../look/sheets.dart';
 import '../look/theme.dart';
+import '../look/times.dart';
 import '../main.dart';
 import '../native/wire.dart' show Outlet;
 import '../state/calls.dart';
@@ -568,22 +569,6 @@ class CallAtLock extends StatelessWidget {
 }
 
 // ---------- "abhi nahi" ----------
-typedef Quick = ({String name, String note, int at, String words});
-/// Teen waqt, abhi ke hisaab se: guzra hua waqt kabhi nahi, aur do aik jaise bhi nahi. (web: lib/quick.ts)
-List<Quick> quickTimes([DateTime? from]) {
-  final now = from ?? DateTime.now(), h = now.hour + now.minute / 60;
-  int day(int add, int hour) => DateTime(now.year, now.month, now.day + add, hour).millisecondsSinceEpoch;
-  Quick make(String name, int at, [String? words]) => (name: name, note: clock(at), at: at, words: words ?? '${name.toLowerCase()} at ${clock(at)}');
-  final tomorrow = make('Tomorrow', day(1, 9));
-  if (h < 8) return [make('This morning', day(0, 9)), make('Tonight', day(0, 21)), tomorrow];
-  const five = 300000;
-  final first = h < 20.5 ? make('Tonight', day(0, 21)) : make('In an hour', ((now.millisecondsSinceEpoch + 3600000) / five).ceil() * five, 'in an hour');
-  final today = now.weekday % 7; // 0: itwar
-  if (today == 0) return [first, tomorrow, make('Tomorrow night', day(1, 21))];
-  final monday = today == 1 ? 'Next Monday' : 'Monday', at = day(8 - today, 9);
-  return [first, tomorrow, make(monday, at, '${today == 1 ? 'next Monday' : monday} at ${clock(at)}')];
-}
-
 /// Dost ko aik line jati hai ke kab wapas call karoge.
 Future<void> callLater(BuildContext context, Chat chat) => menuSheet<void>(context, (_) => _Later(chat));
 class _Later extends StatefulWidget {
@@ -598,13 +583,9 @@ class _LaterState extends State<_Later> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context), s = Home.of(context), who = s.peerOf(widget.chat), name = _first(s, who), said = 'I will call you back ${_times[_pick].words}';
-    Widget chip(int i) { final t = _times[i], on = i == _pick; return Expanded(child: Press(label: '${t.name}, ${t.note}', chosen: on, by: .96, onTap: () { Buzz.selectionClick(); setState(() => _pick = i); }, child: AnimatedContainer(
-      duration: const Duration(milliseconds: 150), padding: const EdgeInsets.fromLTRB(15, 11, 12, 8), decoration: BoxDecoration(color: on ? p.lamp : p.field, borderRadius: BorderRadius.circular(19)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 16.5, weight: FontWeight.w600, height: 1.25, colour: on ? p.onLamp : p.ink)), Text(t.note, style: type(context, 14.5, height: 1.25, colour: on ? p.onLamp : p.soft))]),
-    ))); }
     return Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 4), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 14), child: Semantics(header: true, child: Text('Call $name later', style: type(context, 23, weight: FontWeight.w700)))),
-      for (var i = 0; i < _times.length; i += 2) Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [chip(i), const SizedBox(width: 8), if (i + 1 < _times.length) chip(i + 1) else const Spacer()])),
+      TimeChips([for (final t in _times) (t.name, t.note)], pick: _pick, onPick: (i) => setState(() => _pick = i)),
       Align(alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.fromLTRB(4, 8, 4, 16), padding: const EdgeInsets.fromLTRB(16, 10, 16, 7), decoration: BoxDecoration(color: p.field, borderRadius: const BorderRadius.only(topLeft: Radius.circular(19), topRight: Radius.circular(19), bottomLeft: Radius.circular(19), bottomRight: Radius.circular(6))), child: Text(said, style: type(context, 16.5, height: 1.35)))),
       Big('Tell $name', onTap: () { s.sendText(widget.chat, said); Navigator.pop(context); say(context, '$name will see your message.'); }),
       Padding(padding: const EdgeInsets.only(top: 10), child: Text('This goes to your chat as a normal message.', textAlign: TextAlign.center, style: type(context, 15, colour: p.soft))),

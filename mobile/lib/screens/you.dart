@@ -25,17 +25,18 @@ import '../state/lock.dart';
 import 'looks.dart';
 import 'privacy.dart';
 import 'profile.dart';
+import 'remind.dart';
 import 'report.dart';
 import 'security.dart';
 import 'starred.dart';
 import 'storage.dart';
 
 enum _Page {
-  profile('Edit profile', 'edit', 350), security('Security', 'shield', 155), privacy('Privacy', 'eye', 220), bell('Notifications', 'bell', 80), look('Appearance', 'brush', 300), storage('Storage and data', 'folder', 255), starred('Starred messages', 'star', 60), report('Report a problem', 'flag', 25), about('About', 'info', 220);
+  profile('Edit profile', 'edit', 350), security('Security', 'shield', 155), privacy('Privacy', 'eye', 220), bell('Notifications', 'bell', 80), look('Appearance', 'brush', 300), storage('Storage and data', 'folder', 255), starred('Starred messages', 'star', 60), reminders('Reminders', 'clock', 200), report('Report a problem', 'flag', 25), about('About', 'info', 220);
   const _Page(this.title, this.icon, this.tone);
   final String title, icon;
   final int tone;
-  Widget get page => switch (this) { profile => const EditProfile(), security => const Security(), privacy => const Privacy(), bell => const Bell(), look => const Looks(), storage => const Storage(), starred => const Starred(), report => const Report(), about => const About() };
+  Widget get page => switch (this) { profile => const EditProfile(), security => const Security(), privacy => const Privacy(), bell => const Bell(), look => const Looks(), storage => const Storage(), starred => const Starred(), reminders => const RemindersPage(), report => const Report(), about => const About() };
 }
 
 /// Har setting, aur woh lafz jo log us ke liye likhte hain. (web: lib/places.ts)
@@ -47,6 +48,7 @@ const _places = [
   (_Page.look, 'mode', 'Light or dark', 'theme mode night'), (_Page.look, 'paints', 'Colours', 'theme color ocean forest grape rose clay'), (_Page.look, 'size', 'Text size', 'font big small letters'), (_Page.look, 'list', 'Chat list', 'home screen large list compact'), (_Page.look, 'stars', 'Stars at night', 'sky'), (_Page.look, 'black', 'Pure black', 'amoled oled dark battery'), (_Page.look, 'buzz', 'Vibrate on touch', 'haptic vibration'),
   (_Page.storage, 'quota', 'Storage used', 'space full files'), (_Page.storage, 'kept', 'Clear saved chats', 'cache offline device'), (_Page.storage, 'kept-files', 'Clear saved photos and files', 'cache device'), (_Page.storage, 'quality', 'Photo and video quality', 'hd compression size original'), (_Page.storage, 'less', 'Use less data', 'internet mobile saver'), (_Page.storage, 'auto', 'Download automatically', 'photos videos voice files'),
   (_Page.starred, 'all', 'Starred messages', 'star saved favourite favorite important bookmark'),
+  (_Page.reminders, 'all', 'Reminders', 'remind me later alarm time notification'),
   (_Page.report, 'form', 'Report a problem', 'bug broken not working error crash help support feedback contact screenshot'), (_Page.about, 'version', 'Version', 'about update new source code'), (_Page.about, 'licences', 'Licences', 'open source fonts'),
 ];
 
@@ -114,6 +116,7 @@ class _YouState extends State<You> {
       ]),
       Group(title: 'More', children: [
         Opt('star', 60, 'Starred messages', note: s.stars.count == 0 ? 'None yet' : '${s.stars.count} kept on this phone', onTap: () => _open(_Page.starred)),
+        Opt('clock', 200, 'Reminders', note: s.reminders.count == 0 ? 'None set' : '${s.reminders.count} set', onTap: () => _open(_Page.reminders)),
         if (s.role != null) Opt('shield', 350, 'Admin', note: 'On a computer', onTap: () => say(context, 'Open Enclave on a computer to use the admin page.')),
         Opt('flag', 25, 'Report a problem', note: s.bugNews ? 'The team answered you' : 'Something not working? Tell the team', how: s.bugNews ? Say.good : Say.plain, onTap: () => _open(_Page.report)),
         Opt('info', 220, 'About', note: 'Version $appVersion', onTap: () => _open(_Page.about)),

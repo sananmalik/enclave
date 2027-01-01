@@ -10,12 +10,14 @@ import '../look/face.dart';
 import '../look/ico.dart';
 import '../look/page.dart' show Press;
 import '../look/parts.dart';
+import '../look/sheets.dart';
 import '../look/sticker.dart';
 import '../look/theme.dart';
 import '../main.dart';
 import '../net/failure.dart';
 import '../state/store.dart';
 import '../state/words.dart';
+import 'later.dart';
 import 'send.dart';
 import 'voice.dart';
 import '../look/buzz.dart';
@@ -94,7 +96,19 @@ class _ComposerState extends State<Composer> {
     setState(() => _word = null);
   }
 
-  Future<void> _send() async {
+  /// Bhejne wala button daba kar rakho.
+  Future<void> _how() async {
+    Buzz.mediumImpact();
+    final c = widget.c, own = Home.of(context).isOwn(c), what = await menuSheet<String>(context, (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!own && !c.hush) Act('mute', 'Send without sound', () => Navigator.pop(context, 'quiet')),
+      Act('clock', 'Schedule message', () => Navigator.pop(context, 'later')),
+    ]));
+    if (!mounted) return;
+    if (what == 'quiet') await _send(silent: true);
+    if (what == 'later' && mounted) await scheduleIn(context, c);
+  }
+
+  Future<void> _send({bool silent = false}) async {
     if (!_full) return;
     Buzz.lightImpact();
     final s = Home.of(context), c = widget.c, was = c.editing, text = c.isGroup ? toUsernames(_text.text, s.namedIn(c)) : _text.text;
@@ -103,7 +117,7 @@ class _ComposerState extends State<Composer> {
       try { await s.edit(was, text); } catch (e) { if (mounted) say(context, errorText(e)); }
       return;
     }
-    s.sendText(c, text);
+    s.sendText(c, text, silent: silent);
     _text.clear();
     widget.onSent?.call();
   }
@@ -122,6 +136,8 @@ class _ComposerState extends State<Composer> {
       });
     }
     _to = r == null ? null : '${edit != null}${r.cid}';
+    // Likha hua schedule ho gaya: khana khaali.
+    if (edit == null && _text.text != c.draft) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && c.editing == null && _text.text != c.draft) _text.text = c.draft; });
     if (why != null) {
       return SafeArea(top: false, child: Container(width: double.infinity, color: p.deepRoom(tint), padding: const EdgeInsets.fromLTRB(24, 16, 24, 14), child: Text('$why.', textAlign: TextAlign.center, style: type(context, 16, weight: FontWeight.w600, colour: p.soft))));
     }
@@ -131,6 +147,10 @@ class _ComposerState extends State<Composer> {
     return PopScope(
       canPop: !_tray, onPopInvokedWithResult: (did, _) { if (!did) setState(() => _tray = false); },
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        AnimatedSize(duration: Duration(milliseconds: calm(context) ? 0 : 180), curve: Curves.easeOutCubic, alignment: Alignment.bottomLeft, child: !c.hush ? const SizedBox(width: double.infinity) : Align(alignment: Alignment.centerLeft, child: Press(label: 'Sending without sound. Turn sound on again', by: .95, onTap: () { Buzz.selectionClick(); c.hush = false; c.changed(); }, child: Container(
+          margin: const EdgeInsets.fromLTRB(14, 6, 14, 0), padding: const EdgeInsets.fromLTRB(12, 7, 10, 5), decoration: BoxDecoration(color: p.sheet, borderRadius: BorderRadius.circular(17), boxShadow: p.lift),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [Ico('mute', size: 18, colour: say_), const SizedBox(width: 8), Flexible(child: Text('Sending without sound', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 15, weight: FontWeight.w600))), const SizedBox(width: 8), Ico('close', size: 17, colour: p.soft)]),
+        )))),
         if (near.isNotEmpty) _Callers(near, widget.tints, onPick: _call),
         Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 10), child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(child: AnimatedContainer(
@@ -144,7 +164,7 @@ class _ComposerState extends State<Composer> {
                   if (edit != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Ico('edit', size: 22, colour: say_)) else Face.person(s, r.from, size: 36, tint: widget.tints[r.from]), const SizedBox(width: 10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(edit != null ? 'Edit message' : r.from == s.username ? 'Reply to yourself' : 'Reply to ${s.nameOf(r.from)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 15, weight: FontWeight.w700, colour: say_, height: 1.2)),
-                    Text(s.previewIn(c, r).replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 15.5, colour: Color.lerp(p.soft, p.ink, .32), height: 1.25)),
+                    Text((edit != null ? s.previewIn(c, r) : s.saidIn(r)).replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: type(context, 15.5, colour: Color.lerp(p.soft, p.ink, .32), height: 1.25)),
                   ])),
                   Press(label: edit != null ? 'Stop editing' : 'Cancel reply', by: .85, onTap: _drop, child: SizedBox(width: 42, height: 40, child: Center(child: Ico('close', size: 21, colour: p.soft)))),
                 ]),
@@ -168,7 +188,7 @@ class _ComposerState extends State<Composer> {
               onPointerDown: mic && !_voice.on ? (e) { _from = e.position; _voice.press(); } : null,
               onPointerMove: (e) => _voice.move(e.position - _from), onPointerUp: (_) => _voice.release(), onPointerCancel: (_) => _voice.release(),
               child: Semantics(button: true, label: _voice.on || !mic ? 'Send' : 'Record a voice note', child: GestureDetector(
-                onTap: _voice.on && _voice.locked ? () => _voice.finish(true) : mic ? null : _send,
+                onTap: _voice.on && _voice.locked ? () => _voice.finish(true) : mic ? null : _send, onLongPress: mic || _voice.on || edit != null ? null : _how,
                 child: Transform.translate(offset: Offset(0, held ? -min(_voice.up, 80) * .6 : 0), child: AnimatedScale(scale: held ? 1.35 : 1, duration: const Duration(milliseconds: 180), curve: Curves.easeOutBack, child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180), width: 56, height: 53, margin: const EdgeInsets.only(bottom: .5), alignment: const Alignment(0, .16),
                   decoration: ShapeDecoration(shape: const PentagonBorder(), color: held ? p.wrong : p.lamp),

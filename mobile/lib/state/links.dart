@@ -55,12 +55,19 @@ String bareLink(String link) => link.replaceFirst(RegExp(r'^https?://(www\.)?'),
 /// Bubble ke card ka link: pehla. Chhupi hui baat ho to koi nahi, warna card us ka raaz bata deta.
 String? firstLink(String text) => !text.contains('http') || text.contains('||') ? null : splitLinks(text).where((p) => p.$2).firstOrNull?.$1;
 
-/// Apne hi server ka message link ho.
-bool isMessageLink(String link, String origin) {
+/// Aik message ka link. Is mein sirf pata hai, likhai nahi: khulta unhi ke paas hai jo us chat mein hain. (web: wohi shakal)
+String messageLink(String origin, String chat, String cid) => '$origin/#open=${Uri.encodeQueryComponent(chat)}&message=${Uri.encodeQueryComponent(cid)}';
+final _chatId = RegExp(r'^[\w:.-]{1,100}$'), _cid = RegExp(r'^[\w-]{16,32}$');
+/// null: hamare server ka message link nahi.
+({String chat, String cid})? readMessageLink(String link, String origin) {
   final url = Uri.tryParse(link);
-  if (url == null || '${url.scheme}://${url.authority}' != origin) return false;
-  try { final q = Uri.splitQueryString(url.fragment); return q.containsKey('open') && q.containsKey('message'); } catch (_) { return false; }
+  if (url == null || '${url.scheme}://${url.authority}' != origin) return null;
+  try {
+    final q = Uri.splitQueryString(url.fragment), chat = q['open'] ?? '', cid = q['message'] ?? '';
+    return _chatId.hasMatch(chat) && _cid.hasMatch(cid) ? (chat: chat, cid: cid) : null;
+  } catch (_) { return null; }
 }
+bool isMessageLink(String link, String origin) => readMessageLink(link, origin) != null;
 
 /// Message ke links, har aik aik dafa. ||Chhupi baat|| ka link yahan khul kar nahi aata, aur apne hi server ke message ka link bhi nahi.
 List<String> linksOf(Item i, String origin) {

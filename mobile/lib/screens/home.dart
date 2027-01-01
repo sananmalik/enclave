@@ -11,6 +11,7 @@ import '../look/parts.dart';
 import '../look/stars.dart';
 import '../look/theme.dart';
 import '../main.dart';
+import '../state/lock.dart';
 import '../state/models.dart' show Item;
 import '../state/store.dart';
 import '../state/talks.dart';
@@ -18,12 +19,19 @@ import 'calls.dart';
 import 'chat.dart';
 import 'chats.dart';
 import 'people.dart';
+import 'remind.dart';
 import 'share.dart';
 import 'stories.dart';
 import 'wall.dart';
 import '../look/buzz.dart';
 
-void openChat(BuildContext context, Chat c, {Item? at}) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(c, show: at)));
+void openChat(BuildContext context, Chat c, {Item? at}) {
+  final s = Home.of(context), was = s.current, under = ModalRoute.of(context);
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(c, show: at))).then((_) {
+    // Aik chat ke upar doosri khuli thi: wapas aane par neeche wali phir saamne hai, us ke naye messages parhe hue.
+    if (was != null && was != c && s.current == null && (under?.isActive ?? false) && s.chats[was.id] == was) unawaited(s.enter(was));
+  });
+}
 
 /// Kahin aur se menu ka koi safha kholna (maslan Info se is chat ki Wall).
 final _wanted = ValueNotifier<int?>(null);
@@ -50,9 +58,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final _seeking = ValueNotifier(false);
   int? _going; // menu se ja rahe hain: raste ke safhe menu mein na jhalkein
   @override
-  void initState() { super.initState(); _wanted.addListener(_asked); _store..addListener(_follow)..notices.open.addListener(_follow)..sharing.addListener(_shared); WidgetsBinding.instance.addPostFrameCallback((_) { _follow(); _shared(); }); }
+  void initState() { super.initState(); _wanted.addListener(_asked); _store..addListener(_follow)..notices.open.addListener(_follow)..sharing.addListener(_shared)..reminders.missed.addListener(_reminded); AppLock.it.addListener(_reminded); WidgetsBinding.instance.addPostFrameCallback((_) { _follow(); _shared(); _reminded(); }); }
   @override
-  void dispose() { _store..removeListener(_follow)..notices.open.removeListener(_follow)..sharing.removeListener(_shared); _wanted.removeListener(_asked); _pages.dispose(); _seeking.dispose(); super.dispose(); }
+  void dispose() { _store..removeListener(_follow)..notices.open.removeListener(_follow)..sharing.removeListener(_shared)..reminders.missed.removeListener(_reminded); AppLock.it.removeListener(_reminded); _wanted.removeListener(_asked); _pages.dispose(); _seeking.dispose(); super.dispose(); }
   void _asked() { if (_wanted.value case final to?) { _wanted.value = null; _seeking.value = false; _go(to); } }
 
   late final _store = Home.of(context);
@@ -60,6 +68,17 @@ class _HomeScreenState extends State<HomeScreen> {
   void _follow() {
     final open = _store.notices.open, tag = open.value;
     if (tag == null || !mounted) return;
+    if (tag.startsWith('remind:')) {
+      final parts = tag.substring(7).split('|');
+      if (parts.length != 3) { open.value = null; return; }
+      final [chat, id, cid] = parts;
+      if (!_store.chats.containsKey(chat) && !_store.server.isLive) return;
+      open.value = null;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      _seeking.value = false;
+      _go(0);
+      return openMessage(context, chat, cid, int.tryParse(id));
+    }
     final id = tag.startsWith('join:') ? tag.substring(5) : tag, c = _store.chats[id];
     if (c == null && !(tag == 'requests' || tag.startsWith('team:') || tag == 'test' || tag == 'enclave') && !_store.server.isLive) return;
     open.value = null;
@@ -68,6 +87,15 @@ class _HomeScreenState extends State<HomeScreen> {
     _seeking.value = false;
     _go(0);
     if (c != null) { openChat(context, c); } else if (tag.startsWith('team:')) { say(context, 'Open the admin page on a computer to see it.'); }
+  }
+
+  /// Yaad dihani ka waqt aa gaya magar notifications band hain: yahin batao. Taala ho to khulne ke baad.
+  void _reminded() {
+    final all = _store.reminders.missed.value;
+    if (all.isEmpty || !mounted || AppLock.it.shut) return;
+    _store.reminders.missed.value = const [];
+    final r = all.last, c = _store.chats[r.chat];
+    say(context, all.length > 1 ? '${all.length} reminders are due' : 'Reminder from ${c == null ? 'Enclave' : _store.titleOf(c)}${r.text.isEmpty ? '' : ': ${r.text}'}');
   }
 
   /// Doosri app se kuch aaya: chat chunne ka safha, aik share ka aik dafa. Taala ho to us ke neeche intezar karta hai.

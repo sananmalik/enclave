@@ -106,6 +106,21 @@ When there is a newer version, a notice appears above your chats. Tap **Download
 | Star a message | Hold it, tap **More**, then **Star message** |
 | Find your starred messages | **Settings > Starred messages** |
 
+### Reminders, later and without sound in the app
+
+| To | Do this |
+|---|---|
+| Get a reminder about a message | Hold it, tap **More**, then **Remind me**. Your phone tells you at that time, also when Enclave is closed or the phone was restarted |
+| See or cancel your reminders | **Settings > Reminders** |
+| Send a message later | Write it, hold the send button and choose **Schedule message**. Or tap the paper clip, then **Schedule a message** |
+| See or cancel what is waiting | Tap the name at the top of the chat, then **Scheduled messages** |
+| Send without sound | Hold the send button for one message. For everything you send in a chat, tap the paper clip, then **Send without sound** |
+| Answer someone from a group in private | Hold their message, tap **More**, then **Reply privately**. They must be one of your contacts |
+| Give a chat its own wallpaper, or save it as a text file | Tap the name at the top of the chat |
+| Copy a link to one message | Hold it, tap **More**, then **Copy message link**. Tapped inside the app, it opens the message there. Tapped in another app, it opens the website |
+
+Newer Android versions ask for a permission of their own before an app may use exact times. Without it a reminder can come late, and some phones hold it back until Enclave is opened again. While it is missing, **Remind me** shows **Allow exact times**. Reminders do not need Google Play services.
+
 ### Notifications and calls in the app
 
 The app tells you about messages, requests and calls while it is closed. Android asks for permission once: tap **Turn on** above your chats, or open **Settings > Notifications**.

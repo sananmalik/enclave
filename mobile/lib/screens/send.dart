@@ -24,6 +24,7 @@ import 'edit.dart';
 import 'film.dart';
 import 'home.dart' show openChat;
 import 'info.dart' show sure;
+import 'later.dart';
 import 'poll.dart';
 import '../look/buzz.dart';
 
@@ -32,7 +33,7 @@ Future<void> _sheet(BuildContext context, Widget child) => showModalBottomSheet<
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))), builder: (_) => child);
 
 Future<void> showAttach(BuildContext context, Chat c) async {
-  final what = await menuSheet<String>(context, (_) => Attach(group: c.isGroup));
+  final what = await menuSheet<String>(context, (_) => Attach(group: c.isGroup, hush: Home.of(context).isOwn(c) ? null : c.hush));
   if (what != null && context.mounted) await attach(context, c, what);
 }
 
@@ -55,6 +56,8 @@ Future<void> attach(BuildContext context, Chat c, String what) async {
         if (got != null && context.mounted) await _file(context, c, got);
       case 'poll':
         await _sheet(context, PollForm(c));
+      case 'later': await scheduleIn(context, c);
+      case 'hush': c.hush = !c.hush; c.changed();
     }
   } catch (e) {
     if (context.mounted) say(context, e is PlatformException ? 'This phone did not allow it.' : errorText(e));
@@ -109,12 +112,13 @@ Future<bool> _film(BuildContext context, Chat c, String path, {String text = ''}
 
 /// Clip dabane par: har raasta apne rang ke paanch-kone mein.
 class Attach extends StatelessWidget {
-  const Attach({super.key, this.group = true});
+  const Attach({super.key, this.group = true, this.hush});
   final bool group;
+  final bool? hush; // null: apni chat, awaz ki baat hi nahi
   @override
   Widget build(BuildContext context) {
     final all = [('photos', 'photo', 'Photos', 4), ('camera', 'camera', 'Camera', 6), ('film', 'video', 'Video', 0), ('file', 'file', 'File', 3), if (group) ('poll', 'poll', 'Poll', 5)];
-    return Padding(padding: const EdgeInsets.fromLTRB(0, 4, 0, 14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final row = Padding(padding: const EdgeInsets.fromLTRB(0, 4, 0, 10), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final (n, (id, icon, label, tint)) in all.indexed) Expanded(child: Press(label: label, by: .9, onTap: () { Buzz.selectionClick(); Navigator.pop(context, id); }, child: Column(children: [
         TweenAnimationBuilder(tween: Tween(begin: calm(context) ? 1.0 : 0.0, end: 1.0), duration: Duration(milliseconds: 300 + n * 45), curve: Interval(n * .08, 1, curve: Curves.easeOutBack), builder: (_, t, child) => Transform.scale(scale: .5 + .5 * t, child: child),
             child: Container(width: 60, height: 57, alignment: const Alignment(0, .16), decoration: ShapeDecoration(shape: const PentagonBorder(), color: Palette.friends[tint]), child: Ico(icon, size: 27, colour: Palette.dark))),
@@ -122,6 +126,11 @@ class Attach extends StatelessWidget {
         Text(label, maxLines: 1, style: type(context, 15.5, weight: FontWeight.w600)),
       ]))),
     ]));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      row,
+      Act('clock', 'Schedule a message', () => Navigator.pop(context, 'later')),
+      if (hush case final on?) Act(on ? 'bell' : 'mute', on ? 'Send with sound again' : 'Send without sound', () => Navigator.pop(context, 'hush')),
+    ]);
   }
 }
 

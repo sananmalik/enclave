@@ -28,6 +28,14 @@ String dayName(int ts, [DateTime? at]) {
   return switch (_ago(d, now)) { <= 0 => 'Today', 1 => 'Yesterday', < 7 => _days[d.weekday - 1], _ => _date(d, now) };
 }
 
+/// Aane wala waqt: "today at 21:00", "tomorrow at 09:00", "Monday at 09:00", "12 Mar at 18:30".
+String whenText(int ts, [DateTime? at]) {
+  final now = at ?? DateTime.now(), d = _at(ts);
+  return '${switch (-_ago(d, now)) { <= 0 => 'today', 1 => 'tomorrow', < 7 => _days[d.weekday - 1], _ => _date(d, now) }} at ${clock(ts)}';
+}
+/// Export mein: poori tareekh aur waqt.
+String fullWhen(int ts) { final d = _at(ts); return '${d.day} ${_months[d.month - 1]} ${d.year}, ${clock(ts)}'; }
+
 String lastSeen(int ts, [DateTime? at]) {
   final now = at ?? DateTime.now();
   final m = now.difference(_at(ts)).inMinutes;

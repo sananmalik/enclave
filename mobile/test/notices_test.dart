@@ -82,6 +82,15 @@ void main() {
     await rest(300);
     ali.sendText(chat(ali, 'sara'), 'peeche');
     await until(() => woken() == 1, 'ishara');
+    // Baghair awaz: aik dafa wala, phir chat par laga hua. Dono pohanchte hain, ishara koi nahi.
+    final c = chat(ali, 'sara');
+    ali.sendText(c, 'chupke', silent: true);
+    c.hush = true;
+    ali.sendSticker(c, 'chai');
+    await until(() => c.last?.content?.kind == 'sticker' && c.last?.id != null, 'gaye');
+    c.hush = false;
+    await rest();
+    expect(woken(), 1);
     sara.keep.quiet(chat(sara, 'ali').id, true);
     Future<void> told() async { phone.asked.clear(); await until(() => phone.of('register').isNotEmpty, 'mute badla'); await rest(400); }
     await told();

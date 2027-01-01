@@ -13,6 +13,7 @@ import '../state/keep.dart' show maxFolders;
 import '../state/store.dart';
 import '../state/things.dart';
 import 'info.dart';
+import 'wallpaper.dart';
 import '../look/buzz.dart';
 
 /// Nateeja: woh kaam jo bulane wali screen ko karna hai ('seek', 'pick', 'info', 'files', 'open'); baqi sab yahin ho jata hai.
@@ -29,6 +30,7 @@ Future<String?> chatMenu(BuildContext context, Chat c, {bool inside = false}) as
       case 'mark':
         if (s.fresh(c) || c.unread > 0) { k.mark(id, false); if (c.unread > 0) await s.readAll(c); } else { k.mark(id, true); home(); }
       case 'folder': if (k.folders.isEmpty) { await editFolder(context, chat: id); } else { await fileChat(context, c); }
+      case 'paper': await wallpaperOf(context, c);
       case 'name': await editNick(context, s.peerOf(c));
       case 'clear': if (await sure(context, 'Clear this chat?', s.isOwn(c) ? 'Your notes are deleted for good.' : 'Its messages are removed for you, on all your devices. Others keep theirs.', 'Clear chat')) await s.clearChat(c);
       case 'drop': if (await sure(context, 'Delete this chat?', 'Its messages are removed for you, on all your devices, and it leaves your list until someone writes again.', 'Delete chat')) { home(); await s.dropChat(c); }
@@ -73,6 +75,7 @@ class _ChatMenuState extends State<_ChatMenu> {
         if (inside) ...[store, mark],
         if (!c.isGroup && !own) Act('edit', 'Nickname', () => go('name')),
         Act('folder', 'Add to folder', () => go('folder')),
+        if (inside) Act('brush', 'Wallpaper', () => go('paper')),
         if (!bare) Act('bin', 'Clear chat', () => go('clear'), loud: true),
         if (!c.isGroup && !bare) Act('bin', 'Delete chat', () => go('drop'), loud: true),
         if (c.isGroup) Act(c.group?.owner == s.username ? 'bin' : 'exit', c.group?.owner == s.username ? 'Delete group' : 'Leave group', () => go('leave'), loud: true),
