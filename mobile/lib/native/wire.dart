@@ -63,7 +63,7 @@ class PhoneSound extends Sound {
   PhoneSound() { _to.setMethodCallHandler(_heard); }
   static const _to = MethodChannel('enclave/call');
   rtc.MediaStream? _mic;
-  var _muted = false;
+  var _muted = false, _turn = 0; // _turn: band hui call ka mic der se khul kar agli call mein na aa jaye
   final _mute = <_PhoneWire>[]; // jin raston ko abhi mic nahi mila
   void _do(String what, [Map<String, Object?>? how]) => unawaited(_to.invokeMethod<void>(what, how).then((_) {}, onError: (_) {}));
 
@@ -81,15 +81,21 @@ class PhoneSound extends Sound {
   Future<bool> allowed() async => await Phone.mic(call: true) != 'no';
   @override
   Future<bool> open(String title) async {
+    final turn = ++_turn;
     if (!await allowed()) return false;
+    if (turn != _turn) return true; // call khatam ho chuki: bulane wala khud dekh leta hai
     await _to.invokeMethod<void>('begin', {'title': title}); // pehle phone ko "call" par lao: mic isi tarteeb se khulta hai
+    if (turn != _turn) return true;
     final old = _mic;
+    _mic = null;
     if (old != null) await old.dispose();
-    _mic = await rtc.navigator.mediaDevices.getUserMedia({'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true}, 'video': false});
+    final mic = await rtc.navigator.mediaDevices.getUserMedia({'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true}, 'video': false});
+    if (turn != _turn) { for (final t in mic.getTracks()) { await t.stop(); } await mic.dispose(); return true; }
+    _mic = mic;
     mute(_muted);
     final late = [..._mute];
     _mute.clear();
-    for (final w in late) { await w.hear(_mic!); }
+    for (final w in late) { await w.hear(mic); }
     return true;
   }
 
@@ -108,6 +114,7 @@ class PhoneSound extends Sound {
   @override
   Future<void> shut() async {
     final mic = _mic;
+    _turn++;
     _mic = null; _muted = false; _mute.clear();
     _do('end');
     if (mic == null) return;

@@ -158,6 +158,17 @@ void main() {
     final before = sounds[sara]!.wires.length;
     ali.calls.start(chat(ali, 'sara'));
     await until(() => at(sara) == Stage.incoming && sounds[sara]!.wires.length > before, 'rasta tayar');
+    sounds[sara]!.opened = false;
+    await sara.calls.answer();
+    await joined();
+    await until(() => sounds[sara]!.opened, 'mic khula');
+    expect(sounds[sara]!.asked, 1); // offer pehle, mic baad mein: mic phone ko rok deta hai
+    ali.calls.hangUp();
+    await until(() => at(sara) == Stage.over, 'khatam');
+    await calm();
+    final again = sounds[sara]!.wires.length;
+    ali.calls.start(chat(ali, 'sara'));
+    await until(() => at(sara) == Stage.incoming && sounds[sara]!.wires.length > again, 'rasta phir tayar');
     sounds[sara]!.may = false;
     await sara.calls.answer();
     await until(() => !sara.calls.busy && at(ali) == Stage.over, 'dono band');
