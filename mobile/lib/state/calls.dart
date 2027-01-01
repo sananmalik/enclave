@@ -67,8 +67,22 @@ const roomMost = 8;
 const _beatEvery = 20000;
 const _joinTime = 30000;  // itni der mein na jure to nahi jurega
 const _lostTime = 45000;  // toota hua rasta itni der dhoondte hain
-const _retry = 5000;
 const _freshTime = 44 * 60000; // relay ki ijazat ghante bhar ki hai: us se pehle nayi
+
+// ---------- toota rasta dobara jorna (web: lib/signal.ts) ----------
+/// Har koshish pehli se zyada waqt paati hai. Har paanch second baad nayi shuru karte to kamzor internet par koi bhi poori na hoti: jawab aane tak naya offer ja chuka hota.
+const _gaps = [5000, 8000, 12000, 15000];
+class Effort {
+  Effort([this.tried = 0]);
+  int tried;      // aakhri koshish kab
+  var tries = 0;  // is masle mein us se pehle kitni ho chukin
+  bool isDue(int now) => now - tried >= _gaps[min(tries, _gaps.length - 1)] - 500;
+  void strive(int now) { tries = now - tried > 30000 ? 0 : tries + 1; tried = now; } // itni der se koshish nahi hui: naya masla
+}
+/// Nayi ijazat maangein? Dono apps ki ghari zara aage peeche hoti hai: aik nayi le to doosri bhi le. Shuru mein relay mila hi na ho to har koshish par.
+bool needsRoad(int at, {required bool got, required bool offered, required int now}) => got ? now - at > _freshTime - 4 * 60000 : offered;
+/// Nayi na mile to purani hi chalne dein, aur paanch minute baad phir poochein.
+int _askLater() => _now() - _freshTime + 5 * 60000;
 
 typedef _Road = ({List<Json> servers, bool relay});
 _Road _road(Object? r) => r is Json ? (servers: (r['servers'] as List? ?? const []).whereType<Json>().toList(), relay: r['relay'] == true) : (servers: const [], relay: false);
@@ -245,8 +259,9 @@ class Calls extends ChangeNotifier {
       case 'room-signal': _signalCame(e);
     }
   }
-  /// Internet badla ya wapas aaya.
+  /// Internet badla ya wapas aaya. Purana connection mar chuka hai, magar phone ko yeh aadhe minute baad pata chalta: itni der mein call toot jati.
   void _moved() {
+    _s.netMoved();
     _movedTwo();
     _movedRoom();
   }
@@ -259,7 +274,7 @@ class Calls extends ChangeNotifier {
   Future<void> _post(String path, Json Function() body, bool Function() ok) async {
     if (!ok()) return;
     final said = body();
-    for (var i = 0; i < 12 && ok(); i++) {
+    while (ok()) {
       try { await _s.server.post(path, said); return; } on Failure catch (e) {
         if (!e.offline) return;
         await Future<void>.delayed(const Duration(milliseconds: 700));

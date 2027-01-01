@@ -642,10 +642,19 @@ class Store extends ChangeNotifier {
   void _lost() {
     if (username.isEmpty || !_awake) return;
     _retry?.cancel();
-    final wait = _tries == 0 ? 300 : (500 * (1 << _tries.clamp(0, 5))).clamp(0, 15000);
+    final wait = _tries == 0 ? 300 : (500 * (1 << _tries.clamp(0, 5))).clamp(0, calls.busy ? 3000 : 15000);
     _tries++;
     _retry = Timer(Duration(milliseconds: wait), _connect);
     if (_tries > 1 && !offline) { offline = true; notifyListeners(); }
+  }
+
+  /// Call ke dauran phone Wi-Fi se mobile data par gaya, ya wapas: purana connection chhor kar foran naya.
+  void netMoved() {
+    if (username.isEmpty) return;
+    _tries = 0;
+    if (server.isLive) return server.moved(); // wahan se _lost: naya banta hai
+    server.moved();
+    unawaited(_connect());
   }
 
   Future<void> resync() async {

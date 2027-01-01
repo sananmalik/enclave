@@ -15,10 +15,11 @@ const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntrie
 const until = async (fn) => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 10)); } assert.fail('waqt par nahi hua'); };
 
 // ---------- pretend Cloudflare ----------
-const cloud = { asked: [], gone: [], n: 0, bytes: 0, down: false };
-const ICE = (name) => ({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp', 'javascript:alert(1)'], username: name, credential: 'raaz' }] });
+const cloud = { asked: [], gone: [], n: 0, bytes: 0, down: false, fail: [], tries: 0 };
+const ICE = (name) => ({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp', 'javascript:alert(1)'], username: name, credential: 'raaz' }] });
 const ask = async (url, o) => {
   if (cloud.down) throw new Error('band');
+  if (cloud.fail.length) { cloud.tries++; return new Response('{}', { status: cloud.fail.shift() }); }
   if (url.includes('/graphql')) { cloud.asked.push(JSON.parse(o.body)); return Response.json({ data: { viewer: { accounts: [{ callsTurnUsageAdaptiveGroups: cloud.bytes ? [{ sum: { egressBytes: cloud.bytes } }] : [] }] } } }); }
   const back = /credentials\/([^/]+)\/revoke$/.exec(url);
   if (back) { cloud.gone.push(decodeURIComponent(back[1])); return new Response(null, { status: 204 }); }
@@ -78,6 +79,7 @@ test('ghanti, jawab, raste ki baat, aur band: har cheez sirf un do tak', async (
   assert.equal(road.relay, true);
   assert.equal(road.servers.length, 2);
   assert.ok(road.servers.every((x) => x.urls.every((u) => /^(stun|turns?):/.test(u))), 'ajeeb pata app tak nahi jata');
+  assert.ok(!road.servers.some((x) => x.urls.some((u) => u.includes(':53?'))), 'browser yeh port band rakhte hain');
   await until(() => a.events.some((e) => e.what === 'answer') && s2.events.some((e) => e.what === 'taken'));
   assert.equal(s2.events.find((e) => e.what === 'taken').seat, seat);
   // Doosri tab ab jawab nahi de sakti, na us ka signal chalta hai
@@ -280,6 +282,56 @@ test('Cloudflare jawab na de to call seedhi jurti hai; lambi call nayi ijazat le
   assert.equal(cloud.n, first + 1);
   r.calls.end('sara', { id: d.id, seat: d.other, why: 'ended' });
   await until(() => cloud.gone.includes(`naam${first}`) && cloud.gone.includes(`naam${first + 1}`));
+  r.calls.stop();
+});
+test('app 40 minute baad maange to nayi ijazat milti hai: purani ghante par khatam ho kar call tor deti', async () => {
+  const r = rig();
+  const c = await r.talk('ali', 'sara');
+  const n = cloud.n;
+  r.pass(40 * 60_000);
+  await r.calls.road('ali', c);
+  await r.calls.road('sara', { id: c.id, seat: c.other }); // doosri app bhi: wohi nayi, teesri nahi
+  assert.equal(cloud.n, n + 1);
+  r.calls.stop();
+});
+test('Cloudflare ka aik jhatka: dobara poochte hain, magar us ka inkaar mante hain', async () => {
+  const r = rig();
+  cloud.fail = [503];
+  assert.ok(await r.relay.open('ali'), 'doosri dafa mil gayi');
+  Object.assign(cloud, { fail: [401, 401], tries: 0 });
+  assert.equal(await r.relay.open('ali'), null);
+  assert.equal(cloud.tries, 1);
+  cloud.fail = [];
+  assert.match(r.relay.state().failed.why, /401/);
+  r.calls.stop();
+});
+test('shuru mein relay na mila to app baad mein maang kar le sakti hai', async () => {
+  const r = rig();
+  cloud.down = true;
+  const c = await r.talk('ali', 'sara');
+  await new Promise((go) => { setTimeout(go, 400); }); // doosri koshish bhi nakaam
+  cloud.down = false;
+  assert.equal(c.road.relay, false);
+  const n = cloud.n;
+  r.pass(3000);
+  assert.equal((await r.calls.road('ali', c)).road.relay, false); // abhi abhi poocha tha
+  r.pass(3000);
+  assert.equal((await r.calls.road('ali', c)).road.relay, true);
+  assert.equal(cloud.n, n + 1);
+  r.calls.stop();
+});
+test('lambi call jis ka rasta baar baar toota: raste ki baat kabhi band nahi hoti, aur purani yaad nahi rehti', async () => {
+  const r = rig();
+  const c = await r.talk('ali', 'sara');
+  for (let i = 0; i < 400; i++) {
+    r.calls.signal('ali', { ...c, cid: b(16) });
+    r.calls.beat('sara', { id: c.id, seat: c.other });
+    if (i % 20 === 19) { r.pass(30_000); r.calls.tick(); }
+  }
+  const kept = r.calls.missed('sara');
+  assert.ok(kept.length <= 80, `${kept.length}`);
+  assert.equal(kept.at(-1).n, r.said.at(-1)[1].n);
+  assert.throws(() => { for (let i = 0; i < 301; i++) r.calls.signal('ali', { ...c, cid: b(16) }); }, /too_many/); // aik dam bohat zyada ab bhi nahi
   r.calls.stop();
 });
 test('chaabi na ho to relay hai hi nahi, aur Cloudflare se kuch nahi poocha jata', async () => {

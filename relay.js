@@ -7,13 +7,17 @@ export const GB = 1e9; // Cloudflare isi se ginta hai
 const DAY = 86_400_000;
 const WINDOW = 31; // din. Bill ka mahina kisi bhi tareekh se shuru ho sakta hai: pichhle 31 din gino to koi bhi mahina hadd se upar nahi jata
 const TTL = 3600; // second. Lambi call mein app nayi ijazat le leti hai
-export const RENEW = 45 * 60_000;
+/** App 40 se 44 minute ke darmiyan maangti hai. Yeh us se kam rahe: warna wohi purani milti aur call ghante par toot jati. */
+export const RENEW = 30 * 60_000;
+const AGAIN = 5000;    // ijazat mili hi nahi thi: itni der baad phir poochna theek hai
+const PAUSE = 300;     // Cloudflare ka aik jhatka poori call ko relay se mehroom na kare
 /** Aik voice call aik second mein zyada se zyada itne bytes bhejwati hai (dono taraf). Har call ko relay wali maante hain, chahe seedhi ho: ginti kabhi kam na nikle. */
 export const VOICE = 20_000;
 const EVERY = 10 * 60_000;
 
 const dayOf = (ts) => new Date(ts).toISOString().slice(0, 10); // Cloudflare UTC se ginta hai
-const goodUrl = (u) => typeof u === 'string' && /^(stun|turns?):[a-z0-9.-]+(:\d+)?(\?transport=(udp|tcp))?$/.test(u);
+/** Port 53 browser band rakhte hain: us par sirf waqt zaya hota hai. */
+const goodUrl = (u) => typeof u === 'string' && !/:53(\?|$)/.test(u) && /^(stun|turns?):[a-z0-9.-]+(:\d+)?(\?transport=(udp|tcp))?$/.test(u);
 
 /**
  * key aur token dono hon to chalu, warna sirf STUN. account aur usage hon to asli istemal Cloudflare se bhi poochte hain.
@@ -46,7 +50,7 @@ export function createRelay({ key = '', token = '', account = '', usage = '', gb
     if (told !== why) log(`Calls: Cloudflare said ${why}.`);
     told = why;
   };
-  const post = (url, secret, body) => ask(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) });
+  const post = (url, secret, body) => ask(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000), headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) });
 
   /** Asli istemal. Nakami par kuch nahi rukta: hamara apna andaza chalta rehta hai. */
   const check = () => (checking ??= (async () => {
@@ -68,6 +72,16 @@ export function createRelay({ key = '', token = '', account = '', usage = '', gb
     } catch (e) { wrong(/usage$/.test(e.message) ? e.message : 'nothing about the usage'); } finally { checking = null; }
   })());
 
+  /** Jawab na aaye ya Cloudflare khud gire to aik dafa aur. Us ka inkaar (ghalat chaabi) dobara poochne se nahi badalta. */
+  const grant = async () => {
+    for (let left = 1; ; left--) {
+      const res = await post(`${API}/${encodeURIComponent(key)}/credentials/generate-ice-servers`, token, { ttl: TTL }).catch((e) => { if (!left) throw e; });
+      if (res?.ok) return res.json();
+      if (res && (!left || (res.status < 500 && res.status !== 429))) throw new Error(String(res.status));
+      await new Promise((go) => { setTimeout(go, PAUSE); });
+    }
+  };
+
   return {
     on, measured,
     /** Is waqt nayi ijazat mil sakti hai? */
@@ -76,9 +90,7 @@ export function createRelay({ key = '', token = '', account = '', usage = '', gb
     async open(...usernames) {
       if (!this.may(...usernames)) return null;
       try {
-        const res = await post(`${API}/${encodeURIComponent(key)}/credentials/generate-ice-servers`, token, { ttl: TTL });
-        if (!res.ok) throw new Error(String(res.status));
-        const { iceServers } = await res.json();
+        const { iceServers } = await grant();
         const servers = (Array.isArray(iceServers) ? iceServers : []).flatMap((s) => {
           const urls = [s?.urls].flat().filter(goodUrl);
           return !urls.length ? [] : [{ urls, ...(typeof s.username === 'string' && typeof s.credential === 'string' && { username: s.username, credential: s.credential }) }];
@@ -125,7 +137,8 @@ export function createRoads({ relay, now, wait }) {
       clearTimeout(timer);
       return { servers: road?.servers ?? STUN, relay: !!road };
     },
-    old: (x) => now() - x.asked > RENEW,
+    /** Nayi maangne ka waqt: purani ho rahi hai, ya ab tak mili hi nahi. */
+    old: (x) => now() - x.asked > (x.roads.length ? RENEW : AGAIN),
     close(x) { x.over = true; for (const road of x.roads) void relay.close(road); },
   };
 }

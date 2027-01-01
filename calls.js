@@ -7,7 +7,8 @@ const RING = 45_000;      // itni der ghanti
 const NUDGE = [15_000, 30_000]; // phone band ho to notification dobara
 const QUIET = 75_000;     // dono mein se koi itni der khamosh: call khatam (app har 20 second batati hai)
 const TICK = 5000;
-const MAX_MAIL = 300;     // aik taraf ke liye itne signal aik call mein
+const KEEP = 90_000;      // itni der purani raste ki baat: app us se pehle hi nikal chuki hoti hai
+const MAX_MAIL = 300;     // aik taraf ke liye itne signal KEEP ke andar. Poori call par hadd hoti to kamzor internet wali lambi call dobara jur hi na pati
 const MAX_SIGNAL = 40_000;
 const ENDS = new Set(['ended', 'declined', 'cancelled', 'failed']);
 const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{22}$/.test(v);
@@ -54,6 +55,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
   const tick = () => {
     for (const c of [...calls.values()]) {
       const t = now();
+      for (const mail of Object.values(c.mail)) while (mail[0] && t - mail[0].at > KEEP) mail.shift();
       if (!friends(c.by, c.to)) end(c, 'ended');
       else if (!c.on && t - c.at >= RING) end(c, 'missed');
       else if (!c.on && t - c.at >= NUDGE[c.nudged]) { c.nudged++; wake(c.to, `call:${c.id}`); }
@@ -75,7 +77,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       const c = at.get(me);
       if (!c) return [];
       if (!c.on) return c.to === me ? [ring(c)] : [];
-      return c.mail[me];
+      return c.mail[me].map((m) => m.said);
     },
     leave: (me) => { const c = at.get(me); if (c) end(c, 'ended'); },
 
@@ -116,7 +118,7 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
         const road = await roads.of(c);
         if (c.over) fail(404, 'call_over');
         const said = { type: 'call', what: 'answer', id, n: ++c.n, road };
-        c.mail[c.by].push(said);
+        c.mail[c.by].push({ at: now(), said });
         push(c.by, said);
         changed();
       }
@@ -128,10 +130,10 @@ export function createCalls({ relay, push, there, wake, friends, seal, limit, fa
       const word = seal(body, to);
       if (word.box.length > MAX_SIGNAL) fail(413, 'too_big');
       if (c.mail[to].length >= MAX_MAIL) fail(429, 'too_many');
-      if (c.mail[to].some((m) => m.cid === word.cid)) return { ok: true };
+      if (c.mail[to].some((m) => m.said.cid === word.cid)) return { ok: true };
       c.heard[me] = now();
       const said = { type: 'call', what: 'signal', id: c.id, n: ++c.n, ...word };
-      c.mail[to].push(said);
+      c.mail[to].push({ at: now(), said });
       push(to, said);
       return { ok: true };
     },

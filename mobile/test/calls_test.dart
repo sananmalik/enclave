@@ -127,6 +127,32 @@ void main() {
     await until(() => at(sara) == Stage.over, 'khatam');
   });
 
+  test('phone Wi-Fi se mobile data par gaya: connection foran naya, aur call phir jur jati hai', () async {
+    ali.calls.start(chat(ali, 'sara'));
+    await until(() => at(sara) == Stage.incoming, 'ghanti');
+    await sara.calls.answer();
+    await joined();
+    final was = wireOf(sara).offers;
+    wireOf(ali).cut(Link.broken);
+    sounds[ali]!.onMoved!();
+    expect(ali.server.isLive, false, reason: 'purana connection mar chuka: us par intezar nahi');
+    await until(() => ali.server.isLive, 'naya connection', seconds: 3);
+    await until(() => wireOf(sara).offers > was && wireOf(ali).link == Link.connected, 'phir jura', seconds: 8);
+    await until(() => at(ali) == Stage.on && at(sara) == Stage.on, 'baat');
+    ali.calls.hangUp();
+    await until(() => at(sara) == Stage.over, 'khatam');
+  });
+
+  test('har koshish pehli se zyada waqt paati hai, aur relay ki ijazat waqt se pehle nayi', () {
+    final e = Effort(-1000000), at = <int>[];
+    for (var t = 0; t <= 45000; t += 500) { if (e.isDue(t)) { e.strive(t); at.add(t); } }
+    expect(at, [0, 4500, 12000, 23500, 38000]); // web/test/signal.test.ts jaisa
+    e.strive(200000);
+    expect((e.tries, e.isDue(204000), e.isDue(204500)), (0, false, true));
+    bool road(double minutes, {bool got = true, bool offered = true}) => needsRoad(0, got: got, offered: offered, now: (minutes * 60000).round());
+    expect([road(39), road(43.9), road(0, got: false), road(0, got: false, offered: false)], [false, true, true, false]);
+  });
+
   test('kamzor internet dono ko pata chalta hai', () async {
     ali.calls.start(chat(ali, 'sara'));
     await until(() => at(sara) == Stage.incoming, 'ghanti');

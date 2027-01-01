@@ -523,7 +523,7 @@ function probe(wait: number) {
 /** Pehli koshish foran, phir har dafa zyada intezar. */
 function again() {
   clearTimeout(retryTimer);
-  retryTimer = window.setTimeout(reconnect, retry ? Math.min(15_000, 500 * 2 ** (retry - 1)) : 0);
+  retryTimer = window.setTimeout(reconnect, retry ? Math.min(line.busy ? 3000 : 15_000, 500 * 2 ** (retry - 1)) : 0);
   retry++;
 }
 function reconnect() {

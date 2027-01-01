@@ -18,7 +18,8 @@ class Server {
     if (base.scheme != 'https' && kReleaseMode) throw StateError('Only https');
   }
   final Uri base;
-  final _http = HttpClient()
+  var _http = _client();
+  static HttpClient _client() => HttpClient()
     ..connectionTimeout = const Duration(seconds: 12)
     ..idleTimeout = const Duration(seconds: 60)
     ..userAgent = 'Enclave app (Android)';
@@ -67,10 +68,12 @@ class Server {
     }
   }
 
+  /// Call ki baat der se pohanche to be-maani hai: call sirf 45 second intezar karti hai.
+  static bool _isCall(String path) => path.startsWith('call-') || path.startsWith('room-');
   Future<Json> _ask(String path, Object? body) async {
     final live = _live?.ask(path, body);
     if (live != null) return live;
-    final res = await _send(path, body, Duration(seconds: body == null ? 20 : 40));
+    final res = await _send(path, body, _isCall(path) ? const Duration(seconds: 10) : Duration(seconds: body == null ? 20 : 40));
     if (res.statusCode >= 502 && res.statusCode <= 504) throw const Failure('offline'); // server abhi dobara chal raha hai
     try {
       final data = jsonDecode(await utf8.decodeStream(res).timeout(const Duration(seconds: 40)));
@@ -198,6 +201,8 @@ class Server {
     return _live = Live._(ws, onEvent, () { _live = null; onLost(); });
   }
 
+  /// Internet badla: purane network ke khule connections ab kisi kaam ke nahi. Jo file ja rahi ho woh apne raste par chalti rehti hai.
+  void moved() { _http.close(); _http = _client(); _live?._over(); }
   void hangUp() { final l = _live; _live = null; l?._drop(); }
   void say(Json what) => _live?.say(what);
 }
@@ -236,7 +241,8 @@ class Live {
     final id = ++_n;
     final c = _waiting[id] = Completer<Json>();
     say({'id': id, 'path': path, 'body': ?body});
-    return c.future.timeout(const Duration(seconds: 20), onTimeout: () { _waiting.remove(id); throw const Failure('offline'); }).then((a) {
+    final call = Server._isCall(path);
+    return c.future.timeout(Duration(seconds: call ? 8 : 20), onTimeout: () { _waiting.remove(id); if (call) _over(); throw const Failure('offline'); }).then((a) {
       final data = a['data'] is Json ? a['data'] as Json : <String, dynamic>{};
       if (a['status'] != 200) throw Failure.from(data);
       return data;
