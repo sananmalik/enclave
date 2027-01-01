@@ -17,6 +17,7 @@ import android.net.Network
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
@@ -30,10 +31,14 @@ import kotlin.math.min
 /** The phone's part of a voice call: ringing, where the sound comes out, and staying alive in the background. lib/native/wire.dart calls it. */
 class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     private val screen = Handler(Looper.getMainLooper())
+    // Android can take seconds to answer while a Bluetooth headset wakes up. On the main thread that froze the app, and the call could not connect.
+    // Everything about the sound's way runs here, one after the other.
+    private val line = HandlerThread("enclave-call").also { it.start() }
+    private val hand = Handler(line.looper)
     private val channel = MethodChannel(messenger, "enclave/call").also { it.setMethodCallHandler(this) }
     private val audio = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val net = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    private var on = false          // the phone is set up for a call
+    @Volatile private var on = false // the phone is set up for a call
     private var near = false        // talking has begun: turn the screen off at the ear
     private var chosen: String? = null
     private var loud = false        // before Android 12 the phone does not say where the sound goes
@@ -51,38 +56,46 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "begin" -> begin(call.argument("title")!!)
+                "begin" -> {
+                    val title = call.argument<String>("title")!!
+                    screen.removeCallbacks(rest)
+                    CallService.start(activity, title)
+                    return later(result) { begin() }
+                }
                 "end" -> screen.postDelayed(rest, if (tune == "off") 520 else 0) // the last notes are still playing
                 "play" -> play(call.argument("tone"), call.argument("who"), call.argument("id"), call.argument<Boolean>("group") == true)
-                "pick" -> { chosen = call.argument("id"); route() }
-                "near" -> { near = call.argument("on")!!; sense() }
+                "pick" -> { val id = call.argument<String>("id"); return later(result) { chosen = id; route() } }
+                "near" -> { val now = call.argument<Boolean>("on")!!; return later(result) { near = now; sense() } }
                 "back" -> activity.moveTaskToBack(true)
                 else -> return result.notImplemented()
             }
             result.success(null)
         } catch (e: Exception) { result.error("failed", e.message, null) }
     }
+    private fun later(result: MethodChannel.Result, work: () -> Unit) {
+        hand.post {
+            val wrong = try { work(); null } catch (e: Exception) { e }
+            screen.post { if (wrong == null) result.success(null) else result.error("failed", wrong.message, null) }
+        }
+    }
 
     // ---------- a call begins and ends ----------
-    private fun begin(title: String) {
-        screen.removeCallbacks(rest)
-        CallService.start(activity, title)
+    private fun begin() {
         if (on) return
         on = true
         chosen = null
         loud = false
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(voice(AudioAttributes.USAGE_VOICE_COMMUNICATION)).setOnAudioFocusChangeListener { }.build().also { audio.requestAudioFocus(it) }
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        audio.registerAudioDeviceCallback(devices, screen)
-        if (Build.VERSION.SDK_INT >= 31) audio.addOnCommunicationDeviceChangedListener(activity.mainExecutor, changed as AudioManager.OnCommunicationDeviceChangedListener)
+        audio.registerAudioDeviceCallback(devices, hand)
+        if (Build.VERSION.SDK_INT >= 31) audio.addOnCommunicationDeviceChangedListener({ hand.post(it) }, changed as AudioManager.OnCommunicationDeviceChangedListener)
         network = net.activeNetwork
         net.registerDefaultNetworkCallback(moved)
         route()
     }
-    private val rest = Runnable { finish() }
-    private fun finish() {
-        CallService.stop(activity)
-        if (!on) return
+    private val rest = Runnable { CallService.stop(activity); hand.post(finish) }
+    private val finish = Runnable {
+        if (!on) return@Runnable
         on = false
         near = false
         sense()
@@ -97,7 +110,7 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
         try { net.unregisterNetworkCallback(moved) } catch (_: IllegalArgumentException) { }
     }
     private val moved = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(to: Network) { screen.post { if (on && to != network) { network = to; channel.invokeMethod("moved", null) } } }
+        override fun onAvailable(to: Network) { hand.post { if (on && to != network) { network = to; screen.post { channel.invokeMethod("moved", null) } } } }
     }
 
     // ---------- where the sound comes out ----------
@@ -138,7 +151,8 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
     private fun tell() {
         if (!on) return
         val now = now()
-        channel.invokeMethod("outlets", mapOf("now" to (now?.let { id(it) } ?: ""), "all" to all().map { mapOf("id" to id(it), "kind" to kind(it), "name" to it.productName.toString()) }))
+        val news = mapOf("now" to (now?.let { id(it) } ?: ""), "all" to all().map { mapOf("id" to id(it), "kind" to kind(it), "name" to it.productName.toString()) })
+        screen.post { if (on) channel.invokeMethod("outlets", news) }
         sense()
     }
     /** At the ear the screen goes dark, so the cheek presses nothing. */
@@ -202,7 +216,9 @@ class Talk(private val activity: Activity, messenger: BinaryMessenger) : MethodC
         Notices.front = false
         hush()
         screen.removeCallbacks(rest)
-        finish()
+        CallService.stop(activity)
+        hand.post(finish)
+        line.quitSafely()
         CallService.onEnd = null
         activity.application.unregisterActivityLifecycleCallbacks(life)
         channel.setMethodCallHandler(null)

@@ -51,10 +51,11 @@ class FakeWire extends Wire {
 
 class FakeSound extends Sound {
   var may = true, opened = false, muted = false, blocked = false, ear = false, voice = 0.0;
+  var asked = 0; // mic khulte waqt kitne offer ja chuke the
   final played = <Tone?>[], wires = <FakeWire>[], picked = <String>[];
   Tone? get last => played.lastOrNull;
   @override
-  Future<bool> open(String title) async { if (may) opened = true; return may; }
+  Future<bool> open(String title) async { if (may) opened = true; asked = wires.lastOrNull?.offers ?? 0; return may; }
   @override
   Future<bool> allowed() async => may;
   @override

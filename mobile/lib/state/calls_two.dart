@@ -130,14 +130,19 @@ extension _TwoCalls on Calls {
   /// Rasta tayar hai: mic, jawab aur offer aik sath. Aik ke baad aik karte to har qadam server ka poora chakkar leta.
   Future<void> _answerFast(_Two w) async {
     w..mic = true..began = _now();
-    unawaited(_openMic(_s.nameOf(w.who)).then((ok) { if (_two != w) { if (!busy) _rest(); } else if (!ok) { _hangTwo(); } }));
     try {
       final said = _s.server.post('call-answer', {'id': w.id, 'seat': w.seat}); // pehle yeh nikalta hai, offer is ke peeche
-      await Future.wait([said, _offerTwo(w)]);
+      await Future.wait([said, _offerTwo(w).whenComplete(() => _micLate(w))]);
     } catch (e) {
       if (_two == w) _finishTwo(w, 'quiet', note: e is Failure && e.offline ? 'No internet connection' : 'This call is over');
     }
   }
+
+  /// Phone ko "call" par lana usay aadha second rok deta hai. Offer pehle nikal jaye, warna woh bhi itni der ruki rehti hai.
+  void _micLate(_Two w) => Timer(const Duration(milliseconds: 10), () {
+    if (_two != w) return;
+    unawaited(_openMic(_s.nameOf(w.who)).then((ok) { if (_two != w) { if (!busy) _rest(); } else if (!ok) { _hangTwo(); } }));
+  });
 
   // ---------- rasta ----------
   bool get _isRinging => const {Stage.calling, Stage.ringing, Stage.incoming}.contains(now?.stage);
