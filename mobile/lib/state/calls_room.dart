@@ -14,7 +14,8 @@ class _Peer {
   Future<void> jobs = Future.value(), posts = Future.value();
   final found = <Json>[], early = <Json>[];
   Timer? finding;
-  var met = false, hushed = false, began = _now(), troubled = 0, tried = _now(), roadAt = 0;
+  var met = false, hushed = false, began = _now(), troubled = 0, roadAt = 0;
+  final effort = Effort(_now());
   bool? relayed;
   final gauge = _Gauge();
 }
@@ -27,7 +28,7 @@ class _Hall {
   var busy = false;     // andar jane ki koshish chal rahi hai
   var rang = false;     // maine shuru ki aur ghanti gayi
   _Road road = (servers: const [], relay: false);
-  var roadAt = 0;
+  var roadAt = 0, asked = _now(); // asked: ijazat aakhri dafa kab maangi
   bool? way;            // meri taraf se kisi jore ki awaz relay se gayi? Server isay sirf ginta hai
   final peers = <String, _Peer>{};
   final held = <Json>[]; // jis se abhi taaruf nahi hua us ki baat
@@ -229,9 +230,13 @@ extension _RoomCalls on Calls {
   }
 
   // ---------- rasta ----------
-  void _postRoom(_Hall h, _Peer p, Json word) => p.posts = p.posts.then((_) => _post('room-signal', () => {'chat': h.chat, 'seat': h.seat, 'to': p.who, 'toSeat': p.seat, ..._seal(h.chat, p.who, {'kind': 'signal', 'call': h.id, 'seat': h.seat, 'to': p.seat, 'pc': p.key, ...word})}, () => _alive(h, p) && _s.people[p.who] != null)).catchError((Object x) { debugPrint('room: $x'); });
+  /// Mera naya offer ban chuka ho to purane ki baat chhor do.
+  void _postRoom(_Hall h, _Peer p, Json word) {
+    final turn = p.turn;
+    p.posts = p.posts.then((_) => _post('room-signal', () => {'chat': h.chat, 'seat': h.seat, 'to': p.who, 'toSeat': p.seat, ..._seal(h.chat, p.who, {'kind': 'signal', 'call': h.id, 'seat': h.seat, 'to': p.seat, 'pc': p.key, ...word})}, () => _alive(h, p) && p.turn == turn && _s.people[p.who] != null)).catchError((Object x) { debugPrint('room: $x'); });
+  }
   Future<void> _offerRoom(_Hall h, _Peer p) async {
-    p.tried = _now();
+    p.effort.tried = _now();
     final sdp = await p.wire.offer(again: p.turn > 0);
     if (_alive(h, p)) _postRoom(h, p, {'sdp': {'type': 'offer', 'sdp': sdp}, 'turn': ++p.turn});
   }
@@ -265,13 +270,19 @@ extension _RoomCalls on Calls {
     }
     if (c['ice'] is List) p.early.addAll((c['ice'] as List).whereType<Json>());
     if (p.wire.knows) await _reachAll(p.wire, p.early);
-    if (again && p.first && _now() - p.tried > 2000) await _restartRoom(h, p);
+    if (again && p.first && p.effort.isDue(_now())) { p.effort.strive(_now()); await _restartRoom(h, p); }
   }
-  /// Relay ki ijazat purani ho rahi ho to nayi, aik hi dafa sab ke liye.
+  /// Relay ki ijazat purani ho rahi ho, ya shuru mein mili hi na ho, to nayi: aik hi dafa sab ke liye.
+  bool _needy(_Hall h) => needsRoad(h.roadAt, got: h.road.relay, offered: _s.hasRelay, now: _now());
+  Future<void> _renew(_Hall h) {
+    h.asked = _now();
+    return h.fetching ??= _s.server.post('room-road', {'chat': h.chat, 'seat': h.seat}).then((r) {
+      final road = _road(r['road']);
+      if (road.relay) { h..road = road..roadAt = _now(); } else if (h.road.relay) { h.roadAt = _askLater(); }
+    }, onError: (_) {}).whenComplete(() => h.fetching = null);
+  }
   Future<void> _freshenRoom(_Hall h, _Peer p) async {
-    if (_now() - h.roadAt > _freshTime) {
-      await (h.fetching ??= _s.server.post('room-road', {'chat': h.chat, 'seat': h.seat}).then((r) { final road = _road(r['road']); if (road.relay || !h.road.relay) h..road = road..roadAt = _now(); }, onError: (_) {}).whenComplete(() => h.fetching = null));
-    }
+    if (_needy(h)) await _renew(h);
     if (!_alive(h, p) || p.roadAt >= h.roadAt) return;
     p.roadAt = h.roadAt;
     final relay = _relayFor(h, p.who);
@@ -279,8 +290,8 @@ extension _RoomCalls on Calls {
   }
   Future<void> _restartRoom(_Hall h, _Peer p) async { await _freshenRoom(h, p); if (_alive(h, p)) await _offerRoom(h, p); }
   void _mendRoom(_Hall h, _Peer p) {
-    if (_now() - p.tried < _retry - 500) return;
-    p.tried = _now();
+    if (!p.effort.isDue(_now())) return;
+    p.effort.strive(_now());
     if (p.first) { _laterRoom(h, p, () => _restartRoom(h, p)); } else { _postRoom(h, p, {'again': true}); }
   }
   void _turnedRoom(_Hall h, _Peer p, Link link) {
@@ -308,13 +319,14 @@ extension _RoomCalls on Calls {
     if (call.stage == Stage.incoming) { if (t - h.began > 50000) _finishRoom(h); return; }
     if (!h.inside) return;
     if (h.lost > 0) unawaited(_back(h));
+    if (!h.road.relay && t - h.asked > 6000 && _needy(h)) unawaited(_renew(h)); // kuch saathi sirf relay se jur sakte hain (_relayFor)
     final room = rooms[h.chat], here = {...?room?.folk.map((f) => f.u)};
     for (final p in [...h.peers.values]) {
       if (!here.contains(p.who) && h.lost == 0 && _isGone(h, p)) { _part(h, p); continue; }
       if (p.first && t - max(p.began, p.troubled) > _joinTime && (p.troubled > 0 || !p.met)) { _remake(h, p); continue; }
       if (!p.met) { if (t - p.began > 9000) _mendRoom(h, p); }
       else if (p.troubled > 0) { if (t - p.troubled > 1800) _mendRoom(h, p); }
-      else if ((p.relayed ?? false) && p.first && t - p.roadAt > _freshTime) { p.tried = 0; _mendRoom(h, p); }
+      else if ((p.relayed ?? false) && p.first && t - p.roadAt > _freshTime) { _mendRoom(h, p); }
       else { p.wire.stats().then((all) { if (_alive(h, p)) p.gauge.take(all); }).ignore(); }
     }
     if (room?.folk.any((f) => f.seat != h.seat && !h.peers.containsKey(f.u) && _relayFor(h, f.u) != null) ?? false) _settle(h); // naya member, jis ki chaabi abhi abhi aayi
@@ -364,7 +376,7 @@ extension _RoomCalls on Calls {
   void _movedRoom() => Timer(const Duration(milliseconds: 1200), () {
     final h = _hall;
     if (h == null || !h.inside) return;
-    for (final p in [...h.peers.values]) { if (p.met && p.wire.link != Link.connected) { p.tried = 0; if (p.troubled == 0) p.troubled = _now(); _mendRoom(h, p); } }
+    for (final p in [...h.peers.values]) { if (p.met && p.wire.link != Link.connected) { p.effort.tried = 0; if (p.troubled == 0) p.troubled = _now(); _mendRoom(h, p); } }
   });
 }
 

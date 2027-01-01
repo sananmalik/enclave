@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heat, isMine, isRough, stillRough, type Tally } from '../src/lib/signal';
+import { askLater, FRESH, heat, isDue, isMine, isRough, needsRoad, stillRough, strive, type Tally } from '../src/lib/signal';
 import { callsOf } from '../src/lib/talks';
 import type { Chat } from '../src/types';
 
@@ -30,6 +30,21 @@ describe('awaz kat rahi hai ya nahi', () => {
     expect(isMine([700, 800, 650], 200)).toBe(true);
     expect(isMine([200, Infinity], 200)).toBe(true);
     expect(isMine([], 200)).toBe(false);
+  });
+});
+describe('toota rasta dobara jorna', () => {
+  it('har koshish pehli se zyada waqt paati hai, naye masle par ginti phir shuru se', () => {
+    const at: number[] = [], e = { tried: -1e9, tries: 3 };
+    for (let t = 0; t <= 45_000; t += 500) if (isDue(e, t)) { strive(e, t); at.push(t); }
+    expect(at).toEqual([0, 4500, 12_000, 23_500, 38_000]);
+    strive(e, 200_000);
+    expect([e.tries, isDue(e, 204_000), isDue(e, 204_500)]).toEqual([0, false, true]);
+  });
+  it('relay ki ijazat: aik app 44 minute par le to doosri bhi le, aur na mili ho to har dafa maange', () => {
+    expect([39, 43.9, 44].map((m) => needsRoad(0, true, true, m * 60_000))).toEqual([false, true, true]);
+    expect([needsRoad(0, false, true, 1), needsRoad(0, false, false, 1), needsRoad(0, false, undefined, 1)]).toEqual([true, false, false]);
+    const now = 1e9, at = askLater(now);
+    expect([now - at > FRESH, now + 6 * 60_000 - at > FRESH]).toEqual([false, true]);
   });
 });
 it('dost ki sab calls, taaza pehle. Mitayi hui aur baqi messages nahi', () => {

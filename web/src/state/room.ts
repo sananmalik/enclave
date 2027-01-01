@@ -11,7 +11,7 @@ import { hideAddress } from '../lib/local';
 import { stopPlayer } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf } from '../lib/net';
-import { heat, isRough, stillRough, type Tally } from '../lib/signal';
+import { askLater, FRESH, heat, isDue, isRough, needsRoad, stillRough, strive, type Tally } from '../lib/signal';
 import { sound, tune } from '../lib/tones';
 import type { Road, RoomSignal, RoomState } from '../types';
 import { crowd, gears, leaveCall, nowCall, shrink, useCall, type Call, type Crowd, type Mate } from './call';
@@ -26,8 +26,6 @@ import { awake, canCall, hear, isRelayed, level, localNetwork, nap, napped, noMi
 const BEAT = 20_000;
 const JOIN = 30_000;
 const LOST = 45_000;
-const RETRY = 5000;
-const FRESH = 44 * 60_000; // relay ki ijazat ghante bhar ki hai
 const ALONE = 3 * 60_000;  // sab chale gaye: akele itni der, phir khud band
 export const MOST = 8;
 
@@ -46,7 +44,7 @@ interface Peer {
   pc: RTCPeerConnection; side: RTCDataChannel; audio: HTMLAudioElement; ear: Ear | null;
   turn: number; posts: Promise<unknown>; jobs: Promise<unknown>;
   found: RTCIceCandidateInit[]; early: RTCIceCandidateInit[]; finding: number;
-  met: boolean; began: number; troubled: number; tried: number; roadAt: number;
+  met: boolean; began: number; troubled: number; tried: number; tries: number; roadAt: number;
   hushed: boolean; relayed: boolean | null; tally: Tally | null; checked: number; hot: number; rough: boolean;
 }
 interface Hall {
@@ -56,7 +54,7 @@ interface Hall {
   busy: boolean;             // andar jane ki koshish chal rahi hai
   rang: boolean;             // maine shuru ki aur ghanti gayi
   stream: MediaStream | null; mouth: Ear | null; speaker: string;
-  road: Road | null; roadAt: number;
+  road: Road | null; roadAt: number; asked: number; // asked: ijazat aakhri dafa kab maangi
   /** Meri taraf se kisi jore ki awaz relay se gayi? Server isay sirf ginta hai. Khaali: abhi pata nahi. */
   way?: boolean;
   peers: Map<string, Peer>;
@@ -75,7 +73,7 @@ function open(chat: string, id: string, by: string, stage: Call['stage']): Hall 
   clearTimeout(clearing);
   if (nowCall()) leaveCall();
   const h: Hall = {
-    chat, id, seat: crypt.randomId(), talked: false, inside: false, busy: false, rang: false, stream: null, mouth: null, speaker: '', road: null, roadAt: 0, peers: new Map(), held: [],
+    chat, id, seat: crypt.randomId(), talked: false, inside: false, busy: false, rang: false, stream: null, mouth: null, speaker: '', road: null, roadAt: 0, asked: Date.now(), peers: new Map(), held: [],
     began: Date.now(), lost: 0, alone: 0, beat: Date.now(), advised: false, hush: () => {}, timer: 0,
   };
   hall = h;
@@ -254,7 +252,7 @@ function meet(h: Hall, { u: who, seat }: { u: string; seat: string }, first: boo
   const side = pc.createDataChannel('side', { negotiated: true, id: 0 });
   const p: Peer = {
     who, seat, first, key: crypt.randomId(), their: '', left: false, last: 0, pc, side, audio, ear: null, turn: 0, posts: Promise.resolve(), jobs: Promise.resolve(), found: [], early: [], finding: 0,
-    met: false, began: Date.now(), troubled: 0, tried: Date.now(), roadAt: h.roadAt, hushed: false, relayed: null, tally: null, checked: 0, hot: 0, rough: false,
+    met: false, began: Date.now(), troubled: 0, tried: Date.now(), tries: 0, roadAt: h.roadAt, hushed: false, relayed: null, tally: null, checked: 0, hot: 0, rough: false,
   };
   h.peers.set(who, p);
   for (const t of h.stream!.getTracks()) pc.addTrack(t, h.stream!);
@@ -327,11 +325,13 @@ function mates(h: Hall) {
 // ---------- rasta ----------
 type Word = { sdp?: { type: 'offer' | 'answer'; sdp: string }; turn?: number; ice?: RTCIceCandidateInit[]; again?: true };
 function post(h: Hall, p: Peer, word: Word) {
+  const { turn } = p;
+  const wanted = () => alive(h, p) && p.turn === turn; // mera naya offer ban chuka ho to purane ki baat chhor do
   p.posts = p.posts.then(async () => {
-    if (!alive(h, p)) return;
+    if (!wanted()) return;
     const { shared } = get().people.get(p.who)!;
     const sealed = crypt.seal({ kind: 'signal', call: h.id, seat: h.seat, to: p.seat, pc: p.key, ...word }, { from: myself().username, chat: h.chat, cid: crypt.randomId() }, [{ username: p.who, shared }]);
-    for (let i = 0; i < 12 && alive(h, p); i++) {
+    while (wanted()) {
       try { return void await api('room-signal', { chat: h.chat, seat: h.seat, to: p.who, toSeat: p.seat, ...sealed }); } catch (e) {
         if (codeOf(e) !== 'offline') return;
         await new Promise((go) => { setTimeout(go, 700); });
@@ -376,12 +376,19 @@ async function take(h: Hall, p: Peer, e: RoomSignal) {
   }
   if (Array.isArray(c.ice)) p.early.push(...c.ice);
   if (pc.remoteDescription) for (const ice of p.early.splice(0)) await pc.addIceCandidate(ice).catch(() => {});
-  if (c.again && p.first && Date.now() - p.tried > 2000) await restart(h, p);
+  if (c.again && p.first && isDue(p, Date.now())) { strive(p, Date.now()); await restart(h, p); }
 }
-/** Relay ki ijazat purani ho rahi ho to nayi, aik hi dafa sab ke liye. */
+/** Relay ki ijazat purani ho rahi ho, ya shuru mein mili hi na ho, to nayi: aik hi dafa sab ke liye. */
 let fetching: Promise<unknown> | null = null;
+const needy = (h: Hall) => needsRoad(h.roadAt, !!h.road?.relay, get().server.relay, Date.now());
+function renew(h: Hall) {
+  h.asked = Date.now();
+  return fetching ??= api<{ road: Road }>('room-road', { chat: h.chat, seat: h.seat }).then(({ road }) => {
+    if (road.relay) Object.assign(h, { road, roadAt: Date.now() }); else if (h.road?.relay) h.roadAt = askLater(Date.now());
+  }, () => {}).finally(() => { fetching = null; });
+}
 async function freshen(h: Hall, p: Peer) {
-  if (Date.now() - h.roadAt > FRESH) await (fetching ??= api<{ road: Road }>('room-road', { chat: h.chat, seat: h.seat }).then(({ road }) => { if (road.relay || !h.road?.relay) Object.assign(h, { road, roadAt: Date.now() }); }, () => {}).finally(() => { fetching = null; }));
+  if (needy(h)) await renew(h);
   if (!alive(h, p) || p.roadAt >= h.roadAt) return;
   p.roadAt = h.roadAt;
   const way = wayTo(h, p.who);
@@ -392,8 +399,8 @@ async function restart(h: Hall, p: Peer) {
   if (alive(h, p)) await offer(h, p);
 }
 function mend(h: Hall, p: Peer) {
-  if (Date.now() - p.tried < RETRY - 500) return;
-  p.tried = Date.now();
+  if (!isDue(p, Date.now())) return;
+  strive(p, Date.now());
   if (p.first) later(h, p, () => restart(h, p)); else post(h, p, { again: true });
 }
 function turned(h: Hall, p: Peer, state: RTCPeerConnectionState) {
@@ -425,6 +432,7 @@ function watch(h: Hall) {
   if (call.stage === 'incoming') { if (now - h.began > 50_000) finish(h); return; }
   if (!h.inside) return;
   if (h.lost) void back(h);
+  if (!h.road?.relay && now - h.asked > 6000 && needy(h)) void renew(h); // kuch saathi sirf relay se jur sakte hain (wayTo)
   const room = roomOf(h.chat);
   for (const p of [...h.peers.values()]) {
     if (!room?.folk.some((f) => f.u === p.who) && !h.lost && isGone(h, p)) { part(h, p); continue; }
@@ -432,7 +440,7 @@ function watch(h: Hall) {
     if (!p.met) {
       if (now - p.began > 9000) mend(h, p);
       if (now - p.began > 3500 && !h.advised) { h.advised = true; void advise(h); }
-    } else if (p.troubled) { if (now - p.troubled > 1800) mend(h, p); } else if (p.relayed && p.first && now - p.roadAt > FRESH) { p.tried = 0; mend(h, p); } else void check(h, p);
+    } else if (p.troubled) { if (now - p.troubled > 1800) mend(h, p); } else if (p.relayed && p.first && now - p.roadAt > FRESH) mend(h, p); else void check(h, p);
   }
   if (room?.folk.some((f) => f.seat !== h.seat && !h.peers.has(f.u) && wayTo(h, f.u))) settle(h); // naya member, jis ki chaabi abhi abhi aayi
   mates(h);

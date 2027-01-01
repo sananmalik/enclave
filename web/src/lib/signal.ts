@@ -23,3 +23,20 @@ export function isMine(trips: readonly number[], best: number) {
   const mid = [...trips].sort((a, b) => a - b)[Math.floor(trips.length / 2)]!;
   return mid > best * 2 + 150 || Math.max(...trips) > best * 2 + 600;
 }
+
+// ---------- toota rasta dobara jorna ----------
+/** Har koshish pehli se zyada waqt paati hai. Har paanch second baad nayi shuru karte to kamzor internet par koi bhi poori na hoti: jawab aane tak naya offer ja chuka hota. */
+const GAPS = [5000, 8000, 12_000, 15_000];
+const CALM = 30_000; // itni der se koshish nahi hui: yeh naya masla hai, ginti phir shuru se
+/** tried: aakhri koshish kab. tries: is masle mein us se pehle kitni ho chukin. */
+export interface Effort { tried: number; tries: number }
+export const isDue = (e: Effort, now: number) => now - e.tried >= GAPS[Math.min(e.tries, GAPS.length - 1)]! - 500;
+export function strive(e: Effort, now: number) { e.tries = now - e.tried > CALM ? 0 : e.tries + 1; e.tried = now; }
+
+// ---------- relay ki ijazat ----------
+export const FRESH = 44 * 60_000;        // ghante bhar ki hai: us se pehle nayi
+const NEAR = FRESH - 4 * 60_000;         // dono apps ki ghari zara aage peeche hoti hai: aik nayi le to doosri bhi le
+/** Nayi na mile to purani hi chalne dein, aur paanch minute baad phir poochein. */
+export const askLater = (now: number) => now - FRESH + 5 * 60_000;
+/** Nayi ijazat maangein? Shuru mein relay mila hi na ho to har koshish par: kai networks us ke baghair jurte hi nahi. */
+export const needsRoad = (at: number, got: boolean, offered: boolean | undefined, now: number) => (got ? now - at > NEAR : !!offered);

@@ -9,7 +9,7 @@ import * as crypt from '../lib/crypto';
 import { hideAddress } from '../lib/local';
 import { line } from '../lib/line';
 import { stopPlayer } from '../lib/media';
-import { heat, isMine, isRough, stillRough, type Tally } from '../lib/signal';
+import { askLater, FRESH, heat, isDue, isMine, isRough, needsRoad, stillRough, strive, type Tally } from '../lib/signal';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText } from '../lib/net';
 import { sound, tune, type Tune } from '../lib/tones';
@@ -55,8 +55,6 @@ export const nowCall = () => useCall.getState().call;
 const BEAT = 20_000;
 const JOIN = 30_000;  // itni der mein na jure to nahi jurega
 const LOST = 45_000;  // toota hua rasta itni der dhoondte hain
-const RETRY = 5000;
-const FRESH = 44 * 60_000; // relay ki ijazat ghante bhar ki hai: us se pehle nayi
 
 interface Wire {
   id: string; seat: string; chat: string; who: string; out: boolean;
@@ -74,7 +72,8 @@ interface Wire {
   finding: number;
   hush: () => void;          // bajti hui dhun rokna
   timer: number;
-  beat: number; troubled: number; tried: number; roadAt: number; began: number;
+  beat: number; troubled: number; tried: number; tries: number; roadAt: number; began: number;
+  relay: boolean;            // relay ki ijazat mili hai
   relayed: boolean | null;   // null: abhi pata nahi. Server isay sirf ginta hai
   tally: Tally | null; checked: number; hot: number; rough: boolean; // awaz kitni kat rahi hai
   best: number; asking: boolean; mine: boolean;     // server tak ka sab se tez jawab, aur kya masla mere internet ka hai
@@ -95,7 +94,7 @@ function open(id: string, chat: string, who: string, out: boolean): Wire {
   audio.autoplay = true;
   const w: Wire = {
     id, seat: crypt.randomId(), chat, who, out, rang: !out, stream: null, pc: null, side: null, audio, ear: null, mouth: null, last: 0, turn: 0, jobs: Promise.resolve(), posts: Promise.resolve(),
-    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, roadAt: 0, began: Date.now(), relayed: null, tally: null, checked: 0, hot: 0, rough: false, best: Infinity, asking: false, mine: false, theirs: 0, advised: false,
+    found: [], early: [], finding: 0, hush: () => {}, timer: 0, beat: Date.now(), troubled: 0, tried: 0, tries: 0, roadAt: 0, began: Date.now(), relay: false, relayed: null, tally: null, checked: 0, hot: 0, rough: false, best: Infinity, asking: false, mine: false, theirs: 0, advised: false,
   };
   wire = w;
   line.busy = true;
@@ -282,7 +281,7 @@ function build(w: Wire, road: Road) {
     return false;
   }
   const pc = w.pc = new RTCPeerConnection(setup(road));
-  w.roadAt = Date.now();
+  Object.assign(w, { roadAt: Date.now(), relay: road.relay });
   for (const t of w.stream!.getTracks()) pc.addTrack(t, w.stream!);
   const side = w.side = pc.createDataChannel('side', { negotiated: true, id: 0 });
   side.onopen = () => { if (nowCall()?.muted) whisper(w, { mute: true }); };
@@ -328,11 +327,14 @@ async function relayUsed(w: Wire) {
 }
 
 type Word = { sdp?: { type: 'offer' | 'answer'; sdp: string }; turn?: number; ice?: RTCIceCandidateInit[]; again?: true };
-/** Aik ke baad aik, taake pate offer se pehle na pohanchein. Internet na ho to wohi baat dobara: server double nahi karta. */
+/** Aik ke baad aik, taake pate offer se pehle na pohanchein. Internet na ho to wohi baat dobara: server double nahi karta. Mera naya offer ban chuka ho to purane ki baat chhor do. */
 function post(w: Wire, word: Word) {
+  const { turn } = w;
+  const wanted = () => wire === w && w.turn === turn;
   w.posts = w.posts.then(async () => {
+    if (!wanted()) return;
     const sealed = seal(w, { kind: 'signal', call: w.id, ...word });
-    for (let i = 0; i < 12 && wire === w; i++) {
+    while (wanted()) {
       try { return void await api('call-signal', { id: w.id, seat: w.seat, ...sealed }); } catch (e) {
         if (codeOf(e) !== 'offline') return;
         await new Promise((go) => { setTimeout(go, 700); });
@@ -367,15 +369,15 @@ async function take(w: Wire, e: Extract<CallEvent, { n: number }>) {
   }
   if (Array.isArray(c.ice)) w.early.push(...c.ice);
   if (pc.remoteDescription) for (const ice of w.early.splice(0)) await pc.addIceCandidate(ice).catch(() => {}); // purane raste ka pata: ab kisi kaam ka nahi
-  if (c.again && !w.out && Date.now() - w.tried > 2000) await restart(w);
+  if (c.again && !w.out && isDue(w, Date.now())) { strive(w, Date.now()); await restart(w); }
 }
-/** Relay ki ijazat purani ho rahi ho to nayi. */
+/** Relay ki ijazat purani ho rahi ho, ya shuru mein mili hi na ho, to nayi. */
 async function freshen(w: Wire) {
-  if (Date.now() - w.roadAt < FRESH) return;
+  if (!needsRoad(w.roadAt, w.relay, get().server.relay, Date.now())) return;
   const got = await api<{ road: Road }>('call-road', { id: w.id, seat: w.seat }).catch(() => null);
   if (!got || wire !== w) return;
-  w.roadAt = Date.now();
-  if (hideAddress.get() && !got.road.relay) return;
+  if (!got.road.relay) { if (w.relay) w.roadAt = askLater(Date.now()); return; }
+  Object.assign(w, { roadAt: Date.now(), relay: true });
   w.pc?.setConfiguration(setup(got.road));
 }
 async function restart(w: Wire) {
@@ -384,8 +386,8 @@ async function restart(w: Wire) {
 }
 /** Rasta toota: naya dhoondo. Awaz ki ungli pakre rehte hain, call band nahi hoti. */
 function mend(w: Wire) {
-  if (Date.now() - w.tried < RETRY - 500) return;
-  w.tried = Date.now();
+  if (!isDue(w, Date.now())) return;
+  strive(w, Date.now());
   if (w.out) post(w, { again: true }); else w.jobs = w.jobs.then(() => (wire === w ? restart(w) : undefined)).catch((e: unknown) => { console.error(e); });
 }
 /** Dono mein se aik ki ijazat kaafi hai, aur der se mile to bhi call lag jati hai. */
@@ -406,11 +408,11 @@ function watch(w: Wire) {
   if (!call.since) {
     if (!w.advised && now - w.began > 3500) { w.advised = true; void advise(w); }
     if (now - w.began > JOIN) { void tell(w, 'failed'); return void finish(w, 'failed'); }
-    if (w.pc?.connectionState !== 'connected' && now - w.began > 9000) mend(w);
+    if (w.pc?.connectionState !== 'connected' && now - w.began > (w.relay || !get().server.relay ? 9000 : 4000)) mend(w); // relay abhi mila hi nahi: intezar ka faida nahi
   } else if (w.troubled) {
     if (now - w.troubled > LOST) { void tell(w, 'ended'); return void finish(w, 'lost'); }
     if (now - w.troubled > 1800) { if (call.stage !== 'again') patch(w, { stage: 'again' }); mend(w); }
-  } else if (w.relayed && !w.out && now - w.roadAt > FRESH) { w.tried = 0; mend(w); }
+  } else if (w.relayed && !w.out && now - w.roadAt > FRESH) mend(w);
   if (call.since) void check(w);
   if (now - w.beat > BEAT) {
     w.beat = now;

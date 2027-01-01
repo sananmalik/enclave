@@ -103,7 +103,12 @@ export const useRoad = (r: Road) => { road = r; };
 /** Aam raaste se jawab aa gaya: internet aur server dono theek hain, live connection ho ya na ho. */
 let reached = () => {};
 export const onReached = (f: () => void) => { reached = f; };
-/** Aam raaste ki requests jo abhi raste mein hain, aur dobara bhejna mehfooz hai: mangwane wali, aur message (do dafa jaye to bhi aik hi rehta hai). */
+/** Do dafa jayein to bhi aik hi rehti hain. */
+const SAFE = new Set(['send', 'call-signal', 'room-signal']);
+/** Call ki baat itni der mein na pohanche to rasta mara hua hai: call sirf 45 second intezar karti hai. */
+const HURRY = 10_000;
+const patience = (path: string, body?: object) => (/^(call|room)-/.test(path) ? HURRY : body ? 40_000 : 20_000);
+/** Aam raaste ki requests jo abhi raste mein hain, aur dobara bhejna mehfooz hai: mangwane wali, aur upar wali. */
 const going = new Set<{ at: number; stop: () => void }>();
 /** Live connection wapas: purane raaste par atki hui requests chhoro. api() unhein dobara bhejta hai, is dafa live connection se. */
 export function freeStuck() { for (const g of going) if (Date.now() - g.at > 3000) g.stop(); }
@@ -118,9 +123,9 @@ async function ask<T>(path: string, body?: object): Promise<T> {
   let data;
   const over = new AbortController();
   const stop = () => over.abort();
-  const timer = setTimeout(stop, body ? 40_000 : 20_000);
+  const timer = setTimeout(stop, patience(path, body));
   const mine = { at: Date.now(), stop };
-  if (!body || path === 'send') going.add(mine);
+  if (!body || SAFE.has(path)) going.add(mine);
   try {
     res = await fetch(`/api/${path}`, {
       signal: over.signal,

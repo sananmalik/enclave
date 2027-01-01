@@ -15,7 +15,9 @@ class _Two {
   Future<void> jobs = Future.value(), posts = Future.value();
   final found = <Json>[], early = <Json>[];
   Timer? finding, timer;
-  var beat = _now(), troubled = 0, tried = 0, roadAt = 0, began = _now();
+  var beat = _now(), troubled = 0, roadAt = 0, began = _now();
+  final effort = Effort();
+  var relay = false;    // relay ki ijazat mili hai
   bool? relayed;        // server isay sirf ginta hai
   final gauge = _Gauge();
   var best = double.infinity, asking = false, mine = false;
@@ -126,7 +128,7 @@ extension _TwoCalls on Calls {
       return false;
     }
     final wire = w.wire = sound.wire(road.servers, relay: hideAddress && road.relay);
-    w.roadAt = _now();
+    w..roadAt = _now()..relay = road.relay;
     wire.onOpen = () { if (now?.muted ?? false) wire.say({'mute': true}); };
     wire.onSay = (m) {
       if (_two != w) return;
@@ -157,9 +159,13 @@ extension _TwoCalls on Calls {
   }
   Future<void> _relayTwo(_Two w) async { try { w.relayed = _relayedIn(await w.wire!.stats()) ?? w.relayed; } catch (_) { /* rasta band */ } }
 
-  void _postTwo(_Two w, Json word) => w.posts = w.posts.then((_) => _post('call-signal', () => {'id': w.id, 'seat': w.seat, ..._seal(w.chat, w.who, {'kind': 'signal', 'call': w.id, ...word})}, () => _two == w && _s.people[w.who] != null)).catchError((Object x) { debugPrint('call: $x'); });
+  /// Mera naya offer ban chuka ho to purane ki baat chhor do.
+  void _postTwo(_Two w, Json word) {
+    final turn = w.turn;
+    w.posts = w.posts.then((_) => _post('call-signal', () => {'id': w.id, 'seat': w.seat, ..._seal(w.chat, w.who, {'kind': 'signal', 'call': w.id, ...word})}, () => _two == w && w.turn == turn && _s.people[w.who] != null)).catchError((Object x) { debugPrint('call: $x'); });
+  }
   Future<void> _offerTwo(_Two w) async {
-    w.tried = _now();
+    w.effort.tried = _now();
     final sdp = await w.wire!.offer(again: w.turn > 0);
     if (_two == w) _postTwo(w, {'sdp': {'type': 'offer', 'sdp': sdp}, 'turn': ++w.turn});
   }
@@ -183,25 +189,25 @@ extension _TwoCalls on Calls {
     }
     if (c['ice'] is List) w.early.addAll((c['ice'] as List).whereType<Json>());
     if (wire.knows) await _reachAll(wire, w.early);
-    if (c['again'] == true && !w.out && _now() - w.tried > 2000) await _restartTwo(w);
+    if (c['again'] == true && !w.out && w.effort.isDue(_now())) { w.effort.strive(_now()); await _restartTwo(w); }
   }
   Future<void> _reachAll(Wire wire, List<Json> early) async { final some = [...early]; early.clear(); for (final ice in some) { try { await wire.reach(ice); } catch (_) { /* purane raste ka pata: ab kisi kaam ka nahi */ } } }
-  /// Relay ki ijazat purani ho rahi ho to nayi.
+  /// Relay ki ijazat purani ho rahi ho, ya shuru mein mili hi na ho, to nayi.
   Future<void> _freshenTwo(_Two w) async {
-    if (_now() - w.roadAt < _freshTime) return;
+    if (!needsRoad(w.roadAt, got: w.relay, offered: _s.hasRelay, now: _now())) return;
     try {
       final road = _road((await _s.server.post('call-road', {'id': w.id, 'seat': w.seat}))['road']);
       if (_two != w) return;
-      w.roadAt = _now();
-      if (hideAddress && !road.relay) return;
+      if (!road.relay) { if (w.relay) w.roadAt = _askLater(); return; }
+      w..roadAt = _now()..relay = true;
       await w.wire?.road(road.servers, relay: hideAddress);
     } catch (_) { /* agli dafa */ }
   }
   Future<void> _restartTwo(_Two w) async { await _freshenTwo(w); if (_two == w && w.wire != null) await _offerTwo(w); }
   /// Rasta toota: naya dhoondo. Call band nahi hoti.
   void _mendTwo(_Two w) {
-    if (_now() - w.tried < _retry - 500) return;
-    w.tried = _now();
+    if (!w.effort.isDue(_now())) return;
+    w.effort.strive(_now());
     if (w.out) { _postTwo(w, {'again': true}); } else { _laterTwo(w, () => _restartTwo(w)); }
   }
   /// Har second: khamosh ghanti, na jurne wali call, toota rasta, aur server ko "main hoon".
@@ -214,11 +220,11 @@ extension _TwoCalls on Calls {
     }
     if (call.since == 0) {
       if (t - w.began > _joinTime) { unawaited(_end(w, 'failed')); return _finishTwo(w, 'failed'); }
-      if (w.wire?.link != Link.connected && t - w.began > 9000) _mendTwo(w);
+      if (w.wire?.link != Link.connected && t - w.began > (w.relay || !_s.hasRelay ? 9000 : 4000)) _mendTwo(w); // relay abhi mila hi nahi: intezar ka faida nahi
     } else if (w.troubled > 0) {
       if (t - w.troubled > _lostTime) { unawaited(_end(w, 'ended')); return _finishTwo(w, 'lost'); }
       if (t - w.troubled > 1800) { if (call.stage != Stage.again) _show((c) => c.stage = Stage.again); _mendTwo(w); }
-    } else if ((w.relayed ?? false) && !w.out && t - w.roadAt > _freshTime) { w.tried = 0; _mendTwo(w); }
+    } else if ((w.relayed ?? false) && !w.out && t - w.roadAt > _freshTime) { _mendTwo(w); }
     if (call.since > 0) unawaited(_checkTwo(w));
     if (t - w.beat > _beatEvery) { w.beat = t; unawaited(_relayTwo(w)); unawaited(_askTwo(w)); }
   }
@@ -312,7 +318,7 @@ extension _TwoCalls on Calls {
     if (w == null || (now?.since ?? 0) == 0) return;
     Timer(const Duration(milliseconds: 400), () {
       if (_two != w) return;
-      w.tried = 0;
+      w.effort.tried = 0;
       if (w.troubled == 0) w.troubled = _now();
       _mendTwo(w);
       Timer(const Duration(milliseconds: 1500), () { if (_two == w && w.wire?.link == Link.connected) { w.troubled = 0; if (now?.stage == Stage.again) _show((c) => c.stage = Stage.on); } }); // rasta jura raha: "Reconnecting" ki zaroorat nahi
