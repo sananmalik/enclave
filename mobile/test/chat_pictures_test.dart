@@ -12,7 +12,10 @@ import 'package:enclave/screens/home.dart';
 import 'package:enclave/screens/library.dart';
 import 'package:enclave/screens/send.dart';
 import 'package:enclave/screens/share.dart';
+import 'package:enclave/screens/info.dart';
+import 'package:enclave/screens/remind.dart';
 import 'package:enclave/screens/starred.dart';
+import 'package:enclave/state/keep.dart' show wallpapers;
 import 'package:enclave/state/edit.dart';
 import 'package:enclave/state/library.dart' show Part;
 import 'package:enclave/state/models.dart';
@@ -209,6 +212,40 @@ void main() {
     await shot('x-edit-emoji', EditPage(photo.path, tool: Tool.emoji, edit: drawn));
     for (final (name, screen) in [('library', LibraryPage(one)), ('starred', const Starred()), ('links', ChatScreen(one)), ('edit', EditPage(photo.path, tool: Tool.crop, edit: drawn))]) { await shot('x-$name-big', screen, text: 1.4); }
     await shot('big-text', ChatScreen(group), text: 1.4);
+    // Yaad dihani, baad mein, khamosh, parda, export
+    Finder more() => find.text('More');
+    Future<void> menuOn(String words) async { await t.longPress(said(words)); await settle(4); await t.tap(more()); await settle(4); }
+    final asked = group.items.values.firstWhere((i) => i.content!.text.startsWith('Leaving')), plan = one.items.values.firstWhere((i) => i.content!.text.startsWith('See https')), wasTwo = ali.reminders.count;
+    await t.runAsync(() async {
+      if (only != null && !'y-'.contains(RegExp(only.replaceAll(RegExp('-.*'), '')))) return;
+      final n = DateTime.now();
+      ali.reminders..set(asked, DateTime(n.year, n.month, n.day + 1, 9).millisecondsSinceEpoch, ali.saidIn(asked))..set(plan, n.millisecondsSinceEpoch + 7200000, ali.saidIn(plan));
+      await ali.schedule(one, 'Happy birthday! Have a great day', DateTime(n.year, n.month, n.day + 1, 9).millisecondsSinceEpoch);
+      await ali.schedule(one, 'Did you book the bus?', DateTime(n.year, n.month, n.day + 3, 18, 30).millisecondsSinceEpoch);
+    });
+    for (final dark in const [false, true]) {
+      await shot('y-menu', ChatScreen(group), dark: dark, then: () => menuOn('See you all'));
+      await shot('y-remind', ChatScreen(group), dark: dark, then: () async { await menuOn('See you all'); await t.ensureVisible(find.text('Remind me')); await t.tap(find.text('Remind me')); await settle(4); });
+      await shot('y-list', const RemindersPage(), dark: dark);
+      await shot('y-schedule', ChatScreen(one), dark: dark, then: () async { await t.tap(find.bySemanticsLabel('Attach a photo or file')); await settle(4); await t.tap(find.text('Schedule a message')); await settle(6); await t.enterText(find.byType(EditableText).last, 'Good luck for your exam today!'); });
+      await shot('y-attach', ChatScreen(one), dark: dark, then: () => t.tap(find.bySemanticsLabel('Attach a photo or file')));
+      one.hush = true;
+      await shot('y-quiet', ChatScreen(one), dark: dark, then: () => t.enterText(find.byType(EditableText), 'No need to wake up, all good'));
+      one..hush = false..draft = '';
+      await shot('y-waiting', ChatInfo(one), dark: dark, then: () async { await t.ensureVisible(find.text('Scheduled messages')); await t.tap(find.text('Scheduled messages')); await settle(6); });
+      for (final id in wallpapers.keys) { ali.keep.paper(one.id, id); await shot('y-wall-${id.isEmpty ? 'none' : id}', ChatScreen(one), dark: dark); }
+      ali.keep.paper(one.id, 'waves');
+      await shot('y-walls', ChatScreen(one), dark: dark, then: () async { await t.tap(find.bySemanticsLabel('Chat options')); await settle(4); await t.tap(more()); await settle(4); await t.ensureVisible(find.text('Wallpaper')); await t.tap(find.text('Wallpaper')); await settle(4); });
+      ali.keep.paper(one.id, '');
+      await shot('y-export', ChatInfo(one), dark: dark, then: () async { await t.ensureVisible(find.text('Export chat')); await settle(4); await t.tap(find.text('Export chat')); await settle(4); });
+      await shot('y-info', ChatInfo(one), dark: dark);
+    }
+    await shot('y-hold', ChatScreen(one), then: () async { await t.enterText(find.byType(EditableText), 'All good'); await settle(3); await t.longPress(find.bySemanticsLabel('Send')); });
+    one.draft = '';
+    await shot('y-remind-big', ChatScreen(group), text: 1.4, then: () async { await menuOn('See you all'); await t.ensureVisible(find.text('Remind me')); await t.tap(find.text('Remind me')); await settle(4); });
+    await shot('y-schedule-big', ChatScreen(one), text: 1.4, then: () async { await t.tap(find.bySemanticsLabel('Attach a photo or file')); await settle(4); await t.ensureVisible(find.text('Schedule a message')); await t.tap(find.text('Schedule a message')); await settle(6); });
+    ali.reminders.clear();
+    expect(wasTwo, 0);
     t.platformDispatcher.clearTextScaleFactorTestValue();
     debugDisableShadows = true;
     await t.pumpWidget(const SizedBox());

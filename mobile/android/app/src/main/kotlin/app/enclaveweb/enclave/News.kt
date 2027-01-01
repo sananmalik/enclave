@@ -97,6 +97,8 @@ class News(private val activity: Activity) : MethodChannel.MethodCallHandler {
                 "forget" -> { Ring.stop(activity); Notices.keep(activity, null); call.argument<String>("key")?.let { Push.forget(activity, it) }; result.success(null) }
                 "drop" -> Push.forget(activity, call.argument("key")!!) { result.success(null) } // the next address is a new one
                 "keep" -> { Notices.keep(activity, call.argument("all")!!); result.success(null) }
+                "remind" -> result.success(call.argument<String>("all").let { if (it == null) { Remind.clear(activity); null } else Remind.keep(activity, it) })
+                "exact" -> result.success(Remind.exact(activity))
                 "seen" -> { Notices.seen(activity, call.argument<List<String>>("open")!!.toSet(), call.argument<Number>("last")!!.toLong()); result.success(null) }
                 "test" -> { Notices.expectTest(activity); result.success(null) }
                 "covered" -> { bare(); result.success(null) }
@@ -134,6 +136,7 @@ class News(private val activity: Activity) : MethodChannel.MethodCallHandler {
         activity.startActivity(when (what) {
             "allowed" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
             "calls" -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, here) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, here)
+            "exact" -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, here) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, here)
             else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, here)
         })
     }

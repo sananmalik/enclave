@@ -8,7 +8,7 @@ The Android app, written in Flutter. It talks to the same server as the website 
 | --- | --- |
 | `lib/crypto/` | Encryption. A thin bridge to libsodium, and the same steps as `web/src/lib/crypto.ts` |
 | `lib/net/` | Requests and the live connection |
-| `lib/native/` | What only Android can do: make photos and videos smaller, record the voice, save a file (`Phone.kt`, `Film.kt`), keep a call going in the background (`Talk.kt`, `CallService.kt`), install a new version (`Update.kt`), take what other apps share (`Share.kt`), tell you about messages and calls while the app is closed (`Push.kt`, `Notices.kt`, `Ring.kt`, `News.kt`) |
+| `lib/native/` | What only Android can do: make photos and videos smaller, record the voice, save a file (`Phone.kt`, `Film.kt`), keep a call going in the background (`Talk.kt`, `CallService.kt`), install a new version (`Update.kt`), take what other apps share (`Share.kt`), tell you about messages and calls while the app is closed (`Push.kt`, `Notices.kt`, `Ring.kt`, `News.kt`), remind you of a message (`Remind.kt`) |
 | `lib/state/` | The app's memory: account, chats, messages, the encrypted copy kept on the phone |
 | `lib/look/` | Colours, type, the logo, the characters |
 | `lib/screens/` | The screens |

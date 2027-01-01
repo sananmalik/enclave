@@ -21,6 +21,8 @@ import 'player.dart';
 import 'read.dart';
 import 'share.dart';
 import 'shelf.dart';
+import 'pocket.dart';
+import 'reminders.dart';
 import 'stars.dart';
 import 'talks.dart';
 import 'fresh.dart';
@@ -49,6 +51,7 @@ class Chat extends ChangeNotifier {
   Uint8List? photo;
   String draft = '';
   Item? reply, editing;
+  var hush = false; // jo yahan bhejun woh baghair awaz ke. App band hone tak.
   var pinned = const <Item>[]; // naya pehle
 
   List<Item>? _sorted;
@@ -58,6 +61,9 @@ class Chat extends ChangeNotifier {
   Item? get oldest { for (final i in sorted.reversed) { if (i.id != null) return i; } return null; }
   void changed() { _sorted = null; notifyListeners(); }
 }
+
+/// Waqt par jane wala message.
+typedef Later = ({int id, int due, Content? content});
 
 class Stub { const Stub(this.username, this.name); final String username, name; }
 
@@ -100,6 +106,7 @@ class Store extends ChangeNotifier {
   /// Yeh messages ab nahi rahe (kisi ne mitaye, chhupaye ya waqt khatam). ids null: chat ke saare.
   final gone = StreamController<({String chat, Set<int>? ids})>.broadcast(sync: true);
   late final stars = Stars(this);
+  late final reminders = Reminders(this);
   final sharing = Sharing();
   bool get hasRelay => _list?['relay'] == true;
 
@@ -136,6 +143,8 @@ class Store extends ChangeNotifier {
   List<Named> namedIn(Chat c) => [if (c.isGroup) for (final u in c.members.keys) (username: u, name: u == username ? name : people[u]?.name ?? u)];
   /// List, jawab aur tike hue message mein: @username ki jagah naam.
   String previewIn(Chat c, Item i) => previewRaw(c, preview(i));
+  /// Jawab wala message kisi aur chat ka bhi ho sakta hai: group se akele mein jawab.
+  String saidIn(Item i) => previewRaw(chats[i.chat] ?? Chat(i.chat, false), preview(i));
   String previewRaw(Chat c, String text) => c.isGroup ? toNames(text, (u) => u == username ? name : u == everyone ? everyone : people[u]?.name) : text;
   bool runs(Chat c) => c.group?.owner == username || (c.group?.admins.contains(username) ?? false);
   List<Person> get contacts => people.values.where((p) => p.friend).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -219,6 +228,7 @@ class Store extends ChangeNotifier {
     await walls.begin();
     await keep.begin();
     await stars.begin();
+    await reminders.begin();
     await calls.load();
     callsSeen = int.tryParse(await vault.read('calls-seen') ?? '') ?? 0;
     try { hidden = names(jsonDecode(await vault.read('hidden') ?? '[]')).toSet(); } on FormatException { hidden = const {}; }
@@ -254,7 +264,7 @@ class Store extends ChangeNotifier {
     goodbye = null;
     // Naya login: kisi aur account ki yaad yahan na mile. Isi account ki jani pehchani chabiyan rehti hain.
     final before = await vault.read('owner');
-    if (before != null && before != who) { for (final k in ['pins', 'past', 'groups', 'hidden', 'walls', 'calls-seen', ...Keep.vaultKeys]) { await vault.write(k, null); } await Stars.wipe(this); }
+    if (before != null && before != who) { for (final k in ['pins', 'past', 'groups', 'hidden', 'walls', 'calls-seen', ...Keep.vaultKeys]) { await vault.write(k, null); } await Pocket.wipe(this); }
     await vault.write('owner', who);
     await _begin(who, secret, crypt.randomSecret());
     _keepLogin();
@@ -277,6 +287,7 @@ class Store extends ChangeNotifier {
     walls.clear();
     keep.clear();
     stars.clear();
+    reminders.clear();
     sharing.drop();
     _pages.clear();
     final shelf = _shelf;
@@ -594,7 +605,7 @@ class Store extends ChangeNotifier {
     return (ticket: await send(), again: send);
   }
   Future<void> emailSet(String ticket, String code) async { await server.post('email-set', {'ticket': ticket, 'code': code}); await resync(); }
-  Future<void> deleteAccount(String password) async { await server.post('delete-account', {'authKey': await _proof(password)}); await signOut(why: 'Your account is deleted.'); await Stars.wipe(this); }
+  Future<void> deleteAccount(String password) async { await server.post('delete-account', {'authKey': await _proof(password)}); await signOut(why: 'Your account is deleted.'); await Pocket.wipe(this); }
   Future<({List<({int id, int ts, String what, String ip, String place, String device, bool known})> rows, int days})> myLog() async {
     final r = await server.get('my-log');
     return (days: (r['days'] as num).toInt(), rows: [for (final x in (r['rows'] as List).cast<Json>()) (id: (x['id'] as num).toInt(), ts: (x['ts'] as num).toInt(), what: '${x['what']}', ip: '${x['ip'] ?? ''}', place: '${x['place'] ?? ''}', device: '${x['device'] ?? ''}', known: x['known'] == true || x['known'] == 1)]);
@@ -725,7 +736,7 @@ class Store extends ChangeNotifier {
     switch (e['type']) {
       case 'deleted':
         if (e['message'] is Json) return _change(e['message'] as Json);
-        stars.dropId((e['id'] as num).toInt());
+        for (final Pocket kept in [stars, reminders]) { kept.dropId((e['id'] as num).toInt()); }
         c.items.removeWhere((_, i) => i.id == e['id']);
         gone.add((chat: c.id, ids: {(e['id'] as num).toInt()}));
         c.changed();
@@ -775,15 +786,16 @@ class Store extends ChangeNotifier {
     if (item.expires != null) _expire();
   }
 
-  /// Server ka message khola hua. Bhejne wale ne mita diya ho (chahe yeh phone tab band tha) to us ka sitara bhi jata hai.
-  Item _read(Json raw) { final i = readMessage(eyes, raw); if (i.content?.deleted == true && stars.has(i.cid)) stars.drop([i.cid]); return i; }
+  /// Server ka message khola hua. Bhejne wale ne mita diya ho (chahe yeh phone tab band tha) to us ka sitara aur yaad dihani bhi jati hai.
+  Item _read(Json raw) { final i = readMessage(eyes, raw); if (i.content?.deleted == true) _letGo(i.cid); return i; }
+  void _letGo(String cid) { stars.drop([cid]); reminders.drop([cid]); }
   void _change(Json raw) {
     final c = chats[raw['chat']];
     if (c == null) return;
     final item = _read(raw);
     final was = c.items[item.cid];
     if (was != null) c.items[item.cid] = item;
-    if (item.content?.deleted == true) { if (was?.content?.file case final f?) files.forget(f.id); c.pinned = [for (final i in c.pinned) if (i.cid != item.cid) i]; stars.drop([item.cid]); gone.add((chat: c.id, ids: {item.id!})); }
+    if (item.content?.deleted == true) { if (was?.content?.file case final f?) files.forget(f.id); c.pinned = [for (final i in c.pinned) if (i.cid != item.cid) i]; _letGo(item.cid); gone.add((chat: c.id, ids: {item.id!})); }
     if (c.last?.id == item.id) { c.last = item; notifyListeners(); }
     c.changed();
     _keepPage(c, raw);
@@ -900,12 +912,13 @@ class Store extends ChangeNotifier {
     final to = c.reply;
     if (to == null) return null;
     c.reply = null;
-    final said = previewIn(c, to);
+    final said = saidIn(to);
     return Quote(to.cid, to.from, said.length > 160 ? said.substring(0, 160) : said).toJson();
   }
 
   void _queue(Chat c, Json content, {String? cid}) {
     if (username.isEmpty) return;
+    if (c.hush) content = {...content, 'silent': true};
     final item = Item(chat: c.id, cid: cid ?? crypt.randomId(), from: username, ts: DateTime.now().millisecondsSinceEpoch, content: checked(content, mine: true));
     c..items[item.cid] = item..last = item..unused = false;
     c.changed();
@@ -915,11 +928,32 @@ class Store extends ChangeNotifier {
     _flush();
   }
 
-  void sendText(Chat c, String text) {
+  void sendText(Chat c, String text, {bool silent = false}) {
     text = text.trim();
     if (text.isEmpty || cannotWrite(c) != null) return;
-    _queue(c, {'kind': 'text', 'text': text, 'reply': _takeReply(c)});
+    _queue(c, {'kind': 'text', 'text': text, 'reply': _takeReply(c), if (silent) 'silent': true});
   }
+
+  // ---------- baad mein bhejna ----------
+  /// Abhi band, waqt par server bhejta hai, chahe yeh phone band ho. Sirf likhai. (web: actions.ts scheduleMessage)
+  Future<void> schedule(Chat c, String text, int due) async {
+    if (cannotWrite(c) case final why?) throw Failure('local', text: '$why.');
+    await server.post('schedule', {'chat': c.id, 'due': due, 'silent': c.hush, ..._seal(c, {'kind': 'text', 'text': text.trim(), if (c.hush) 'silent': true})});
+  }
+  /// Is chat ke mere intezar karte messages, jo pehle jana hai woh pehle.
+  Future<List<Later>> scheduled(Chat c) async => [
+    for (final m in ((await server.get('scheduled?chat=${Uri.encodeQueryComponent(c.id)}'))['scheduled'] as List).cast<Json>())
+      (id: (m['id'] as num).toInt(), due: (m['due'] as num).toInt(), content: checked(crypt.unseal(m, from: username, chat: c.id, shared: eyes.self))),
+  ];
+  Future<void> unschedule(int id) => server.post('unschedule', {'id': id});
+
+  /// Group mein likhne wale ko akele mein jawab: us ki chat, jis mein woh message jawab ke liye laga hua hai. null: woh contact nahi.
+  Chat? replyAlone(Item i) {
+    final to = chats[directId(username, i.from)];
+    if (to == null || to.isGroup || cannotWrite(to) != null) return null;
+    return to..editing = null..reply = i;
+  }
+
   /// Call khatam hone par bulane wala likhta hai. Baat ho chuki ho to khamosh: us ki notification ki zaroorat nahi.
   void sendCall(String chat, String how, int seconds, {int? people}) {
     final c = chats[chat];

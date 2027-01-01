@@ -19,9 +19,12 @@ import '../state/read.dart' show picture;
 import '../state/store.dart';
 import 'account.dart';
 import 'chat_menu.dart' show editNick;
+import 'export.dart';
 import 'home.dart' show openChat, openWall;
+import 'later.dart';
 import 'library.dart';
 import 'search.dart';
+import 'wallpaper.dart';
 import '../look/buzz.dart';
 
 const _timers = {0: 'Off', 3600: '1 hour', 86400: '1 day', 604800: '7 days'};
@@ -130,6 +133,8 @@ class _ChatInfoState extends State<ChatInfo> with Work {
           if (!own) Toggle('Mute', on: s.keep.isQuiet(c.id), onTap: () => s.keep.quiet(c.id, !s.keep.isQuiet(c.id))),
           if (!(own && c.unused)) Line('Wall', sub: 'Notes, photos and lists you keep together', onTap: () => openWall(context, c)),
           if (!c.unused) Line('Photos, files and links', onTap: () async { final i = await openLibrary(context, c); if (i != null && context.mounted) Navigator.pop(context, i); }),
+          Line('Wallpaper', sub: wallpaperName(s, c), onTap: () => wallpaperOf(context, c)),
+          if (!c.unused) Line('Scheduled messages', sub: 'Write now, send later', onTap: () => waitingIn(context, c)),
           Line('Search', onTap: () async { final i = await Navigator.of(context).push(MaterialPageRoute<Item>(builder: (_) => SearchPage(c))); if (i != null && context.mounted) Navigator.pop(context, i); }),
           if (c.isGroup) ...[
             if (runs) Line('Add people', onTap: () => openPage(context, AddPeople(c))),
@@ -143,6 +148,7 @@ class _ChatInfoState extends State<ChatInfo> with Work {
             if (runs) Line('Slow mode', sub: c.slow == 0 ? 'Off' : 'One message every ${_slows[c.slow] ?? '${c.slow} seconds'}', onTap: () async { final v = await choose(context, 'Slow mode', _slows, c.slow, 'How long each person waits between messages.'); if (v != null) await work(() => s.setRules(c, slow: v)); }),
           ],
           if (!c.isGroup || runs) Line('Disappearing messages', sub: _timers[c.ttl] ?? 'On', onTap: () async { final v = await choose(context, 'Disappearing messages', _timers, c.ttl, 'New messages are deleted for everyone after this time.'); if (v != null) await work(() => s.setTimer(c, v)); }),
+          if (!c.unused) Line('Export chat', sub: 'Save the messages as a text file', onTap: () => exportChat(context, c)),
           Line('Clear chat', onTap: () async { if (await sure(context, 'Clear this chat?', own ? 'Your notes are deleted for good.' : 'Its messages are removed for you, on all your devices. Others keep theirs.', 'Clear chat')) await work(() => s.clearChat(c)); }),
           if (c.isGroup) Line(c.group?.owner == s.username ? 'Delete group' : 'Leave group', loud: true, onTap: () async {
             final mine = c.group?.owner == s.username;

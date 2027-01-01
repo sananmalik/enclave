@@ -10,6 +10,7 @@ import 'store.dart';
 import 'things.dart';
 
 const maxFolders = 12;
+const wallpapers = {'': 'None', 'dots': 'Dots', 'grid': 'Grid', 'waves': 'Waves', 'stars': 'Stars', 'sun': 'Sunset'};
 
 class Keep {
   Keep(this._s);
@@ -27,6 +28,8 @@ class Keep {
   bool get anyStored => _marks['archived']!.keys.any(_s.chats.containsKey);
 
   String? nickname(String who) => _things['nicknames/$who']?.value as String?;
+  /// Chat ka parda: khali, ya `wallpapers` mein se aik. Anjaan naam (naye version ka) khali samjho.
+  String wallpaper(String chat) => switch (_things['wallpapers/$chat']?.value) { final String id when wallpapers.containsKey(id) => id, _ => '' };
   List<(String, Folder)> get folders => [for (final e in _things.entries) if (e.value.value case final Folder f) (e.key.substring(8), f)]..sort((a, b) => a.$2.at.compareTo(b.$2.at));
 
   Future<void> begin() async {
@@ -54,6 +57,7 @@ class Keep {
   // ---------- sab devices par ----------
   /// Khali naam: apna rakha hua naam hat gaya.
   void name(String who, String nick) { final t = nick.trim(); _change('nicknames/$who', t.isEmpty ? null : t.length > 40 ? t.substring(0, 40) : t); }
+  void paper(String chat, String id) { if (id != wallpaper(chat)) _change('wallpapers/$chat', id.isEmpty ? null : id); }
   void saveFolder(String? id, String name, List<String> chats) {
     if (id == null && folders.length >= maxFolders) throw Failure('local', text: 'You can have up to $maxFolders folders.');
     final key = id ?? crypt.randomId(), was = _things['folders/$key']?.value;

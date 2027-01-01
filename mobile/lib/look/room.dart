@@ -1,21 +1,60 @@
 // Chat ka kamra: us shakhs ka halka rang, beech mein bara paanch-kona, din ki lakeer, aur "likh raha hai". (web: ChatView.tsx)
+import 'dart:math';
+import 'dart:ui' show PointMode;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'character.dart' show PentagonBorder;
 import 'theme.dart';
 
 class RoomBack extends StatelessWidget {
-  const RoomBack({super.key, required this.tint, required this.child});
+  const RoomBack({super.key, required this.tint, this.wall = '', required this.child});
   final int tint;
+  final String wall; // `wallpapers` mein se
   final Widget child;
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context), edge = MediaQuery.viewPaddingOf(context);
     return ColoredBox(color: p.room(tint), child: Stack(fit: StackFit.expand, children: [
       Positioned.fill(left: 14, right: 14, top: edge.top + 70, bottom: edge.bottom + 78, child: IgnorePointer(child: RepaintBoundary(child: Center(child: AspectRatio(aspectRatio: 1 / .951, child: DecoratedBox(decoration: ShapeDecoration(shape: const PentagonBorder(), color: p.rug))))))),
+      if (wall.isNotEmpty) IgnorePointer(child: Wallpaper(wall)),
       child,
     ]));
   }
+}
+
+/// Parda: website wale hi namoone. Aik dafa banta hai, messages us ke upar chalte hain.
+class Wallpaper extends StatelessWidget {
+  const Wallpaper(this.id, {super.key});
+  final String id;
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return switch (id) {
+      'sun' => const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment(-.2, -1), end: Alignment(.2, 1), colors: [Color(0x2eff9a5a), Color(0x24b04aff)]))),
+      '' => const SizedBox(),
+      _ => RepaintBoundary(child: CustomPaint(isComplex: true, painter: _WallPainter(id, p.soft, p.accent))),
+    };
+  }
+}
+
+class _WallPainter extends CustomPainter {
+  const _WallPainter(this.id, this.soft, this.accent);
+  final String id;
+  final Color soft, accent;
+  @override
+  void paint(Canvas c, Size s) {
+    final pen = Paint()..strokeCap = StrokeCap.round;
+    void spots(double step, Offset from, double size, Color colour) => c.drawPoints(PointMode.points, [for (var y = from.dy; y < s.height; y += step) for (var x = from.dx; x < s.width; x += step) Offset(x, y)], pen..strokeWidth = size..color = colour);
+    switch (id) {
+      case 'dots': spots(22, const Offset(11, 11), 3, soft.withValues(alpha: .24));
+      case 'stars': spots(60, const Offset(30, 30), 2.8, accent.withValues(alpha: .5)); spots(37, const Offset(0, 6), 2.4, soft.withValues(alpha: .34));
+      case 'grid': c.drawPoints(PointMode.lines, [for (var x = 0.0; x < s.width; x += 28) ...[Offset(x, 0), Offset(x, s.height)], for (var y = 0.0; y < s.height; y += 28) ...[Offset(0, y), Offset(s.width, y)]], pen..strokeWidth = 1..color = soft.withValues(alpha: .15));
+      case 'waves': c.clipRect(Offset.zero & s); pen..style = PaintingStyle.stroke..strokeWidth = 2..color = soft.withValues(alpha: .13); final far = sqrt(s.width * s.width + s.height * s.height); for (var r = 19.0; r < far; r += 20) { c.drawCircle(Offset(0, s.height), r, pen); }
+    }
+  }
+  @override
+  bool shouldRepaint(_WallPainter o) => o.id != id || o.soft != soft || o.accent != accent;
 }
 
 /// Din, ya "New messages": likhai baayein, aage lakeer.

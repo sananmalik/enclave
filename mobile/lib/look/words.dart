@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../main.dart';
 import '../native/phone.dart';
 import '../net/failure.dart';
+import '../screens/remind.dart' show openMessage;
 import '../state/format.dart';
+import '../state/links.dart' show readMessageLink;
 import '../state/store.dart';
 import '../state/words.dart';
 import 'look.dart' show hue;
@@ -14,6 +16,8 @@ import 'theme.dart';
 import 'buzz.dart';
 
 Future<void> openLink(BuildContext context, String link) async {
+  // Hamare message ka link app ke andar hi khulta hai.
+  if (readMessageLink(link, Home.of(context).server.base.origin) case final to?) return openMessage(context, to.chat, to.cid);
   try { await Phone.open(link); } catch (e) { if (context.mounted) say(context, e is Failure ? 'This link could not be opened.' : errorText(e)); }
 }
 

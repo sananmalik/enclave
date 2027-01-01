@@ -40,10 +40,11 @@ object Notices {
 
     // ---------- what the app left here: login, names, muted chats. Locked with a key that never leaves this phone. ----------
     private fun prefs(c: Context) = c.getSharedPreferences("notices", Context.MODE_PRIVATE)
-    private fun lock(): SecretKey {
+    private val making = Any() // not this object: Remind.kt comes here while it holds its own
+    private fun lock(): SecretKey = synchronized(making) {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey("enclave.notices", null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder("enclave.notices", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
@@ -55,22 +56,29 @@ object Notices {
             known = null
             prefs(c).edit().clear().apply()
             manager(c).cancelAll()
+            Remind.clear(c)
             return
         }
         // An app lock was just turned on: names that are already on the screen go away.
         if (JSONObject(text).optBoolean("hide") && kept(c)?.optBoolean("hide") == false) for (n in manager(c).activeNotifications) if (n.id == NOTE) manager(c).cancel(n.tag, n.id)
-        val box = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, lock()) }
-        prefs(c).edit().putString("kept", Base64.encodeToString(box.iv + box.doFinal(text.toByteArray()), Base64.NO_WRAP)).apply()
+        prefs(c).edit().putString("kept", lockUp(text)).apply()
         known = JSONObject(text)
     }
     @Synchronized fun kept(c: Context): JSONObject? {
         known?.let { return it }
-        return try {
-            val all = Base64.decode(prefs(c).getString("kept", null) ?: return null, Base64.NO_WRAP)
-            val box = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, lock(), GCMParameterSpec(128, all, 0, 12)) }
-            JSONObject(String(box.doFinal(all, 12, all.size - 12))).also { known = it }
-        } catch (_: Exception) { null } // the key is gone: the next time the app opens it writes this again
+        return unlock(prefs(c).getString("kept", null))?.let { JSONObject(it) }?.also { known = it }
     }
+    /** For what has to stay on the phone while the app is closed. */
+    fun lockUp(text: String): String {
+        val box = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, lock()) }
+        return Base64.encodeToString(box.iv + box.doFinal(text.toByteArray()), Base64.NO_WRAP)
+    }
+    /** null: nothing there, or the key is gone. The next time the app opens it writes it again. */
+    fun unlock(text: String?): String? = try {
+        val all = Base64.decode(text ?: return null, Base64.NO_WRAP)
+        val box = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, lock(), GCMParameterSpec(128, all, 0, 12)) }
+        String(box.doFinal(all, 12, all.size - 12))
+    } catch (_: Exception) { null }
 
     // ---------- the server ----------
     class Answer(val code: Int, val body: JSONObject?)
@@ -228,7 +236,7 @@ object Notices {
             .setContentIntent(open(c, n.tag)).setAutoCancel(true).setOnlyAlertOnce(!ring).setNumber(n.count).setShowWhen(n.at > 0).setWhen(n.at)
             .setCategory(if (n.channel == MESSAGES) Notification.CATEGORY_MESSAGE else Notification.CATEGORY_SOCIAL).setVisibility(Notification.VISIBILITY_PRIVATE).build())
     }
-    private fun open(c: Context, tag: String) = PendingIntent.getActivity(c, tag.hashCode(), Intent(c, MainActivity::class.java).setAction("open:$tag").putExtra("open", tag).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    fun open(c: Context, tag: String) = PendingIntent.getActivity(c, tag.hashCode(), Intent(c, MainActivity::class.java).setAction("open:$tag").putExtra("open", tag).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     const val BLUE = 0xFF283F90.toInt()
 
     fun JSONArray?.each(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
